@@ -1,0 +1,228 @@
+{
+  "64": {
+    "prompt_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+    "token_boundaries": [
+      0,
+      16384,
+      32768,
+      49152,
+      63200
+    ],
+    "engines": {
+      "Vulkan": {
+        "log_sha256": "e27350d34936167a86dc0820eb54be8c02f8bd60825978a50332e4555ea6bd6e",
+        "api_prompt_timings": {
+          "cache_n": 0,
+          "prompt_n": 63200,
+          "prompt_ms": 140911.192,
+          "prompt_per_token_ms": 2.2296074683544305,
+          "prompt_per_second": 448.50944132244655,
+          "predicted_n": 2,
+          "predicted_ms": 70.448,
+          "predicted_per_token_ms": 70.448,
+          "predicted_per_second": 14.194867136043609,
+          "draft_n": 4,
+          "draft_n_accepted": 0
+        },
+        "elapsed_seconds": [
+          0.0,
+          23.58,
+          56.15,
+          97.48,
+          140.911192
+        ],
+        "interval_tokens_per_second": [
+          694.8261238337575,
+          503.039607000307,
+          396.41906605371395,
+          323.45416630517536
+        ]
+      },
+      "HIP v1": {
+        "log_sha256": "5826c73421aa3ad49937305def6d64161264a03e4d5182c1aa3b15fb7f3b3858",
+        "api_prompt_timings": {
+          "cache_n": 0,
+          "prompt_n": 63200,
+          "prompt_ms": 87250.274,
+          "prompt_per_token_ms": 1.3805423101265824,
+          "prompt_per_second": 724.3530261005254,
+          "predicted_n": 2,
+          "predicted_ms": 134.253,
+          "predicted_per_token_ms": 134.253,
+          "predicted_per_second": 7.4486231220158965,
+          "draft_n": 4,
+          "draft_n_accepted": 0
+        },
+        "elapsed_seconds": [
+          0.0,
+          18.26,
+          39.58,
+          63.55,
+          87.250274
+        ],
+        "interval_tokens_per_second": [
+          897.2617743702081,
+          768.4803001876173,
+          683.5210680016688,
+          592.7357633080527
+        ]
+      },
+      "HIP v2": {
+        "log_sha256": "9feca357b01ab7b1abfd0798e415a5a3cc3395b51c4edf76459ff7685e560a84",
+        "api_prompt_timings": {
+          "cache_n": 0,
+          "prompt_n": 63200,
+          "prompt_ms": 87699.667,
+          "prompt_per_token_ms": 1.3876529588607596,
+          "prompt_per_second": 720.6412767793063,
+          "predicted_n": 2,
+          "predicted_ms": 135.39,
+          "predicted_per_token_ms": 135.39,
+          "predicted_per_second": 7.386069872220992,
+          "draft_n": 4,
+          "draft_n_accepted": 0
+        },
+        "elapsed_seconds": [
+          0.0,
+          18.36,
+          39.85,
+          63.92,
+          87.699667
+        ],
+        "interval_tokens_per_second": [
+          892.3747276688454,
+          762.4011167985109,
+          680.681346073951,
+          590.7568007575546
+        ]
+      }
+    }
+  },
+  "128": {
+    "prompt_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+    "token_boundaries": [
+      0,
+      16384,
+      32768,
+      49152,
+      65536,
+      81920,
+      98304,
+      114688,
+      128000
+    ],
+    "engines": {
+      "Vulkan": {
+        "log_sha256": "61cdcf91c4025b509955138e6035fd9632cc18c0cc28e51b3c5700c3c1255210",
+        "api_prompt_timings": {
+          "cache_n": 0,
+          "prompt_n": 128000,
+          "prompt_ms": 422178.728,
+          "prompt_per_token_ms": 3.2982713125,
+          "prompt_per_second": 303.1891270466853,
+          "predicted_n": 2,
+          "predicted_ms": 95.078,
+          "predicted_per_token_ms": 95.078,
+          "predicted_per_second": 10.517680220450577,
+          "draft_n": 4,
+          "draft_n_accepted": 0
+        },
+        "elapsed_seconds": [
+          0.0,
+          23.36,
+          55.68,
+          96.83,
+          147.21,
+          206.49,
+          274.7,
+          351.6,
+          422.178728
+        ],
+        "interval_tokens_per_second": [
+          701.3698630136986,
+          506.9306930693069,
+          398.15309842041313,
+          325.2084160381103,
+          276.38326585695006,
+          240.1993842545082,
+          213.05591677503241,
+          188.6120701976948
+        ]
+      },
+      "HIP v1": {
+        "log_sha256": "fe79c917a778ff6e93495237206c7e7c2ed9bd767e9b6faf62cf4a114d2b59a8",
+        "api_prompt_timings": {
+          "cache_n": 0,
+          "prompt_n": 128000,
+          "prompt_ms": 228816.607,
+          "prompt_per_token_ms": 1.7876297421874998,
+          "prompt_per_second": 559.3999564900463,
+          "predicted_n": 2,
+          "predicted_ms": 149.668,
+          "predicted_per_token_ms": 149.668,
+          "predicted_per_second": 6.681454953630702,
+          "draft_n": 4,
+          "draft_n_accepted": 0
+        },
+        "elapsed_seconds": [
+          0.0,
+          19.58,
+          42.06,
+          67.35,
+          95.45,
+          126.35,
+          160.05,
+          196.55,
+          228.81660699999998
+        ],
+        "interval_tokens_per_second": [
+          836.7722165474975,
+          728.8256227758006,
+          647.8449980229342,
+          583.0604982206404,
+          530.2265372168287,
+          486.17210682492555,
+          448.8767123287671,
+          412.5627463711947
+        ]
+      },
+      "HIP v2": {
+        "log_sha256": "ec904843c3cf6fba05693dee674688e05901b9f5a7690785b4ceef9668ef5025",
+        "api_prompt_timings": {
+          "cache_n": 0,
+          "prompt_n": 128000,
+          "prompt_ms": 230601.16,
+          "prompt_per_token_ms": 1.8015715625,
+          "prompt_per_second": 555.0709285243838,
+          "predicted_n": 2,
+          "predicted_ms": 147.215,
+          "predicted_per_token_ms": 147.215,
+          "predicted_per_second": 6.792786061203002,
+          "draft_n": 4,
+          "draft_n_accepted": 0
+        },
+        "elapsed_seconds": [
+          0.0,
+          19.85,
+          42.62,
+          68.17,
+          96.5,
+          127.62,
+          161.47,
+          198.08,
+          230.60116
+        ],
+        "interval_tokens_per_second": [
+          825.3904282115868,
+          719.5432586736936,
+          641.2524461839529,
+          578.3268619837628,
+          526.478149100257,
+          484.01772525849344,
+          447.5279978148045,
+          409.3334924092501
+        ]
+      }
+    }
+  }
+}
