@@ -1,0 +1,112 @@
+[
+  {
+    "waves": 8,
+    "query_tiles": 1,
+    "mode": 1,
+    "vgpr_count": 229,
+    "sgpr_count": 40,
+    "group_segment_fixed_size": 45760,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 8,
+    "query_tiles": 1,
+    "mode": 2,
+    "vgpr_count": 227,
+    "sgpr_count": 41,
+    "group_segment_fixed_size": 45760,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 8,
+    "query_tiles": 1,
+    "mode": 3,
+    "vgpr_count": 228,
+    "sgpr_count": 44,
+    "group_segment_fixed_size": 45760,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 8,
+    "query_tiles": 1,
+    "mode": 4,
+    "vgpr_count": 203,
+    "sgpr_count": 41,
+    "group_segment_fixed_size": 37312,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 8,
+    "query_tiles": 1,
+    "mode": 0,
+    "vgpr_count": 132,
+    "sgpr_count": 40,
+    "group_segment_fixed_size": 28864,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 16,
+    "query_tiles": 2,
+    "mode": 1,
+    "vgpr_count": 115,
+    "sgpr_count": 38,
+    "group_segment_fixed_size": 57728,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 16,
+    "query_tiles": 2,
+    "mode": 2,
+    "vgpr_count": 113,
+    "sgpr_count": 39,
+    "group_segment_fixed_size": 57728,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 16,
+    "query_tiles": 2,
+    "mode": 3,
+    "vgpr_count": 114,
+    "sgpr_count": 41,
+    "group_segment_fixed_size": 57728,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 16,
+    "query_tiles": 2,
+    "mode": 4,
+    "vgpr_count": 238,
+    "sgpr_count": 41,
+    "group_segment_fixed_size": 40832,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "waves": 16,
+    "query_tiles": 2,
+    "mode": 0,
+    "vgpr_count": 115,
+    "sgpr_count": 39,
+    "group_segment_fixed_size": 40832,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  }
+]

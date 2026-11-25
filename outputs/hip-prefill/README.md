@@ -28,7 +28,7 @@ With the microbatch fixed at 512, switching only the prefill attention kernel ra
 | 63,200 | 625.46 | 720.40 | 13.32 s | 290 / 290 out of 290 | 0 / 1 out of 8 |
 | 128,000 | 462.16 | 584.80 | 58.08 s | 290 / 286 out of 290 | 2 / 1 out of 8 |
 
-Reducing the tiled kernel’s microbatch from 512 to 256 at 128K restored **290/290 coding cases**, including all 56 reader cases. The 128,000-token prompt took **231.09 seconds (553.90 tok/s)**, 12.21 seconds longer than the 512-token run. Its exact copy and incident handoff passed, and direct JSON scored 2/8. This result is from one fresh prompt. Separately, the 64K tiled kernel with 512-token microbatches passed 8/8 JSON tasks with thinking enabled on its own freshly processed prefix. [128K at 256](tiled-128k-u256.json) · [64K with thinking](tiled-64k-thinking.json)
+Reducing the tiled kernel’s microbatch from 512 to 256 at 128K restored **290/290 coding cases**, including all 56 reader cases. The 128,000-token prompt took **231.09 seconds (553.90 tok/s)**, 12.21 seconds longer than the 512-token run. Its exact copy and incident handoff passed, and direct JSON scored 2/8. This result is from one fresh prompt. Separately, the 64K tiled kernel with 512-token microbatches passed 8/8 JSON tasks with thinking enabled on its own freshly processed prefix. On the 128,040-token thinking prompt, mode 12 with 512-token microbatches reached 583.39 input tok/s and answered all eight JSON questions correctly. [128K at 256](tiled-128k-u256.json) · [64K with thinking](tiled-64k-thinking.json) · [128K with thinking](tiled-128k-thinking.json)
 
 A separate [teacher-forced WikiText-2 evaluation](likelihood/README.md) compares the next-token distributions of both fused kernels and a higher-precision variant against v3.
 
