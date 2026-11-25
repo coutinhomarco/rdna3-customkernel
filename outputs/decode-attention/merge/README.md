@@ -11,6 +11,17 @@ Complete attention includes reading the quantized KV cache, the partition kernel
 
 All five variants matched the control’s FP32 output bytes on all 36 complete-operator cases and 10 isolated-merge cases. The full suite includes both KV layouts, all eight supported query counts, finite bias, nonmultiple partitions and fully masked rows. Long cases used 17 GPU-event timings per round for the complete operation and 41 for the isolated merge. Each process ran a forward and reversed sequence of candidates with three control rounds. [Complete output hashes](operator-runs.json) · [Isolated output hashes](merge-runs.json)
 
+## Answer generation
+
+Mode 1 ran in the real server at both context windows. Separate processes compared modes 0 and 1 on the same server binary and restored prompt. The order was control, candidate, candidate, control at 64K, then reversed at 128K. Each process generated three 512-token exact copies and four complete code answers. The table pools generated steps after the first token over server decode time. [Session timings and correctness](serving-summary.json) · [All generated answers](serving-runs.json.gz) · [One-second GPU sensor samples](sensors.json.gz)
+
+| Window | Control → cooperative copy tok/s | Control → cooperative coding tok/s | Five-query merge pair on GPU, control → cooperative |
+|---|---:|---:|---:|
+| 64K | 93.58 → 93.89 | 80.34 → 80.61 | 34.79 → 25.43 µs |
+| 128K | 81.34 → 81.74 | 72.52 → 72.95 | 69.68 → 49.91 µs |
+
+All sessions passed 290/290 coding cases. Every generated code answer matched the v3.1 reference byte for byte, every copy matched its source, and the pre-sampling top-five token IDs and log probabilities matched at all 192 sampled positions per window. The GPU times come from separate 16,384-launch samples with graph capture disabled. Each observation sums the intermediate and final merge launches for one attention call. Absolute serving speed came from normal HIP graph execution. [GPU timings and counts](profile.json) · [64K events](64-events.txt.gz) · [128K events](128-events.txt.gz) · [Reduction-pair analysis](merge_profile.py)
+
 ## Reproduce
 
 Apply the [v3.1 source patch](../../rdna3-decode-v3.1/README.md) to its pinned llama.cpp revision, then apply `ordered-merge.patch` in that tree. From this directory, supply absolute paths for the source tree and compiled ggml libraries.

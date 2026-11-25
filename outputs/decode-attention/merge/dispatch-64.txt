@@ -1,0 +1,2 @@
+merge dispatch _ZN12_GLOBAL__N_117cooperative_mergeILb0ELi256EEEvPKfS2_PfS3_ii grid=2,48,1 block=256,1,1
+merge dispatch _ZN12_GLOBAL__N_117cooperative_mergeILb1ELi256EEEvPKfS2_PfS3_ii grid=1,48,1 block=256,1,1

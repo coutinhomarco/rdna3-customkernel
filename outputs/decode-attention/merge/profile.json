@@ -1,0 +1,86 @@
+{
+  "64": {
+    "control": {
+      "events": 16384,
+      "total_gpu_ms": 354.885338,
+      "by_query_columns": {
+        "4": {
+          "complete_pairs": 16,
+          "first_gpu_ms": 0.456929,
+          "final_gpu_ms": 0.13196,
+          "mean_pair_us": 36.8055625,
+          "median_pair_us": 33.560500000000005
+        },
+        "5": {
+          "complete_pairs": 80,
+          "first_gpu_ms": 2.152112,
+          "final_gpu_ms": 0.631249,
+          "mean_pair_us": 34.7920125,
+          "median_pair_us": 34.1405
+        }
+      }
+    },
+    "candidate": {
+      "events": 16384,
+      "total_gpu_ms": 355.133159,
+      "by_query_columns": {
+        "4": {
+          "complete_pairs": 16,
+          "first_gpu_ms": 0.237764,
+          "final_gpu_ms": 0.145724,
+          "mean_pair_us": 23.968,
+          "median_pair_us": 23.1005
+        },
+        "5": {
+          "complete_pairs": 80,
+          "first_gpu_ms": 1.336899,
+          "final_gpu_ms": 0.697365,
+          "mean_pair_us": 25.4283,
+          "median_pair_us": 24.240000000000002
+        }
+      }
+    }
+  },
+  "128": {
+    "control": {
+      "events": 16384,
+      "total_gpu_ms": 400.315697,
+      "by_query_columns": {
+        "4": {
+          "complete_pairs": 16,
+          "first_gpu_ms": 0.93757,
+          "final_gpu_ms": 0.140604,
+          "mean_pair_us": 67.385875,
+          "median_pair_us": 65.40050000000001
+        },
+        "5": {
+          "complete_pairs": 80,
+          "first_gpu_ms": 4.892869,
+          "final_gpu_ms": 0.681444,
+          "mean_pair_us": 69.6789125,
+          "median_pair_us": 69.161
+        }
+      }
+    },
+    "candidate": {
+      "events": 16384,
+      "total_gpu_ms": 395.047993,
+      "by_query_columns": {
+        "4": {
+          "complete_pairs": 16,
+          "first_gpu_ms": 0.538006,
+          "final_gpu_ms": 0.151122,
+          "mean_pair_us": 43.070499999999996,
+          "median_pair_us": 42.040499999999994
+        },
+        "5": {
+          "complete_pairs": 80,
+          "first_gpu_ms": 3.267964,
+          "final_gpu_ms": 0.724646,
+          "mean_pair_us": 49.907625,
+          "median_pair_us": 49.281000000000006
+        }
+      }
+    }
+  }
+}
