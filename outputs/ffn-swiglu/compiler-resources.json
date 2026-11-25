@@ -1,0 +1,98 @@
+[
+  {
+    "columns": 4,
+    "waves": 4,
+    "split": false,
+    "wavefront_size": 32,
+    "vgpr_count": 93,
+    "sgpr_count": 28,
+    "group_segment_fixed_size": 0,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "columns": 4,
+    "waves": 2,
+    "split": false,
+    "wavefront_size": 32,
+    "vgpr_count": 93,
+    "sgpr_count": 28,
+    "group_segment_fixed_size": 0,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "columns": 4,
+    "waves": 4,
+    "split": true,
+    "wavefront_size": 32,
+    "vgpr_count": 75,
+    "sgpr_count": 24,
+    "group_segment_fixed_size": 32,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "columns": 4,
+    "waves": 8,
+    "split": true,
+    "wavefront_size": 32,
+    "vgpr_count": 75,
+    "sgpr_count": 24,
+    "group_segment_fixed_size": 64,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "columns": 5,
+    "waves": 4,
+    "split": false,
+    "wavefront_size": 32,
+    "vgpr_count": 93,
+    "sgpr_count": 32,
+    "group_segment_fixed_size": 0,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "columns": 5,
+    "waves": 2,
+    "split": false,
+    "wavefront_size": 32,
+    "vgpr_count": 93,
+    "sgpr_count": 32,
+    "group_segment_fixed_size": 0,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "columns": 5,
+    "waves": 4,
+    "split": true,
+    "wavefront_size": 32,
+    "vgpr_count": 85,
+    "sgpr_count": 28,
+    "group_segment_fixed_size": 40,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  },
+  {
+    "columns": 5,
+    "waves": 8,
+    "split": true,
+    "wavefront_size": 32,
+    "vgpr_count": 85,
+    "sgpr_count": 28,
+    "group_segment_fixed_size": 80,
+    "private_segment_fixed_size": 0,
+    "vgpr_spill_count": 0,
+    "sgpr_spill_count": 0
+  }
+]

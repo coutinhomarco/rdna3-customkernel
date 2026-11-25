@@ -36,3 +36,15 @@ The IQ4_XS projections and their activation packing were dispatched at both widt
 | Q2_K | 0.49 (0.1%) | 0.49 (0.1%) |
 
 The recorded launch streams include the grid, block size, kernel symbol and elapsed milliseconds. Each trace covers part of one generation request. [64K events](64-events.txt.gz) · [128K events](128-events.txt.gz) · [Summarizer](../summarize.py)
+
+## The feed-forward gate and up projections
+
+The four- and five-column IQ4_XS gate and up projections followed immediately by SwiGLU account for **37.88 ms at 64K (10.7% of the total)** and **38.28 ms at 128K (9.6%)**, including the two packs. Both captures contain 186 complete five-launch sequences, 31 at four columns and 155 at five. Each projection emits 17,408 rows. The two products alone took 33.61 and 33.95 ms in the respective traces. These sequences are the subset targeted by feed-forward fusion. The broader quantized matvec figure includes many other projections. [Per-stage totals](ffn.json) · [Event pattern and counting script](profile_ffn.py)
+
+| Component of those 186 groups | 64K GPU ms | 128K GPU ms |
+|---|---:|---:|
+| First activation pack | 1.39 | 1.41 |
+| First IQ4_XS projection | 17.59 | 17.76 |
+| Second activation pack | 1.39 | 1.40 |
+| Second IQ4_XS projection | 16.01 | 16.20 |
+| SwiGLU | 1.49 | 1.52 |

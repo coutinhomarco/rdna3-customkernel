@@ -1,0 +1,193 @@
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 3e1f167e9..bced6f50a 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -5015,6 +5015,11 @@ static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph
+             const ggml_tensor * src1 = up->src[1];
+             const ggml_tensor * ids  = up->src[2];
+ 
++#ifdef GGML_USE_HIP
++            if (cuda_ctx->stream_context().concurrent_events.empty() && ggml_cuda_gfx1100_swiglu(*cuda_ctx, gate, up, glu)) {
++                return 2;
++            }
++#endif
+             if (ggml_cuda_should_fuse_mul_mat_vec_f(up, gate)) {
+                 ggml_cuda_mm_fusion_args_host fusion_data{};
+                 fusion_data.gate      = gate->src[0];
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index 4d0a99557..f9997e7cf 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1375,6 +1375,7 @@ static void mul_mat_vec_q_switch_ncols_dst(
+ #ifdef GGML_USE_HIP
+ #include "../ggml-hip/rdna3/rowwave.cuh"
+ #include "../ggml-hip/rdna3/panel.cuh"
++#include "../ggml-hip/rdna3/swiglu.cuh"
+ #endif
+ static void mul_mat_vec_q_switch_type(
+         const void * vx, const ggml_type type_x, const void * vy, const int32_t * ids, const ggml_cuda_mm_fusion_args_device fusion, float * dst,
+diff --git a/ggml/src/ggml-cuda/mmvq.cuh b/ggml/src/ggml-cuda/mmvq.cuh
+index 5605bf7a4..7a07e8e23 100644
+--- a/ggml/src/ggml-cuda/mmvq.cuh
++++ b/ggml/src/ggml-cuda/mmvq.cuh
+@@ -16,3 +16,7 @@ void ggml_cuda_op_mul_mat_vec_q(
+     const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst, const char * src0_dd_i, const float * src1_ddf_i,
+     const char * src1_ddq_i, float * dst_dd_i, const int64_t row_low, const int64_t row_high, const int64_t src1_ncols,
+     const int64_t src1_padded_row_size, cudaStream_t stream);
++
++#ifdef GGML_USE_HIP
++bool ggml_cuda_gfx1100_swiglu(ggml_backend_cuda_context & ctx, const ggml_tensor * gate, const ggml_tensor * up, ggml_tensor * out);
++#endif
+diff --git a/ggml/src/ggml-hip/rdna3/swiglu.cuh b/ggml/src/ggml-hip/rdna3/swiglu.cuh
+new file mode 100644
+index 000000000..f56e9fc65
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/swiglu.cuh
+@@ -0,0 +1,147 @@
++namespace rdna_ffn {
++struct Block {
++    int2  values[4];
++    float d;
++    int   factor;
++};
++
++static __device__ __forceinline__ Block decode(const block_iq4_xs * w, int base, int group) {
++    const block_iq4_xs & b = w[base];
++    Block                result;
++    result.d = __half2float(b.d);
++    result.factor =
++        int(((b.scales_l[group / 2] >> (4 * (group % 2))) & 15) | (((b.scales_h >> (2 * group)) & 3) << 4)) - 32;
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++        result.values[j] = get_int_from_table_16(get_int_b4(b.qs, 4 * group + j), kvalues_iq4nl);
++    }
++    return result;
++}
++
++static __device__ __forceinline__ float product(const Block & block, const unsigned (&words)[8], float scale) {
++    int acc = 0;
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++        acc = ggml_cuda_dp4a(block.values[j].x, words[j], acc);
++        acc = ggml_cuda_dp4a(block.values[j].y, words[j + 4], acc);
++    }
++    return (block.d * scale) * float(block.factor * acc);
++}
++
++// In split mode two waves own the same row. In joint mode one wave keeps both sums in registers.
++template <int cols, int waves, bool split>
++__global__ __launch_bounds__(32 * waves) void fused_iq4_swiglu(const block_iq4_xs * gate,
++                                                               const block_iq4_xs * up,
++                                                               const unsigned *     packed,
++                                                               float *              out,
++                                                               int                  tiles,
++                                                               int                  row_stride,
++                                                               int                  rows) {
++    const int            lane = threadIdx.x % 32, wave = threadIdx.x / 32;
++    const int            row   = split ? blockIdx.x * (waves / 2) + wave / 2 : blockIdx.x * waves + wave;
++    const int            group = lane % 8;
++    const bool           gated = !(wave & 1);
++    const block_iq4_xs * first = split && !gated ? up : gate;
++    float                a[cols]{}, b[cols]{};
++    for (int t = 0; t < tiles; ++t) {
++        const int   offset = row * row_stride + t * 4 + lane / 8;
++        const Block x      = decode(first, offset, group);
++        Block       y;
++        if constexpr (!split) {
++            y = decode(up, offset, group);
++        }
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const unsigned * p = packed + (c * tiles + t) * (act_panel::features / 4 + act_panel::groups);
++            unsigned         words[8];
++            __builtin_memcpy(words, p + 4 * lane, 16);
++            __builtin_memcpy(words + 4, p + 4 * (act_panel::groups + lane), 16);
++            const float scale = __uint_as_float(p[act_panel::features / 4 + lane]);
++            a[c] += product(x, words, scale);
++            if constexpr (!split) {
++                b[c] += product(y, words, scale);
++            }
++        }
++    }
++    if constexpr (split) {
++        __shared__ float gates[waves / 2][cols];
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            a[c] = warp_reduce_sum<32>(a[c]);
++            if (gated && lane == 0) {
++                gates[wave / 2][c] = a[c];
++            }
++        }
++        __syncthreads();
++        if (!gated && lane == 0) {
++#pragma unroll
++            for (int c = 0; c < cols; ++c) {
++                out[c * rows + row] = ggml_cuda_op_silu_single(gates[wave / 2][c]) * a[c];
++            }
++        }
++    } else {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float g = warp_reduce_sum<32>(a[c]), u = warp_reduce_sum<32>(b[c]);
++            if (lane == 0) {
++                out[c * rows + row] = ggml_cuda_op_silu_single(g) * u;
++            }
++        }
++    }
++}
++
++template <int cols, int waves, bool split>
++void launch(ggml_backend_cuda_context & ctx,
++            const ggml_tensor *         gate,
++            const ggml_tensor *         up,
++            const ggml_tensor *         x,
++            ggml_tensor *               out) {
++    const int                      k = x->ne[0], rows = out->ne[0], tiles = k / act_panel::features;
++    ggml_cuda_pool_alloc<unsigned> packed(ctx.pool(), cols * tiles * (act_panel::features / 4 + act_panel::groups));
++    auto                           stream = ctx.stream();
++    act_panel::pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), packed.get(), k,
++                                                             x->nb[1] / 4);
++    constexpr int block_rows = split ? waves / 2 : waves;
++    fused_iq4_swiglu<cols, waves, split><<<rows / block_rows, waves * 32, 0, stream>>>(
++        static_cast<const block_iq4_xs *>(gate->data), static_cast<const block_iq4_xs *>(up->data), packed.get(),
++        static_cast<float *>(out->data), tiles, k / QK_K, rows);
++}
++}  // namespace rdna_ffn
++
++bool ggml_cuda_gfx1100_swiglu(ggml_backend_cuda_context & ctx,
++                              const ggml_tensor *         gate,
++                              const ggml_tensor *         up,
++                              ggml_tensor *               out) {
++    const ggml_tensor * x    = up->src[1];
++    const ggml_tensor * w    = up->src[0];
++    const ggml_tensor * g    = gate->src[0];
++    static const int    mode = [] {
++        const char * value = std::getenv("GGML_RDNA3_SWIGLU");
++        return value ? std::atoi(value) : 0;
++    }();
++    if (mode < 1 || mode > 4 || up->op != GGML_OP_MUL_MAT || gate->op != GGML_OP_MUL_MAT ||
++        ggml_get_glu_op(out) != GGML_GLU_OP_SWIGLU || w->type != GGML_TYPE_IQ4_XS || g->type != w->type ||
++        !ggml_is_matrix(w) || !ggml_is_matrix(x) || x->type != GGML_TYPE_F32 || out->type != GGML_TYPE_F32 ||
++        !ggml_is_contiguous(w) || !ggml_is_contiguous(g) || !ggml_is_contiguous(x) || !ggml_is_contiguous(out) ||
++        x->ne[0] % 1024 != 0 || x->ne[0] > 65536 || w->ne[1] % 16 != 0 || w->ne[1] > 262144 ||
++        (x->ne[1] != 4 && x->ne[1] != 5) || ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3) {
++        return false;
++    }
++    auto buft = ggml_backend_cuda_buffer_type(ctx.device);
++    for (auto * t : { g, w, x, static_cast<const ggml_tensor *>(out) }) {
++        if (!t->buffer || ggml_backend_buffer_get_type(t->buffer) != buft) {
++            return false;
++        }
++    }
++    if (ggml_backend_buffer_get_usage(w->buffer) == GGML_BACKEND_BUFFER_USAGE_COMPUTE ||
++        ggml_backend_buffer_get_usage(g->buffer) == GGML_BACKEND_BUFFER_USAGE_COMPUTE) {
++        return false;
++    }
++    using namespace rdna_ffn;
++    constexpr decltype(&launch<4, 4, false>) kernels[2][4] = {
++        { launch<4, 4, false>, launch<4, 2, false>, launch<4, 4, true>, launch<4, 8, true> },
++        { launch<5, 4, false>, launch<5, 2, false>, launch<5, 4, true>, launch<5, 8, true> }
++    };
++    kernels[x->ne[1] - 4][mode - 1](ctx, g, w, x, out);
++    return true;
++}

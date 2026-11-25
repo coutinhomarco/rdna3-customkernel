@@ -1,0 +1,36 @@
+{
+  "128-events.txt.gz": {
+    "events": 16384,
+    "sample_ms": 400.315697,
+    "groups_by_columns": {
+      "4": 31,
+      "5": 155
+    },
+    "groups_ms": 38.275137,
+    "percent_of_sample": 9.561238114527395,
+    "stage_ms": {
+      "first_pack": 1.4066210000000001,
+      "gate_dot": 17.755908,
+      "second_pack": 1.400574,
+      "up_dot": 16.195687999999997,
+      "swiglu": 1.5163460000000013
+    }
+  },
+  "64-events.txt.gz": {
+    "events": 16384,
+    "sample_ms": 354.885338,
+    "groups_by_columns": {
+      "4": 31,
+      "5": 155
+    },
+    "groups_ms": 37.8838,
+    "percent_of_sample": 10.674940873437832,
+    "stage_ms": {
+      "first_pack": 1.3913369999999987,
+      "gate_dot": 17.591220999999997,
+      "second_pack": 1.391455999999999,
+      "up_dot": 16.014882000000004,
+      "swiglu": 1.4949040000000002
+    }
+  }
+}

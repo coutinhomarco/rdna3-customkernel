@@ -33,3 +33,5 @@ The [HIP GPU profile](outputs/gpu-profile/README.md) breaks the 64K generation t
 With thinking enabled, both v2 and v3 passed all eight structured-answer tasks at each context size. [Matched answer-quality evaluation](outputs/answer-quality/README.md)
 
 [Fused HIP prompt attention](outputs/hip-prefill/README.md) reached 629.8 input tok/s at 64K and 488.7 at 128K. Its 64K reasoning and 128K coding regressions keep it experimental. The subsequent 32-key tiled kernel reached 720.4 and 584.8 input tok/s on the 63,200- and 128,000-token prompts with a 512-token microbatch. It passed 286/290 coding cases at 128K. [Tiled input results and likelihood checks](outputs/hip-prefill/README.md#tiled-attention-at-64k-and-128k) · [IQ4_XS activation packing in v3.1](outputs/iq4-activations/README.md)
+
+[Feed-forward gate and up fusion](outputs/ffn-swiglu/README.md) combines both IQ4_XS projections and SwiGLU in one native RDNA3 kernel after packing the input. It cut isolated operator time by 10.7–11.0% with bit-identical outputs.
