@@ -1,0 +1,104 @@
+{
+  "64": {
+    "power_at_tuned_clocks": {
+      "control": "tuned-253-64",
+      "candidate": "offset-50-64",
+      "percent_change": {
+        "prompt_tok_s": 4.375599277735942,
+        "coding_tok_s": 2.9387575333052807,
+        "copy_tok_s": 2.982163574810026,
+        "prompt_watts": 10.749445397939205,
+        "coding_watts": 9.717743457685035,
+        "coding_tokens_per_joule": -6.462917209459973,
+        "prompt_tokens_per_joule": -5.762900717801733,
+        "copy_tokens_per_joule": -7.594829021795723
+      }
+    },
+    "tuning_at_253": {
+      "control": "baseline-64",
+      "candidate": "tuned-253-64",
+      "percent_change": {
+        "prompt_tok_s": 1.048278129679936,
+        "coding_tok_s": 0.9658585433953704,
+        "copy_tok_s": 0.8938656061832972,
+        "prompt_watts": 0.09560541446584914,
+        "coding_watts": 1.9304523649035454,
+        "coding_tokens_per_joule": -0.9757931718725743,
+        "prompt_tokens_per_joule": 0.9508186198181168,
+        "copy_tokens_per_joule": 0.8391907883998018
+      }
+    },
+    "combined": {
+      "control": "baseline-64",
+      "candidate": "offset-50-64",
+      "percent_change": {
+        "prompt_tok_s": 5.469745857686825,
+        "coding_tok_s": 3.9330003174057326,
+        "copy_tok_s": 3.902685715508669,
+        "prompt_watts": 10.855327864230514,
+        "coding_watts": 11.835792230982722,
+        "coding_tokens_per_joule": -7.375645676498854,
+        "prompt_tokens_per_joule": -4.866876831050115,
+        "copy_tokens_per_joule": -6.819373338941547
+      }
+    },
+    "stock_clock_power": {
+      "control": "baseline-64",
+      "candidate": "factory-cap-64",
+      "percent_change": {
+        "prompt_tok_s": 4.213210507139964,
+        "coding_tok_s": 3.0830951260144124,
+        "copy_tok_s": 2.6608675232588253,
+        "prompt_watts": 10.977377922592947,
+        "coding_watts": 11.49953090592646,
+        "coding_tokens_per_joule": -7.7800845712596605,
+        "prompt_tokens_per_joule": -6.102439757254352,
+        "copy_tokens_per_joule": -7.686942610731162
+      }
+    },
+    "memory": {
+      "control": "factory-cap-64",
+      "candidate": "memory-1275-64",
+      "percent_change": {
+        "prompt_tok_s": 0.3534139908032863,
+        "coding_tok_s": 0.45950156551779475,
+        "copy_tok_s": 0.9704862625870225,
+        "prompt_watts": -0.19269272028564766,
+        "coding_watts": -0.06283341563251277,
+        "coding_tokens_per_joule": 0.47253894898211524,
+        "prompt_tokens_per_joule": 0.5464448278148515,
+        "copy_tokens_per_joule": 0.8553771596543802
+      }
+    },
+    "voltage": {
+      "control": "memory-1275-64",
+      "candidate": "offset-50-64",
+      "percent_change": {
+        "prompt_tok_s": 0.8493195838414236,
+        "coding_tok_s": 0.3633145171422658,
+        "copy_tok_s": 0.23684667348529143,
+        "prompt_watts": 0.08287499315737801,
+        "coding_watts": 0.36464346609241804,
+        "coding_tokens_per_joule": -0.03381996745898119,
+        "prompt_tokens_per_joule": 0.7652362302043914,
+        "copy_tokens_per_joule": 0.083718816325562
+      }
+    }
+  },
+  "128": {
+    "power_at_tuned_clocks": {
+      "control": "tuned-253-128",
+      "candidate": "offset-50-128",
+      "percent_change": {
+        "prompt_tok_s": 4.012813209155497,
+        "coding_tok_s": 3.045537667560816,
+        "copy_tok_s": 3.0183250264614436,
+        "prompt_watts": 11.493842923195817,
+        "coding_watts": 9.009437822233114,
+        "coding_tokens_per_joule": -5.8395455410174435,
+        "prompt_tokens_per_joule": -6.714606586806626,
+        "copy_tokens_per_joule": -6.607312479092576
+      }
+    }
+  }
+}

@@ -28,5 +28,7 @@ At 282 W, 1,275 MHz memory and a −50 mV offset, the 128K run processed 128,000
 | [memory-1275-64](memory-1275-64/summary.json) | 282 | 1275 | -40 | 770.3 | 87.87 | 101.02 | 279.6 | 273.6 | 0.294 |
 | [offset-50-128](offset-50-128/summary.json) | 282 | 1275 | -50 | 595.6 | 76.82 | 87.94 | 280.5 | 272.7 | 0.249 |
 | [offset-50-64](offset-50-64/summary.json) | 282 | 1275 | -50 | 776.9 | 88.19 | 101.26 | 279.8 | 274.6 | 0.294 |
+| [tuned-253-128](tuned-253-128/summary.json) | 253 | 1275 | -50 | 572.6 | 74.55 | 85.37 | 251.6 | 250.1 | 0.265 |
+| [tuned-253-64](tuned-253-64/summary.json) | 253 | 1275 | -50 | 744.3 | 85.67 | 98.33 | 252.6 | 250.3 | 0.314 |
 
 Each run directory includes complete answers, request timings, and sampled telemetry. The direct suite also records the known thinking-disabled structured-answer misses.
