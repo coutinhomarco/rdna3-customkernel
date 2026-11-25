@@ -1,0 +1,80 @@
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index b40eb5535..3d8bda316 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -1498,6 +1498,9 @@ struct common_speculative_impl_draft_dspark final : public common_speculative_im
+ // DFlash2: walks the lattice of the selector over the top-k candidates of the block
+ struct common_speculative_impl_draft_dflash2 final : public common_speculative_impl_draft_dflash {
+     int32_t selector_top_k = 0;
++    int min_full_rounds = 0;
++    std::vector<int> full_rounds;
++    std::vector<int> last_proposed;
+ 
+     // probabilistic drafting: one generator per sequence and the seed it was last seeded with (-1: reseed)
+     std::vector<std::mt19937> dflash2_rng;
+@@ -1509,6 +1512,11 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         selector_top_k = llama_model_dflash_selector_top_k(llama_get_model(this->params.ctx_dft));
+         dflash2_rng.resize(n_seq);
+         dflash2_seed.assign(n_seq, -1);
++        if (const char *value = std::getenv("LLAMA_DFLASH_FULL_ROUNDS")) {
++            min_full_rounds = std::clamp(std::atoi(value), 0, 64);
++        }
++        full_rounds.assign(n_seq, 0);
++        last_proposed.assign(n_seq, 0);
+ 
+         // DFlash2 reads its selector lattice from h_nextn and never consumes raw logits
+         init({
+@@ -1523,6 +1531,8 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         if (seq_id >= 0 && seq_id < (llama_seq_id) n_seq) {
+             // reseed per request rather than per round, or two identical requests differ
+             dflash2_seed[seq_id] = -1;
++            full_rounds[seq_id] = 0;
++            last_proposed[seq_id] = 0;
+         }
+ 
+         common_speculative_impl_draft_dflash::begin(seq_id, prompt);
+@@ -1537,6 +1547,16 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         // record where each block starts and its size
+         std::vector<int32_t> i_block_beg(n_seq, -1);
+         std::vector<int32_t> n_block    (n_seq,  0);
++        // A single batch needs an equal block width for each active sequence.
++        int block_draft = params.n_max;
++        if (min_full_rounds && !params.probabilistic) {
++            for (llama_seq_id s = 0; s < (llama_seq_id)n_seq; ++s) {
++                if (dparams[s].drafting && full_rounds[s] < min_full_rounds) {
++                    block_draft = std::min(params.n_max, std::max(4, params.n_min));
++                    break;
++                }
++            }
++        }
+ 
+         for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
+             auto & dp = dparams[seq_id];
+@@ -1548,7 +1568,7 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+ 
+             const int32_t n = (int32_t) dp.pos0;
+ 
+-            const int32_t n_draft = params.n_max;
++            const int32_t n_draft = block_draft;
+             const int32_t n_block_tokens = n_draft + 1;
+             i_block_beg[seq_id] = batch.size();
+             n_block    [seq_id] = n_block_tokens;
+@@ -1653,7 +1673,18 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                     dp.result_q->clear();
+                 }
+             }
++            last_proposed[seq_id] = (int) result.size();
++        }
++    }
++
++    void accept(llama_seq_id seq_id, uint16_t accepted, bool other) override {
++        if (!min_full_rounds) return;
++        if (!other && last_proposed[seq_id] > 0 && accepted == last_proposed[seq_id]) {
++            full_rounds[seq_id] = std::min(min_full_rounds, full_rounds[seq_id] + 1);
++        } else {
++            full_rounds[seq_id] = 0;
+         }
++        last_proposed[seq_id] = 0;
+     }
+ };
+ 

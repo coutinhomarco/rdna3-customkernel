@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Run HIP v3 with adaptive four- to seven-token DFlash2 verification."""
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+release = here.parent / "rdna3-decode-v3"
+patched = here / "runtime"
+for library in ("libggml-hip.so.1", "libllama-common.so.1"):
+    if not (patched / library).is_file():
+        raise SystemExit("Extract draft-width-runtime.tar.zst in outputs before starting the server.")
+if not (release / "runtime/llama-server").is_file():
+    raise SystemExit("Extract rdna3-decode-v3.tar.zst in outputs before starting the server.")
+command = shlex.split(subprocess.check_output([release / "fast-128", "--dry-run"], text=True))
+command[command.index("--spec-draft-n-max") + 1] = "7"
+args = sys.argv[1:]
+if args[:1] == ["--dry-run"]:
+    print(shlex.join([*command, *args[1:]]))
+    sys.exit()
+env = os.environ.copy()
+paths = [str(patched), str(release / "runtime")]
+if env.get("LD_LIBRARY_PATH"):
+    paths.append(env["LD_LIBRARY_PATH"])
+env["LD_LIBRARY_PATH"] = ":".join(paths)
+env["LD_PRELOAD"] = ":".join(filter(None, ["/usr/lib/libjemalloc.so.2", env.get("LD_PRELOAD")]))
+env.setdefault("GGML_RDNA3_DECODE", "1")
+env.setdefault("LLAMA_DFLASH_FULL_ROUNDS", "8")
+os.execve(command[0], [*command, *args], env)

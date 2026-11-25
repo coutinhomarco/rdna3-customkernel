@@ -1,0 +1,357 @@
+{
+  "launches": 16384,
+  "total_ms": 364.2738169999996,
+  "family_ms": {
+    "Elementwise binary operations": 15.641813000000003,
+    "RMSNorm": 17.75335799999999,
+    "Row gathers, scatters, copies and concatenation": 23.859651999999986,
+    "Q8 activation quantization": 25.557466000000073,
+    "Quantized weight matvec": 204.3525029999995,
+    "Other kernels": 10.265101000000003,
+    "Activations and scaling": 13.054720000000044,
+    "Gated delta and state-space convolution": 8.459632000000004,
+    "Native attention": 39.469257000000006,
+    "Native attention merge": 3.3838419999999996,
+    "Other attention": 1.6777409999999997,
+    "Draft top-k": 0.7987319999999999
+  },
+  "weight_type_ms": {
+    "Q4_K": 32.31383299999999,
+    "Q8_0": 7.994306,
+    "IQ3_S": 19.34940900000001,
+    "Q3_K": 1.9186640000000004,
+    "IQ4_XS": 90.12287100000009,
+    "Q5_K": 35.207206,
+    "IQ4_NL": 0.647367,
+    "IQ3_XXS": 9.901401999999997,
+    "IQ2_XS": 1.0748929999999999,
+    "IQ2_S": 3.2550019999999997,
+    "Q2_K": 0.49708600000000003,
+    "Q6_K": 2.0704640000000007
+  },
+  "weight_specialization_ms": {
+    "Q4_K, 4 columns, ggml": 3.1089170000000004,
+    "Q8_0, 4 columns, ggml": 1.332816,
+    "IQ3_S, 4 columns, ggml": 3.410928,
+    "Q3_K, 4 columns, ggml": 0.34740400000000005,
+    "IQ4_XS, 4 columns, ggml": 14.637461000000005,
+    "Q5_K, 4 columns, ggml": 2.286109,
+    "IQ4_NL, 4 columns, ggml": 0.142401,
+    "IQ3_XXS, 4 columns, ggml": 1.610898,
+    "IQ2_XS, 4 columns, ggml": 0.096162,
+    "IQ2_S, 4 columns, ggml": 0.410847,
+    "Q2_K, 4 columns, ggml": 0.079281,
+    "Q6_K, 4 columns, ggml": 0.077603,
+    "Q5_K, 1 columns, ggml": 1.438299,
+    "Q4_K, 5 columns, ggml": 29.204915999999997,
+    "Q6_K, 5 columns, ggml": 1.9928610000000004,
+    "Q5_K, 5 columns, ggml": 31.482798000000006,
+    "IQ4_XS, 5 columns, ggml": 75.48541,
+    "Q8_0, 5 columns, ggml": 6.661489999999998,
+    "IQ2_XS, 5 columns, ggml": 0.9787309999999999,
+    "IQ2_S, 5 columns, ggml": 2.8441549999999998,
+    "IQ3_XXS, 5 columns, ggml": 8.290503999999999,
+    "IQ3_S, 5 columns, ggml": 15.938481000000005,
+    "Q3_K, 5 columns, ggml": 1.5712600000000003,
+    "IQ4_NL, 5 columns, ggml": 0.504966,
+    "Q2_K, 5 columns, ggml": 0.41780500000000004
+  },
+  "symbols": {
+    "_ZL11k_bin_bcastIXadL_ZL6op_addffEEfffJPKfEEvPKT0_PKT1_PT2_jjj15HIP_vector_typeIjLj3EESB_SB_SB_SB_jjjjjjjjjjjDpT3_": {
+      "calls": 1230,
+      "ms": 9.905577999999993
+    },
+    "_ZL12rms_norm_f32IfLi1024ELi4ELb1ELb1ELb0ELb0EfEvPKT_PS0_iiilllfPKflll15HIP_vector_typeIjLj3EES7_S7_S7_PKT6_lllS7_S7_S7_S7_f": {
+      "calls": 839,
+      "ms": 8.025989000000004
+    },
+    "_ZL16k_get_rows_floatIffEvPKT_PKiPT0_ll15HIP_vector_typeIjLj3EEmmmmmmmmm": {
+      "calls": 310,
+      "ms": 2.793341999999998
+    },
+    "_ZL13quantize_q8_1PKfPvlllllj15HIP_vector_typeIjLj3EE": {
+      "calls": 3298,
+      "ms": 25.557466000000073
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type12ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 55,
+      "ms": 3.1089170000000004
+    },
+    "_ZL15concat_non_contIjLi0EEvPKcS1_Pcllllmmmmllllmmmmllllmmmm": {
+      "calls": 287,
+      "ms": 5.755669000000004
+    },
+    "_ZL10arange_f32Pfiff": {
+      "calls": 287,
+      "ms": 2.104829999999999
+    },
+    "_ZL9scale_f32IfEvPKT_PS0_ffj15HIP_vector_typeIjLj3EES5_S5_jjjjjj": {
+      "calls": 287,
+      "ms": 2.2347390000000016
+    },
+    "_ZL21cpy_scalar_contiguousIfiEvPKcPcl": {
+      "calls": 287,
+      "ms": 2.155231999999998
+    },
+    "_ZL10k_set_rowsIfifEvPKT_PKT0_PT1_llllllllllllll15HIP_vector_typeIjLj3EES9_S9_S9_S9_": {
+      "calls": 287,
+      "ms": 2.725877999999997
+    },
+    "_ZL20k_get_rows_float_vecIfEvPKT_PKiPS0_ll15HIP_vector_typeIjLj3EEmmmmmmmmm": {
+      "calls": 287,
+      "ms": 4.285088999999999
+    },
+    "_ZL12ssm_conv_f32ILb1ELm128ELm4EEvPKfS1_S1_iiiiPfiiil": {
+      "calls": 287,
+      "ms": 2.5503569999999987
+    },
+    "_ZL12rms_norm_f32IfLi32ELi1ELb1ELb0ELb0ELb1EfEvPKT_PS0_iiilllfPKflll15HIP_vector_typeIjLj3EES7_S7_S7_PKT6_lllS7_S7_S7_S7_f": {
+      "calls": 574,
+      "ms": 4.837335000000001
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type8ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 94,
+      "ms": 1.332816
+    },
+    "_ZL15unary_op_kernelIXadL_ZL11op_softplusfEEfEvPKT0_PS0_i": {
+      "calls": 287,
+      "ms": 2.3345920000000016
+    },
+    "_ZL11k_bin_bcastIXadL_ZL6op_mulffEEfffJPKfEEvPKT0_PKT1_PT2_jjj15HIP_vector_typeIjLj3EESB_SB_SB_SB_jjjjjjjjjjjDpT3_": {
+      "calls": 518,
+      "ms": 4.253656
+    },
+    "_ZL15unary_op_kernelIXadL_ZL10op_sigmoidfEEfEvPKT0_PS0_i": {
+      "calls": 287,
+      "ms": 2.1668229999999964
+    },
+    "_Z20gated_delta_net_cudaILi128ELb0ELb1ELi4EEvPKfS1_S1_S1_S1_S1_PfS2_llllllllllll15HIP_vector_typeIjLj3EES4_fli": {
+      "calls": 287,
+      "ms": 5.909274999999998
+    },
+    "_ZL12rms_norm_f32IfLi32ELi1ELb1ELb1ELb0ELb0EfEvPKT_PS0_iiilllfPKflll15HIP_vector_typeIjLj3EES7_S7_S7_PKT6_lllS7_S7_S7_S7_f": {
+      "calls": 373,
+      "ms": 3.213643999999996
+    },
+    "_ZL21unary_gated_op_kernelIXadL_ZL7op_silufEEfEvPKT0_S2_PS0_llll": {
+      "calls": 696,
+      "ms": 5.513354999999997
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type21ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 37,
+      "ms": 3.410928
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type11ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 3,
+      "ms": 0.34740400000000005
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type23ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 231,
+      "ms": 14.637461000000005
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type13ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 45,
+      "ms": 2.286109
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type20ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 2,
+      "ms": 0.142401
+    },
+    "_ZL12rms_norm_f32IfLi128ELi1ELb1ELb1ELb0ELb0EfEvPKT_PS0_iiilllfPKflll15HIP_vector_typeIjLj3EES7_S7_S7_PKT6_lllS7_S7_S7_S7_f": {
+      "calls": 192,
+      "ms": 1.6763900000000007
+    },
+    "_ZL10rope_multiILb1ELb0EffEvPKT1_PT2_iiiiiiiiiiiPKifff14rope_corr_dimsfPKf14mrope_sectionsbPKlib": {
+      "calls": 278,
+      "ms": 2.7606349999999993
+    },
+    "_Z9fwht_cudaILi256EfEvPKT0_Pflf": {
+      "calls": 192,
+      "ms": 1.5885019999999999
+    },
+    "_Z9fwht_cudaILi64EfEvPKT0_Pflf": {
+      "calls": 278,
+      "ms": 2.1318349999999997
+    },
+    "_ZL16k_set_rows_quantIfl10block_q5_0Li32ETnPFvPKfPT1_EXadL_ZL23quantize_f32_q5_0_blockS2_PS0_EEEvPKT_PKT0_S4_llllllllllllll15HIP_vector_typeIjLj3EESF_SF_SF_SF_": {
+      "calls": 154,
+      "ms": 1.792905999999999
+    },
+    "_ZL16k_set_rows_quantIfl10block_q4_0Li32ETnPFvPKfPT1_EXadL_ZL23quantize_f32_q4_0_blockS2_PS0_EEEvPKT_PKT0_S4_llllllllllllll15HIP_vector_typeIjLj3EESF_SF_SF_SF_": {
+      "calls": 154,
+      "ms": 1.7527840000000001
+    },
+    "_ZN12_GLOBAL__N_19attentionILi16ELi2EEEv13RdnaAttentionPfS2_i": {
+      "calls": 96,
+      "ms": 39.469257000000006
+    },
+    "_ZN12_GLOBAL__N_15mergeILb0EEEvPKfS2_PfS3_ii": {
+      "calls": 96,
+      "ms": 2.6181540000000005
+    },
+    "_ZN12_GLOBAL__N_15mergeILb1EEEvPKfS2_PfS3_ii": {
+      "calls": 96,
+      "ms": 0.765688
+    },
+    "_ZL10cpy_scalarIXadL_ZL12cpy_1_scalarIffEvPKcPcEEEvS2_S3_lllllllllllllll": {
+      "calls": 96,
+      "ms": 1.0268510000000004
+    },
+    "_ZL21unary_gated_op_kernelIXadL_ZL10op_sigmoidfEEfEvPKT0_S2_PS0_llll": {
+      "calls": 96,
+      "ms": 0.8052109999999997
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type18ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 18,
+      "ms": 1.610898
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type17ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 1,
+      "ms": 0.096162
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type22ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 4,
+      "ms": 0.410847
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type10ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 1,
+      "ms": 0.079281
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type14ELi4ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 5,
+      "ms": 0.077603
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type13ELi1ELb1ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 2,
+      "ms": 0.269404
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type13ELi1ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 1,
+      "ms": 1.168895
+    },
+    "_ZL10k_set_rowsIflfEvPKT_PKT0_PT1_llllllllllllll15HIP_vector_typeIjLj3EES9_S9_S9_S9_": {
+      "calls": 30,
+      "ms": 0.234723
+    },
+    "_Z9fwht_cudaILi128EfEvPKT0_Pflf": {
+      "calls": 86,
+      "ms": 0.6484469999999998
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type12ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 508,
+      "ms": 29.204915999999997
+    },
+    "_ZL11k_bin_bcastIXadL_ZL9op_repeatffEEfffJEEvPKT0_PKT1_PT2_jjj15HIP_vector_typeIjLj3EES9_S9_S9_S9_jjjjjjjjjjjDpT3_": {
+      "calls": 137,
+      "ms": 1.031373
+    },
+    "_ZL7pad_f32PKfmmmmPfiiiiiiiiiiiib": {
+      "calls": 120,
+      "ms": 0.9278529999999998
+    },
+    "_ZL16dequantize_blockILi32ELi2EXadL_ZL15dequantize_q5_0PKvliR15HIP_vector_typeIfLj2EEEE6__halfEvS1_PT2_lllS2_IjLj3EElll": {
+      "calls": 28,
+      "ms": 0.605405
+    },
+    "_ZL21dequantize_block_q4_0I6__halfEvPKvPT_i": {
+      "calls": 28,
+      "ms": 0.34792599999999996
+    },
+    "_ZL18flash_attn_ext_f16ILi128ELi128ELi8ELi4ELb0ELb0ELb0EEvPKcS1_S1_S1_S1_PKiS3_PfP15HIP_vector_typeIfLj2EEffffjfiS5_IjLj3EEiiiiiiiiiiiliiliiiill": {
+      "calls": 28,
+      "ms": 1.296016
+    },
+    "_ZL33flash_attn_stream_k_fixup_uniformILi128ELi8ELi4EEvPfPK15HIP_vector_typeIfLj2EEiiiiiiS1_IjLj3EES5_S5_": {
+      "calls": 28,
+      "ms": 0.381725
+    },
+    "_ZL11k_bin_bcastIXadL_ZL6op_addffEEfffJPKfS1_EEvPKT0_PKT1_PT2_jjj15HIP_vector_typeIjLj3EESB_SB_SB_SB_jjjjjjjjjjjDpT3_": {
+      "calls": 55,
+      "ms": 0.4512060000000002
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type14ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 46,
+      "ms": 1.9928610000000004
+    },
+    "_ZL11fill_kernelIfEvPT_lS0_": {
+      "calls": 5,
+      "ms": 0.036041000000000004
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type13ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 255,
+      "ms": 31.482798000000006
+    },
+    "_ZL16top_k_radix_initP17top_k_radix_stateii": {
+      "calls": 5,
+      "ms": 0.03664
+    },
+    "_ZL21top_k_radix_histogramILi256ELi8EEvPKfPK17top_k_radix_statePiiiii": {
+      "calls": 20,
+      "ms": 0.24060600000000001
+    },
+    "_ZL18top_k_radix_selectILi256ELi8EEvPKiP17top_k_radix_stateii": {
+      "calls": 20,
+      "ms": 0.447844
+    },
+    "_ZL18top_k_radix_gatherILi256ELi8EEvPKfPiPKiP17top_k_radix_stateiiii": {
+      "calls": 5,
+      "ms": 0.07364200000000001
+    },
+    "_ZL21cpy_scalar_contiguousIifEvPKcPcl": {
+      "calls": 10,
+      "ms": 0.07240100000000001
+    },
+    "_ZL13k_get_rows_kqIfTnPFvPKvlPT_iEXadL_ZL15dequantize_q4_KIfEvS1_lS3_iEEEvS1_PKiS3_ll15HIP_vector_typeIjLj3EEmmmmmmmmm": {
+      "calls": 20,
+      "ms": 0.17952200000000004
+    },
+    "_ZL13mul_mat_vec_fIffLi1ELi128ELb0ELb0EEvPKT_PKfPKi31ggml_cuda_mm_fusion_args_devicePfi15HIP_vector_typeIjLj3EEiiiSA_iiiSA_iiii": {
+      "calls": 5,
+      "ms": 0.041479999999999996
+    },
+    "_ZL11concat_contIjLi0EEvPKT_S2_PS0_llllll": {
+      "calls": 10,
+      "ms": 0.07820099999999999
+    },
+    "_ZL11concat_contIjLi1EEvPKT_S2_PS0_llllll": {
+      "calls": 10,
+      "ms": 0.07920100000000002
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type23ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 1165,
+      "ms": 75.48541
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type8ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 480,
+      "ms": 6.661489999999998
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type17ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 10,
+      "ms": 0.9787309999999999
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type22ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 25,
+      "ms": 2.8441549999999998
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type18ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 95,
+      "ms": 8.290503999999999
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type21ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 185,
+      "ms": 15.938481000000005
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type11ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 15,
+      "ms": 1.5712600000000003
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type20ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 10,
+      "ms": 0.504966
+    },
+    "_ZL13mul_mat_vec_qIL9ggml_type10ELi5ELb0ELb0ELb0EEvPKvS2_PKi31ggml_cuda_mm_fusion_args_devicePfj15HIP_vector_typeIjLj3EEjjjS8_jjjS8_jjjj": {
+      "calls": 5,
+      "ms": 0.41780500000000004
+    }
+  }
+}

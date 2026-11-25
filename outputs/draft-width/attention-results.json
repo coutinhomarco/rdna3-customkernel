@@ -1,0 +1,290 @@
+[
+  {
+    "version": "v2",
+    "kv": 3071,
+    "queries": 6,
+    "gpu_ms": 0.188042,
+    "wall_ms": 0.205381,
+    "output_sha256": "c21070e684c6b40ff8cebad3bfb27b1c16bb17937b51dfc12d1dfee062424d52"
+  },
+  {
+    "version": "v2",
+    "kv": 3071,
+    "queries": 7,
+    "gpu_ms": 0.187363,
+    "wall_ms": 0.20395,
+    "output_sha256": "bdd33fcb04c7dffdb770e869030a0c0810175fa7fd6320f5b877193a6e5c8299"
+  },
+  {
+    "version": "v2",
+    "kv": 3071,
+    "queries": 8,
+    "gpu_ms": 0.188683,
+    "wall_ms": 0.205931,
+    "output_sha256": "c2d441a656d4ff35ed3e2118e2ae8539574c160e34d2ef81c6f29892f1325879"
+  },
+  {
+    "version": "v2",
+    "kv": 65536,
+    "queries": 6,
+    "gpu_ms": 0.799489,
+    "wall_ms": 0.813532,
+    "output_sha256": "dbb7687f22d858cae4d27a9a50e9ec510d9d346584dee870cfee4b92ecf4d3da"
+  },
+  {
+    "version": "v2",
+    "kv": 65536,
+    "queries": 7,
+    "gpu_ms": 0.84041,
+    "wall_ms": 0.854322,
+    "output_sha256": "a629f3ac933ea1c2c47d869fbd7390985d8afef6aedd5b36fb1c3842c82d6c3e"
+  },
+  {
+    "version": "v2",
+    "kv": 65536,
+    "queries": 8,
+    "gpu_ms": 0.84457,
+    "wall_ms": 0.859342,
+    "output_sha256": "229a70f1632131adadabeb0e06e1d81a6a108e8bda19d0cfac8ee077f57c6403"
+  },
+  {
+    "version": "v2",
+    "kv": 131072,
+    "queries": 6,
+    "gpu_ms": 1.545979,
+    "wall_ms": 1.559434,
+    "output_sha256": "02909035dd0d3b04486f540ab778e35b146b130d4ed668b518c8c422013787e1"
+  },
+  {
+    "version": "v2",
+    "kv": 131072,
+    "queries": 7,
+    "gpu_ms": 1.61394,
+    "wall_ms": 1.628384,
+    "output_sha256": "2603c131f2cc4c6a64d76c9592b833bb69bb2dc87851b71449069b907927ce78"
+  },
+  {
+    "version": "v2",
+    "kv": 131072,
+    "queries": 8,
+    "gpu_ms": 1.625379,
+    "wall_ms": 1.640844,
+    "output_sha256": "8a316a7b73879c7a6de6b8d0d56e2287ecae43029928cd6497fafff8db38d5bf"
+  },
+  {
+    "version": "wide",
+    "kv": 3071,
+    "queries": 6,
+    "gpu_ms": 0.183403,
+    "wall_ms": 0.20193,
+    "output_sha256": "c21070e684c6b40ff8cebad3bfb27b1c16bb17937b51dfc12d1dfee062424d52"
+  },
+  {
+    "version": "wide",
+    "kv": 3071,
+    "queries": 7,
+    "gpu_ms": 0.186003,
+    "wall_ms": 0.20373,
+    "output_sha256": "bdd33fcb04c7dffdb770e869030a0c0810175fa7fd6320f5b877193a6e5c8299"
+  },
+  {
+    "version": "wide",
+    "kv": 3071,
+    "queries": 8,
+    "gpu_ms": 0.188643,
+    "wall_ms": 0.20706,
+    "output_sha256": "c2d441a656d4ff35ed3e2118e2ae8539574c160e34d2ef81c6f29892f1325879"
+  },
+  {
+    "version": "wide",
+    "kv": 65536,
+    "queries": 6,
+    "gpu_ms": 0.689209,
+    "wall_ms": 0.703862,
+    "output_sha256": "dbb7687f22d858cae4d27a9a50e9ec510d9d346584dee870cfee4b92ecf4d3da"
+  },
+  {
+    "version": "wide",
+    "kv": 65536,
+    "queries": 7,
+    "gpu_ms": 0.685008,
+    "wall_ms": 0.700782,
+    "output_sha256": "a629f3ac933ea1c2c47d869fbd7390985d8afef6aedd5b36fb1c3842c82d6c3e"
+  },
+  {
+    "version": "wide",
+    "kv": 65536,
+    "queries": 8,
+    "gpu_ms": 0.714168,
+    "wall_ms": 0.728552,
+    "output_sha256": "229a70f1632131adadabeb0e06e1d81a6a108e8bda19d0cfac8ee077f57c6403"
+  },
+  {
+    "version": "wide",
+    "kv": 131072,
+    "queries": 6,
+    "gpu_ms": 1.308856,
+    "wall_ms": 1.323344,
+    "output_sha256": "02909035dd0d3b04486f540ab778e35b146b130d4ed668b518c8c422013787e1"
+  },
+  {
+    "version": "wide",
+    "kv": 131072,
+    "queries": 7,
+    "gpu_ms": 1.316816,
+    "wall_ms": 1.330864,
+    "output_sha256": "2603c131f2cc4c6a64d76c9592b833bb69bb2dc87851b71449069b907927ce78"
+  },
+  {
+    "version": "wide",
+    "kv": 131072,
+    "queries": 8,
+    "gpu_ms": 1.364056,
+    "wall_ms": 1.379524,
+    "output_sha256": "8a316a7b73879c7a6de6b8d0d56e2287ecae43029928cd6497fafff8db38d5bf"
+  },
+  {
+    "version": "wide",
+    "kv": 3071,
+    "queries": 6,
+    "gpu_ms": 0.183562,
+    "wall_ms": 0.201291,
+    "output_sha256": "c21070e684c6b40ff8cebad3bfb27b1c16bb17937b51dfc12d1dfee062424d52"
+  },
+  {
+    "version": "wide",
+    "kv": 3071,
+    "queries": 7,
+    "gpu_ms": 0.186203,
+    "wall_ms": 0.204271,
+    "output_sha256": "bdd33fcb04c7dffdb770e869030a0c0810175fa7fd6320f5b877193a6e5c8299"
+  },
+  {
+    "version": "wide",
+    "kv": 3071,
+    "queries": 8,
+    "gpu_ms": 0.188842,
+    "wall_ms": 0.207791,
+    "output_sha256": "c2d441a656d4ff35ed3e2118e2ae8539574c160e34d2ef81c6f29892f1325879"
+  },
+  {
+    "version": "wide",
+    "kv": 65536,
+    "queries": 6,
+    "gpu_ms": 0.673488,
+    "wall_ms": 0.687621,
+    "output_sha256": "dbb7687f22d858cae4d27a9a50e9ec510d9d346584dee870cfee4b92ecf4d3da"
+  },
+  {
+    "version": "wide",
+    "kv": 65536,
+    "queries": 7,
+    "gpu_ms": 0.690929,
+    "wall_ms": 0.704912,
+    "output_sha256": "a629f3ac933ea1c2c47d869fbd7390985d8afef6aedd5b36fb1c3842c82d6c3e"
+  },
+  {
+    "version": "wide",
+    "kv": 65536,
+    "queries": 8,
+    "gpu_ms": 0.714209,
+    "wall_ms": 0.730763,
+    "output_sha256": "229a70f1632131adadabeb0e06e1d81a6a108e8bda19d0cfac8ee077f57c6403"
+  },
+  {
+    "version": "wide",
+    "kv": 131072,
+    "queries": 6,
+    "gpu_ms": 1.307616,
+    "wall_ms": 1.320764,
+    "output_sha256": "02909035dd0d3b04486f540ab778e35b146b130d4ed668b518c8c422013787e1"
+  },
+  {
+    "version": "wide",
+    "kv": 131072,
+    "queries": 7,
+    "gpu_ms": 1.332776,
+    "wall_ms": 1.348425,
+    "output_sha256": "2603c131f2cc4c6a64d76c9592b833bb69bb2dc87851b71449069b907927ce78"
+  },
+  {
+    "version": "wide",
+    "kv": 131072,
+    "queries": 8,
+    "gpu_ms": 1.386857,
+    "wall_ms": 1.399844,
+    "output_sha256": "8a316a7b73879c7a6de6b8d0d56e2287ecae43029928cd6497fafff8db38d5bf"
+  },
+  {
+    "version": "v2",
+    "kv": 3071,
+    "queries": 6,
+    "gpu_ms": 0.186882,
+    "wall_ms": 0.20471,
+    "output_sha256": "c21070e684c6b40ff8cebad3bfb27b1c16bb17937b51dfc12d1dfee062424d52"
+  },
+  {
+    "version": "v2",
+    "kv": 3071,
+    "queries": 7,
+    "gpu_ms": 0.187602,
+    "wall_ms": 0.205341,
+    "output_sha256": "bdd33fcb04c7dffdb770e869030a0c0810175fa7fd6320f5b877193a6e5c8299"
+  },
+  {
+    "version": "v2",
+    "kv": 3071,
+    "queries": 8,
+    "gpu_ms": 0.187963,
+    "wall_ms": 0.20598,
+    "output_sha256": "c2d441a656d4ff35ed3e2118e2ae8539574c160e34d2ef81c6f29892f1325879"
+  },
+  {
+    "version": "v2",
+    "kv": 65536,
+    "queries": 6,
+    "gpu_ms": 0.79417,
+    "wall_ms": 0.808962,
+    "output_sha256": "dbb7687f22d858cae4d27a9a50e9ec510d9d346584dee870cfee4b92ecf4d3da"
+  },
+  {
+    "version": "v2",
+    "kv": 65536,
+    "queries": 7,
+    "gpu_ms": 0.80229,
+    "wall_ms": 0.815242,
+    "output_sha256": "a629f3ac933ea1c2c47d869fbd7390985d8afef6aedd5b36fb1c3842c82d6c3e"
+  },
+  {
+    "version": "v2",
+    "kv": 65536,
+    "queries": 8,
+    "gpu_ms": 0.81497,
+    "wall_ms": 0.830103,
+    "output_sha256": "229a70f1632131adadabeb0e06e1d81a6a108e8bda19d0cfac8ee077f57c6403"
+  },
+  {
+    "version": "v2",
+    "kv": 131072,
+    "queries": 6,
+    "gpu_ms": 1.57178,
+    "wall_ms": 1.585505,
+    "output_sha256": "02909035dd0d3b04486f540ab778e35b146b130d4ed668b518c8c422013787e1"
+  },
+  {
+    "version": "v2",
+    "kv": 131072,
+    "queries": 7,
+    "gpu_ms": 1.584539,
+    "wall_ms": 1.597655,
+    "output_sha256": "2603c131f2cc4c6a64d76c9592b833bb69bb2dc87851b71449069b907927ce78"
+  },
+  {
+    "version": "v2",
+    "kv": 131072,
+    "queries": 8,
+    "gpu_ms": 1.61778,
+    "wall_ms": 1.631284,
+    "output_sha256": "8a316a7b73879c7a6de6b8d0d56e2287ecae43029928cd6497fafff8db38d5bf"
+  }
+]

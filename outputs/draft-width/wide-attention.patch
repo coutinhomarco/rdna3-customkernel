@@ -1,0 +1,15 @@
+diff --git a/ggml/src/ggml-hip/rdna3/decode.hip b/ggml/src/ggml-hip/rdna3/decode.hip
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -240,8 +240,10 @@
+     const int splits = rdna_split_count(in.n, nq), groups = (splits + 63) / 64;
+     if (nq * sharing <= 16)
+         launch<8, 1>(in, partial, stats, splits, repeats, stream);
++    else if (nq * sharing <= 32)
++        launch<16, 2>(in, partial, stats, splits, repeats, stream);
+     else
+-        launch<16, 2>(in, partial, stats, splits, repeats, stream);
++        launch<16, 3>(in, partial, stats, splits, repeats, stream);
+     if (auto err = hipGetLastError(); err != hipSuccess)
+         return err;
+     if (groups > 1) {

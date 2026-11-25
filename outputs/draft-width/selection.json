@@ -1,0 +1,35 @@
+{
+  "v3": {
+    "copy": 92.71485749694651,
+    "code": 79.46124988281598,
+    "passed": 290,
+    "copy_correct": true
+  },
+  "screen": {
+    "fixed7": {
+      "copy": 104.61866496619821,
+      "code": 76.38242957724789,
+      "passed": 286,
+      "copy_correct": true
+    },
+    "streak8": {
+      "copy": 103.03069528379513,
+      "code": 79.60469929752057,
+      "passed": 290,
+      "copy_correct": true
+    },
+    "streak4": {
+      "copy": 103.34912514257695,
+      "code": 78.92952696036357,
+      "passed": 290,
+      "copy_correct": true
+    },
+    "streak16": {
+      "copy": 102.23722798261606,
+      "code": 78.93618870521986,
+      "passed": 290,
+      "copy_correct": true
+    }
+  },
+  "chosen": "streak8"
+}
