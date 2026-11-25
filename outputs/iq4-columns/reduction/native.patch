@@ -1,0 +1,51 @@
+--- a/ggml/src/ggml-hip/rdna3/panel.cuh
++++ b/ggml/src/ggml-hip/rdna3/panel.cuh
+@@ -27,6 +27,32 @@
+ }
+ 
+ constexpr int waves = 4;
++
++template <int offset, int cols>
++static __device__ __forceinline__ void reduce_columns(float (&sums)[cols]) {
++#pragma unroll
++    for (int c = 0; c < cols; ++c) {
++        const float value = sums[c];
++        float peer;
++#if defined(__gfx1100__)
++        const unsigned bits = __float_as_uint(value);
++        if constexpr (offset == 16) {
++            // Select lane i from the opposite 16-lane row for each destination lane i.
++            peer = __uint_as_float(__builtin_amdgcn_permlanex16(bits, bits, 0x76543210, 0xfedcba98, false, false));
++        } else {
++            // DPP row_xmask reads the lane at (lane ^ offset) in the same 16-lane row.
++            constexpr int row_xmask = 0x160;
++            peer = __int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(value), row_xmask + offset, 15, 15, false));
++        }
++#else
++        peer = ggml_cuda_shfl_xor(value, offset, 32);
++#endif
++        sums[c] = value + peer;
++    }
++    if constexpr (offset > 1) {
++        reduce_columns<offset / 2>(sums);
++    }
++}
+ 
+ template <int cols>
+ static __global__ __launch_bounds__(waves * 32) void dot(const block_iq4_xs * __restrict__ weights,
+@@ -68,11 +94,11 @@
+             sums[c] += (d * a_scale) * float(factor * acc);
+         }
+     }
++    reduce_columns<16>(sums);
++    if (lane == 0) {
+ #pragma unroll
+-    for (int c = 0; c < cols; ++c) {
+-        const float s = warp_reduce_sum<32>(sums[c]);
+-        if (lane == 0) {
+-            output[c * out_stride + first] = s;
++        for (int c = 0; c < cols; ++c) {
++            output[c * out_stride + first] = sums[c];
+         }
+     }
+ }

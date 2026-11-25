@@ -31,7 +31,7 @@ A specialized weighted RMSNorm passed the matched generation checks and reduced 
 
 The two kernels also run together in an opt-in build. In the fresh 64K and 128K direct runs, all 13 answers at each window matched the released build. The combined kernels removed 96 launches from each measured speculative decode cycle. [Combined candidate and runtime](outputs/context-tuned-v2/README.md) · [Matched GPU time per cycle](outputs/gpu-profile/cycles/README.md)
 
-Five alternative wave assignments for IQ4_XS projections returned identical output. The integrated kernel had the lowest aggregate operator time at both four and five columns. [IQ4_XS column scheduling](outputs/iq4-columns/README.md)
+Five alternative wave assignments for IQ4_XS projections returned identical output. The integrated kernel had the lowest aggregate operator time at both four and five columns. [IQ4_XS column scheduling](outputs/iq4-columns/README.md) · [Offline gfx1100 reduction prototypes](outputs/iq4-columns/reduction/README.md)
 
 Multi-row HIP weight projections improved end-to-end generation at both window sizes. [Projection experiments](outputs/weight-projections/README.md)
 

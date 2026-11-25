@@ -13,6 +13,8 @@ The integrated kernel assigned one wave32 to each weight row and reused the deco
 
 Each of 26 processes evaluated six real GGUF tensors, covering feature counts of 5,120, 6,144 and 17,408. A process rotated through the tensors, warmed each graph 16 times and took the median of 89 synchronized ggml graph calls per tensor. The screen ran modes 1 through 5 in forward and reverse order with three interleaved controls per column count. Every output buffer matched the control byte for byte. Separate instrumented processes confirmed all 30 mode/width/feature-count kernel combinations. [HIP launch symbols](dispatch.txt)
 
+A separate offline experiment keeps the existing work assignment and changes the final lane reduction. [RDNA 3 permutation instructions and emitted-code checks](reduction/README.md)
+
 ## Reproduce
 
 Apply the [combined HIP patch](../context-tuned/llama-gfx1100.patch) to llama.cpp `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`, then apply [the column scheduling patch](column-split.patch) in the same checkout. Build the gfx1100 HIP backend and the [projection benchmark](../weight-projections/bench.cpp) using the [existing build instructions](../weight-projections/README.md#reproduce). Supply absolute paths to the benchmark, original target GGUF and directory containing the new shared libraries.

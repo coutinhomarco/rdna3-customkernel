@@ -1,0 +1,413 @@
+{
+  "release": {
+    "code_object_sha256": "fbe4aec3a85bd5910f15e3245653c8bfb5023a3eb304e3fb318482579e0ba334",
+    "widths": {
+      "4": {
+        "full_instruction_count": 335,
+        "dot4": 32,
+        "ds_permutes": 20,
+        "cross_row_permlane": 0,
+        "dpp_row_xor": 0,
+        "dpp_rotate": 0,
+        "dpp8": 0,
+        "lgkm_waits_after_first_permute": {
+          "0": 20
+        },
+        "permutes_between_lgkm_waits": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "conditional_store_branches": 4,
+        "disassembled_words_sha256": "7109d4e89206a1063540a4e2f28d6ef8bbdba37a55026a281c84f63ea1a64b00",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 73,
+          "sgpr_count": 26,
+          "wavefront_size": 32
+        }
+      },
+      "5": {
+        "full_instruction_count": 373,
+        "dot4": 40,
+        "ds_permutes": 25,
+        "cross_row_permlane": 0,
+        "dpp_row_xor": 0,
+        "dpp_rotate": 0,
+        "dpp8": 0,
+        "lgkm_waits_after_first_permute": {
+          "0": 25
+        },
+        "permutes_between_lgkm_waits": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "conditional_store_branches": 5,
+        "disassembled_words_sha256": "401424956a484ddd7085bc575cbca650865e42dd2fdeeae3d01ca9a3c8814483",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 83,
+          "sgpr_count": 30,
+          "wavefront_size": 32
+        }
+      }
+    }
+  },
+  "control": {
+    "code_object_sha256": "ae6bb3a7f7483b74c87b02b374442c7fe19939f9e85e67bb5c19ff0480e31aa4",
+    "widths": {
+      "4": {
+        "full_instruction_count": 335,
+        "dot4": 32,
+        "ds_permutes": 20,
+        "cross_row_permlane": 0,
+        "dpp_row_xor": 0,
+        "dpp_rotate": 0,
+        "dpp8": 0,
+        "lgkm_waits_after_first_permute": {
+          "0": 20
+        },
+        "permutes_between_lgkm_waits": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "conditional_store_branches": 4,
+        "disassembled_words_sha256": "7109d4e89206a1063540a4e2f28d6ef8bbdba37a55026a281c84f63ea1a64b00",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 73,
+          "sgpr_count": 26,
+          "wavefront_size": 32
+        }
+      },
+      "5": {
+        "full_instruction_count": 373,
+        "dot4": 40,
+        "ds_permutes": 25,
+        "cross_row_permlane": 0,
+        "dpp_row_xor": 0,
+        "dpp_rotate": 0,
+        "dpp8": 0,
+        "lgkm_waits_after_first_permute": {
+          "0": 25
+        },
+        "permutes_between_lgkm_waits": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "conditional_store_branches": 5,
+        "disassembled_words_sha256": "401424956a484ddd7085bc575cbca650865e42dd2fdeeae3d01ca9a3c8814483",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 83,
+          "sgpr_count": 30,
+          "wavefront_size": 32
+        }
+      }
+    }
+  },
+  "interleaved": {
+    "code_object_sha256": "bf78ce5e975bfdd8d559c750578029b249109b1e66690ac8dbb0b30b9309f97f",
+    "widths": {
+      "4": {
+        "full_instruction_count": 303,
+        "dot4": 32,
+        "ds_permutes": 20,
+        "cross_row_permlane": 0,
+        "dpp_row_xor": 0,
+        "dpp_rotate": 0,
+        "dpp8": 0,
+        "lgkm_waits_after_first_permute": {
+          "0": 7,
+          "1": 2,
+          "2": 3
+        },
+        "permutes_between_lgkm_waits": [
+          2,
+          0,
+          1,
+          2,
+          3,
+          0,
+          4,
+          0,
+          0,
+          4,
+          0,
+          4
+        ],
+        "conditional_store_branches": 1,
+        "disassembled_words_sha256": "e08a675d9d03d94278ed93a99bd8accf14e55b280ee8ceabe296490239febf01",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 73,
+          "sgpr_count": 26,
+          "wavefront_size": 32
+        }
+      },
+      "5": {
+        "full_instruction_count": 341,
+        "dot4": 40,
+        "ds_permutes": 25,
+        "cross_row_permlane": 0,
+        "dpp_row_xor": 0,
+        "dpp_rotate": 0,
+        "dpp8": 0,
+        "lgkm_waits_after_first_permute": {
+          "0": 6,
+          "1": 4,
+          "2": 3,
+          "3": 2
+        },
+        "permutes_between_lgkm_waits": [
+          1,
+          4,
+          0,
+          0,
+          5,
+          0,
+          0,
+          5,
+          0,
+          0,
+          4,
+          1,
+          0,
+          5,
+          0
+        ],
+        "conditional_store_branches": 1,
+        "disassembled_words_sha256": "da4afa37a45cfc63e8983426e558a1abb1d4dd522261b4b22ef7a52f460271f7",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 83,
+          "sgpr_count": 30,
+          "wavefront_size": 32
+        }
+      }
+    }
+  },
+  "dpp": {
+    "code_object_sha256": "36a9ab7a86ed3bedfce7f882ca902af7519722f62341d542ed36ec0a064313cc",
+    "widths": {
+      "4": {
+        "full_instruction_count": 301,
+        "dot4": 32,
+        "ds_permutes": 4,
+        "cross_row_permlane": 0,
+        "dpp_row_xor": 0,
+        "dpp_rotate": 4,
+        "dpp8": 12,
+        "lgkm_waits_after_first_permute": {
+          "0": 1,
+          "1": 1
+        },
+        "permutes_between_lgkm_waits": [
+          4,
+          0
+        ],
+        "conditional_store_branches": 1,
+        "disassembled_words_sha256": "1dc4d6e158bf869bc5a2c5ecf7eb593241e063f49d701f8b7113fe53e29c334b",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 73,
+          "sgpr_count": 26,
+          "wavefront_size": 32
+        }
+      },
+      "5": {
+        "full_instruction_count": 337,
+        "dot4": 40,
+        "ds_permutes": 5,
+        "cross_row_permlane": 0,
+        "dpp_row_xor": 0,
+        "dpp_rotate": 5,
+        "dpp8": 15,
+        "lgkm_waits_after_first_permute": {
+          "0": 2,
+          "1": 1
+        },
+        "permutes_between_lgkm_waits": [
+          1,
+          4,
+          0
+        ],
+        "conditional_store_branches": 1,
+        "disassembled_words_sha256": "7670fd7dc7ff6865c7c95f178bb497f6014d204dfe40ffccea3144aae26e4d0d",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 83,
+          "sgpr_count": 30,
+          "wavefront_size": 32
+        }
+      }
+    }
+  },
+  "native": {
+    "code_object_sha256": "eb08a60eccb893e67dac40196418236f1d26856e145fd9185ea1e40ab58250fb",
+    "widths": {
+      "4": {
+        "full_instruction_count": 284,
+        "dot4": 32,
+        "ds_permutes": 0,
+        "cross_row_permlane": 4,
+        "dpp_row_xor": 16,
+        "dpp_rotate": 0,
+        "dpp8": 0,
+        "lgkm_waits_after_first_permute": {},
+        "permutes_between_lgkm_waits": [],
+        "conditional_store_branches": 1,
+        "disassembled_words_sha256": "a410f8bf74eecfa0e0a5e8f23ed207d8a0d5e9fd56a62c73bf6778f332ad278f",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 73,
+          "sgpr_count": 26,
+          "wavefront_size": 32
+        },
+        "symbolic_tree": {
+          "columns": 4,
+          "input_accumulators_in_store_order": [
+            "v0",
+            "v6",
+            "v5",
+            "v3"
+          ],
+          "ordered_adds_per_stored_value": 31,
+          "input_lanes_per_stored_value": 32
+        }
+      },
+      "5": {
+        "full_instruction_count": 322,
+        "dot4": 40,
+        "ds_permutes": 0,
+        "cross_row_permlane": 5,
+        "dpp_row_xor": 20,
+        "dpp_rotate": 0,
+        "dpp8": 0,
+        "lgkm_waits_after_first_permute": {},
+        "permutes_between_lgkm_waits": [],
+        "conditional_store_branches": 1,
+        "disassembled_words_sha256": "f44a11ea45a7dd5c47e2c2beb836ce45e471190501c68bba88cbbc9ba591d270",
+        "metadata": {
+          "private_segment_fixed_size": 0,
+          "vgpr_spill_count": 0,
+          "sgpr_spill_count": 0,
+          "vgpr_count": 83,
+          "sgpr_count": 30,
+          "wavefront_size": 32
+        },
+        "symbolic_tree": {
+          "columns": 5,
+          "input_accumulators_in_store_order": [
+            "v0",
+            "v7",
+            "v6",
+            "v5",
+            "v3"
+          ],
+          "ordered_adds_per_stored_value": 31,
+          "input_lanes_per_stored_value": 32
+        }
+      }
+    }
+  }
+}
