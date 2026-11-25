@@ -19,6 +19,8 @@ Each capture samples 16,384 HIP kernel launches while the server generates a 512
 | Draft top-k | 0.94 (0.3%) | 0.95 (0.2%) |
 | Total | 364.51 (100%) | 405.42 (100%) |
 
+A second analysis compares matched, complete speculative decode cycles across the integrated and experimental kernels. [GPU time per decode cycle](../cycles/README.md)
+
 ## Weight formats
 
 The following entries break down the standalone quantized weight matvec family in the table above. The fused IQ4_XS gate/up/SwiGLU kernel has its own family because its recorded duration includes the activation operation. Activation packing is timed separately. [Per-symbol totals at 64K](64.json) · [Per-symbol totals at 128K](128.json)
