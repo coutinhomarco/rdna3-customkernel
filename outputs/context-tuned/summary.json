@@ -10,8 +10,10 @@
     "direct_json": 1,
     "handoff": 1,
     "tasks_identical_to_tiled_control": true,
-    "thinking_json": null,
-    "held_out_coding": null
+    "thinking_json": 8,
+    "held_out_coding": 189,
+    "thinking_decode_tok_s": 74.61674720279836,
+    "thinking_generated_tokens": 5908
   },
   "128": {
     "window_tokens": 131072,
@@ -24,7 +26,9 @@
     "direct_json": 2,
     "handoff": 1,
     "tasks_identical_to_tiled_control": true,
-    "thinking_json": null,
-    "held_out_coding": null
+    "thinking_json": 8,
+    "held_out_coding": 189,
+    "thinking_decode_tok_s": 63.65698220952392,
+    "thinking_generated_tokens": 5967
   }
 }

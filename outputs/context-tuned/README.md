@@ -13,10 +13,33 @@ The table compares the original Vulkan fast-128 measurements with the combined H
 
 | Window | Coding cases | Direct structured answers | Thinking-enabled structured answers | Held-out coding cases | Exact copies | Incident handoff |
 |---|---:|---:|---:|---:|---:|---:|
-| 64K | 290/290 | 1/8 | Pending | Pending | 3/3 | 1/1 |
-| 128K | 290/290 | 2/8 | Pending | Pending | 3/3 | 1/1 |
+| 64K | 290/290 | 1/8 | 8/8 | 189/189 | 3/3 | 1/1 |
+| 128K | 290/290 | 2/8 | 8/8 | 189/189 | 3/3 | 1/1 |
 
 Direct and thinking-enabled requests each compute their own fresh prompt. The held-out code tasks restore the corresponding direct run’s saved state. All 13 direct answers at each window matched the standalone tiled-attention control at that window’s microbatch. The structured-answer suite scores the final JSON against the fixture. [Raw responses, timings, runtime hashes and test verdicts](qualification.json.gz)
+
+## Thinking-enabled generation
+
+Counts include internal reasoning and the final answer reported by the server across all eight structured tasks. Generation throughput pools the timed steps after the first token of each response.
+
+| Window | Fresh thinking prompt tokens | Input tok/s | Generated tokens | Generation tok/s |
+|---|---:|---:|---:|---:|
+| 64K | 63,240 | 721.2 | 5,908 | 74.62 |
+| 128K | 128,040 | 554.2 | 5,967 | 63.66 |
+
+## Run the tested build
+
+The packaged launcher and shared libraries match the files used for the fresh prompt and answer checks. On the original workstation, extract the archive in a separate directory. [Runtime archive](../rdna3-context-tuned.tar.zst) · [SHA-256](../rdna3-context-tuned.sha256) · [Generation GPU profile](../gpu-profile/context-tuned/README.md)
+
+```sh
+cd outputs
+sha256sum -c rdna3-context-tuned.sha256
+mkdir -p /tmp/rdna-context-runtime
+tar --zstd -xf rdna3-context-tuned.tar.zst -C /tmp/rdna-context-runtime
+/tmp/rdna-context-runtime/rdna3-context-tuned/fast-128 --ctx-size 131072
+```
+
+For the 64K profile, pass `--ctx-size 65536`.
 
 ## Reproduce
 

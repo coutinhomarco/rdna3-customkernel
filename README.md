@@ -1,30 +1,31 @@
 # RX 7900 XT kernels for llama.cpp
 
-This repository contains the Vulkan prefill and native HIP decode experiments for Qwen3.8-27B UD-IQ4_XS on an AMD Radeon RX 7900 XT. The source patches target llama.cpp commit `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`. Measurements use a Q4_K_M DFlash2 draft, Q5_0 keys and Q4_0 values.
+This repository contains the Vulkan prefill experiments and native HIP prefill and decode kernels for Qwen3.8-27B UD-IQ4_XS on an AMD Radeon RX 7900 XT. The source patches target llama.cpp commit `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`. Measurements use a Q4_K_M DFlash2 draft, Q5_0 keys and Q4_0 values.
 
-| Context window | HIP v3.1 identical-answer output | HIP v3.1 coding output | HIP v3.1 fresh input | Tuned Vulkan fresh input |
-|---|---:|---:|---:|---:|
-| 64K | 93.7 tok/s | 80.6 tok/s | 560.7 tok/s | 644.2 tok/s |
-| 128K | 81.5 tok/s | 72.7 tok/s | 404.2 tok/s | 535.0 tok/s |
+| Context window | Fresh input, original Vulkan → combined HIP | Coding output, Vulkan → HIP | Exact-copy output, Vulkan → HIP |
+|---|---:|---:|---:|
+| 64K | 448.5 → 724.4 tok/s | 59.89 → 83.37 tok/s | 71.07 → 95.63 tok/s |
+| 128K | 303.2 → 559.4 tok/s | 44.79 → 72.21 tok/s | 51.18 → 83.23 tok/s |
 
-HIP v3.1 passed 290 hidden coding cases and eight thinking-enabled structured-answer tasks at each window. All four coding answers and all five reported token probabilities at 192 positions per window matched v3. With thinking disabled, both builds passed 0/8 structured-answer tasks at 64K and 1/8 at 128K. [v3.1 performance and quality](outputs/rdna3-decode-v3.1/README.md) · [v3 release](outputs/rdna3-decode-v3/README.md) · [Vulkan prefill experiments](outputs/vulkan-fast-128/README.md)
+The combined build processed the same 63,200- and 128,000-token projects from scratch. At each window it passed 290 primary coding cases, 189 held-out coding cases, all three exact copies and all eight thinking-enabled structured tasks. Direct structured answers with thinking disabled scored 1/8 and 2/8. Generation on the eight thinking-enabled tasks averaged 74.62 and 63.66 tok/s, including reasoning tokens. [Raw serving and quality measurements](outputs/context-tuned/README.md) · [Generation GPU profile](outputs/gpu-profile/context-tuned/README.md)
 
-## Run the saved HIP build
+## Run the tested HIP build
 
-On the original workstation, extract the packaged HIP runtime and invoke the launcher. The launcher expects the installed fast-128 model profile, ROCm and jemalloc. Other installations can build the source and supply their own model arguments. The model weights are supplied separately.
+On the original RX 7900 XT workstation, extract the packaged HIP runtime and invoke its launcher. It uses the installed fast-128 model profile, ROCm and jemalloc. The model weights are supplied separately.
 
 ```sh
 cd outputs
-sha256sum -c rdna3-decode-v3.1.sha256
-tar --zstd -xf rdna3-decode-v3.1.tar.zst
-./rdna3-decode-v3.1/fast-128 --ctx-size 131072
+sha256sum -c rdna3-context-tuned.sha256
+mkdir -p /tmp/rdna-context-runtime
+tar --zstd -xf rdna3-context-tuned.tar.zst -C /tmp/rdna-context-runtime
+/tmp/rdna-context-runtime/rdna3-context-tuned/fast-128 --ctx-size 131072
 ```
 
-Use `65536` for the 64K window. Earlier releases and their checksums remain available. [HIP v2 results](outputs/rdna3-decode-v2/README.md) [HIP v1 results](outputs/rdna3-decode/README.md) · [Original fast-128 profile](outputs/fast-128-results.md)
+Use `65536` for the 64K window. [Combined source and reproduction](outputs/context-tuned/README.md#reproduce) · [v3.1 results and package](outputs/rdna3-decode-v3.1/README.md) · [Original fast-128 profile](outputs/fast-128-results.md)
 
 ## Further kernel experiments
 
-The combined HIP build processed fresh 63,200- and 128,000-token prompts at 724.4 and 559.4 tok/s, respectively. It passed 290 coding cases at each window. [Combined build, benchmark and answer quality](outputs/context-tuned/README.md)
+Five alternative wave assignments for IQ4_XS projections returned identical output. The integrated kernel had the lowest aggregate operator time at both four and five columns. [IQ4_XS column scheduling](outputs/iq4-columns/README.md)
 
 Multi-row HIP weight projections improved end-to-end generation at both window sizes. [Projection experiments](outputs/weight-projections/README.md)
 
