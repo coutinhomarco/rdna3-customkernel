@@ -1,0 +1,368 @@
+{
+  "method": "Decode throughput follows llama-server: sum of (predicted_n - 1) divided by total predicted_ms in seconds, since prefill produces the first token. Prefill and model loading are excluded. Both profiles used temperature zero and four-token DFlash2 on one RX 7900 XT.",
+  "same_text_for_all_repeats": true,
+  "controlled_transcription": {
+    "stock": {
+      "engine": "stock",
+      "backend": "/home/marco/Projects/llama.cpp/build-vulkan-current/bin/libggml-vulkan.so.1.0.0",
+      "prefix_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "prefix_timings": {
+        "cache_n": 0,
+        "prompt_n": 128000,
+        "prompt_ms": 420576.695,
+        "prompt_per_token_ms": 3.2857554296875002,
+        "prompt_per_second": 304.3440150672162,
+        "predicted_n": 2,
+        "predicted_ms": 101.068,
+        "predicted_per_token_ms": 101.068,
+        "predicted_per_second": 9.894328570863182,
+        "draft_n": 4,
+        "draft_n_accepted": 0
+      },
+      "runs": [
+        {
+          "timings": {
+            "cache_n": 128001,
+            "prompt_n": 1173,
+            "prompt_ms": 6741.955,
+            "prompt_per_token_ms": 5.747617220801364,
+            "prompt_per_second": 173.985142291813,
+            "predicted_n": 512,
+            "predicted_ms": 9988.45,
+            "predicted_per_token_ms": 19.546868884540118,
+            "predicted_per_second": 51.15908874750336,
+            "draft_n": 408,
+            "draft_n_accepted": 408
+          },
+          "usage": {
+            "completion_tokens": 512,
+            "prompt_tokens": 129174,
+            "total_tokens": 129686,
+            "prompt_tokens_details": {
+              "cached_tokens": 128001
+            }
+          },
+          "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+          "exact_source_prefix": true,
+          "answer_characters": 1365,
+          "finish": "length"
+        },
+        {
+          "timings": {
+            "cache_n": 129170,
+            "prompt_n": 4,
+            "prompt_ms": 175.488,
+            "prompt_per_token_ms": 43.872,
+            "prompt_per_second": 22.793581327498178,
+            "predicted_n": 512,
+            "predicted_ms": 9970.701,
+            "predicted_per_token_ms": 19.512135029354205,
+            "predicted_per_second": 51.250157837447944,
+            "draft_n": 408,
+            "draft_n_accepted": 408
+          },
+          "usage": {
+            "completion_tokens": 512,
+            "prompt_tokens": 129174,
+            "total_tokens": 129686,
+            "prompt_tokens_details": {
+              "cached_tokens": 129170
+            }
+          },
+          "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+          "exact_source_prefix": true,
+          "answer_characters": 1365,
+          "finish": "length"
+        },
+        {
+          "timings": {
+            "cache_n": 129170,
+            "prompt_n": 4,
+            "prompt_ms": 152.302,
+            "prompt_per_token_ms": 38.0755,
+            "prompt_per_second": 26.263607831807857,
+            "predicted_n": 512,
+            "predicted_ms": 9991.114,
+            "predicted_per_token_ms": 19.552082191780823,
+            "predicted_per_second": 51.14544784495503,
+            "draft_n": 408,
+            "draft_n_accepted": 408
+          },
+          "usage": {
+            "completion_tokens": 512,
+            "prompt_tokens": 129174,
+            "total_tokens": 129686,
+            "prompt_tokens_details": {
+              "cached_tokens": 129170
+            }
+          },
+          "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+          "exact_source_prefix": true,
+          "answer_characters": 1365,
+          "finish": "length"
+        }
+      ],
+      "question_sha256": "9dfe1e313adc631a7e6081df58ea58c2a1215c4e108a69f59e3d0ac9b3c30279",
+      "expected_source_sha256": "3bb71fc4cc9495b72b2cd6d94c0125df196d198758da245ff65b3793f989ab60",
+      "sampler": "greedy, DFlash2 four-token draft",
+      "output_cap": 512,
+      "summary": {
+        "output_tokens": 1536,
+        "generation_seconds": 29.950264999999998,
+        "output_tokens_per_second": 51.18485596037298,
+        "draft_acceptance": 1.0,
+        "per_request_output_tokens_per_second": [
+          51.15908874750336,
+          51.250157837447944,
+          51.14544784495503
+        ]
+      }
+    },
+    "prototype": {
+      "engine": "prototype",
+      "backend": "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/outputs/vulkan-fast-128/lib/libggml-vulkan.so.1",
+      "prefix_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "prefix_timings": {
+        "cache_n": 0,
+        "prompt_n": 128000,
+        "prompt_ms": 240847.056,
+        "prompt_per_token_ms": 1.881617625,
+        "prompt_per_second": 531.4576068556968,
+        "predicted_n": 2,
+        "predicted_ms": 100.829,
+        "predicted_per_token_ms": 100.829,
+        "predicted_per_second": 9.917781590613812,
+        "draft_n": 4,
+        "draft_n_accepted": 0
+      },
+      "runs": [
+        {
+          "timings": {
+            "cache_n": 128001,
+            "prompt_n": 1173,
+            "prompt_ms": 3483.553,
+            "prompt_per_token_ms": 2.9697809036658143,
+            "prompt_per_second": 336.7251768524836,
+            "predicted_n": 512,
+            "predicted_ms": 9980.123,
+            "predicted_per_token_ms": 19.53057338551859,
+            "predicted_per_second": 51.20177376571411,
+            "draft_n": 408,
+            "draft_n_accepted": 408
+          },
+          "usage": {
+            "completion_tokens": 512,
+            "prompt_tokens": 129174,
+            "total_tokens": 129686,
+            "prompt_tokens_details": {
+              "cached_tokens": 128001
+            }
+          },
+          "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+          "exact_source_prefix": true,
+          "answer_characters": 1365,
+          "finish": "length"
+        },
+        {
+          "timings": {
+            "cache_n": 129170,
+            "prompt_n": 4,
+            "prompt_ms": 176.676,
+            "prompt_per_token_ms": 44.169,
+            "prompt_per_second": 22.640313341936654,
+            "predicted_n": 512,
+            "predicted_ms": 9977.602,
+            "predicted_per_token_ms": 19.525639921722114,
+            "predicted_per_second": 51.214710709046116,
+            "draft_n": 408,
+            "draft_n_accepted": 408
+          },
+          "usage": {
+            "completion_tokens": 512,
+            "prompt_tokens": 129174,
+            "total_tokens": 129686,
+            "prompt_tokens_details": {
+              "cached_tokens": 129170
+            }
+          },
+          "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+          "exact_source_prefix": true,
+          "answer_characters": 1365,
+          "finish": "length"
+        },
+        {
+          "timings": {
+            "cache_n": 129170,
+            "prompt_n": 4,
+            "prompt_ms": 152.683,
+            "prompt_per_token_ms": 38.17075,
+            "prompt_per_second": 26.198070512106785,
+            "predicted_n": 512,
+            "predicted_ms": 9972.686,
+            "predicted_per_token_ms": 19.516019569471624,
+            "predicted_per_second": 51.23995681805283,
+            "draft_n": 408,
+            "draft_n_accepted": 408
+          },
+          "usage": {
+            "completion_tokens": 512,
+            "prompt_tokens": 129174,
+            "total_tokens": 129686,
+            "prompt_tokens_details": {
+              "cached_tokens": 129170
+            }
+          },
+          "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+          "exact_source_prefix": true,
+          "answer_characters": 1365,
+          "finish": "length"
+        }
+      ],
+      "question_sha256": "9dfe1e313adc631a7e6081df58ea58c2a1215c4e108a69f59e3d0ac9b3c30279",
+      "expected_source_sha256": "3bb71fc4cc9495b72b2cd6d94c0125df196d198758da245ff65b3793f989ab60",
+      "sampler": "greedy, DFlash2 four-token draft",
+      "output_cap": 512,
+      "summary": {
+        "output_tokens": 1536,
+        "generation_seconds": 29.930411,
+        "output_tokens_per_second": 51.21880885631674,
+        "draft_acceptance": 1.0,
+        "per_request_output_tokens_per_second": [
+          51.20177376571411,
+          51.214710709046116,
+          51.23995681805283
+        ]
+      }
+    }
+  },
+  "natural_answers": {
+    "stock": {
+      "coding": {
+        "output_tokens": 1355,
+        "generation_seconds": 30.161510999999997,
+        "output_tokens_per_second": 44.79218564348451,
+        "draft_acceptance": 0.8154574132492114,
+        "per_request_output_tokens_per_second": [
+          45.540864718137975,
+          44.024881486106075,
+          43.11331967586891,
+          45.367729633683936
+        ],
+        "tasks": [
+          {
+            "name": "billing implementation",
+            "prompt_tokens": 128053,
+            "answer_tokens": 603,
+            "decode_ms": 13218.897
+          },
+          {
+            "name": "retry implementation",
+            "prompt_tokens": 128051,
+            "answer_tokens": 244,
+            "decode_ms": 5519.606
+          },
+          {
+            "name": "reader implementation",
+            "prompt_tokens": 128050,
+            "answer_tokens": 235,
+            "decode_ms": 5427.557
+          },
+          {
+            "name": "pager implementation",
+            "prompt_tokens": 128051,
+            "answer_tokens": 273,
+            "decode_ms": 5995.451
+          }
+        ]
+      },
+      "reasoning": {
+        "output_tokens": 2476,
+        "generation_seconds": 67.24396100000001,
+        "output_tokens_per_second": 36.79140793029726,
+        "draft_acceptance": 0.6260623229461756,
+        "per_request_output_tokens_per_second": [
+          38.39336892798248,
+          35.252373608795985
+        ],
+        "tasks": [
+          {
+            "name": "cross-file invoices",
+            "prompt_tokens": 128131,
+            "answer_tokens": 1266,
+            "decode_ms": 32948.398
+          },
+          {
+            "name": "midnight handoffs",
+            "prompt_tokens": 128107,
+            "answer_tokens": 1210,
+            "decode_ms": 34295.563
+          }
+        ]
+      }
+    },
+    "prototype": {
+      "coding": {
+        "output_tokens": 1331,
+        "generation_seconds": 29.391298000000003,
+        "output_tokens_per_second": 45.14941803522934,
+        "draft_acceptance": 0.8271103896103896,
+        "per_request_output_tokens_per_second": [
+          46.71619270485011,
+          43.09429942171087,
+          42.14397054642187,
+          47.70447242227719
+        ],
+        "tasks": [
+          {
+            "name": "billing implementation",
+            "prompt_tokens": 128053,
+            "answer_tokens": 590,
+            "decode_ms": 12608.048
+          },
+          {
+            "name": "retry implementation",
+            "prompt_tokens": 128051,
+            "answer_tokens": 309,
+            "decode_ms": 7147.117
+          },
+          {
+            "name": "reader implementation",
+            "prompt_tokens": 128050,
+            "answer_tokens": 226,
+            "decode_ms": 5338.842
+          },
+          {
+            "name": "pager implementation",
+            "prompt_tokens": 128051,
+            "answer_tokens": 206,
+            "decode_ms": 4297.291
+          }
+        ]
+      },
+      "reasoning": {
+        "output_tokens": 3366,
+        "generation_seconds": 88.26798,
+        "output_tokens_per_second": 38.11121541469512,
+        "draft_acceptance": 0.6623270951993491,
+        "per_request_output_tokens_per_second": [
+          40.937632806405595,
+          36.4903050589503
+        ],
+        "tasks": [
+          {
+            "name": "cross-file invoices",
+            "prompt_tokens": 128131,
+            "answer_tokens": 1318,
+            "decode_ms": 32170.888
+          },
+          {
+            "name": "midnight handoffs",
+            "prompt_tokens": 128107,
+            "answer_tokens": 2048,
+            "decode_ms": 56097.092
+          }
+        ]
+      }
+    }
+  }
+}

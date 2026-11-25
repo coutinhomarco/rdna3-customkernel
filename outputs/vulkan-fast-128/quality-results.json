@@ -1,0 +1,2205 @@
+{
+  "quality-stock": {
+    "verdicts": {
+      "effective configuration": {
+        "passed": false,
+        "expected": [
+          9,
+          24,
+          4,
+          3
+        ],
+        "actual": {
+          "cedar_unit_price": 9,
+          "quartz_cap": 24,
+          "quartz_retry_limit": 4,
+          "cedar_retry_limit": 3
+        }
+      },
+      "cross-file invoices": {
+        "passed": false,
+        "expected": [
+          0,
+          21,
+          41,
+          24,
+          0
+        ],
+        "actual": [
+          0,
+          0,
+          36,
+          24,
+          0
+        ]
+      },
+      "retry boundary reasoning": {
+        "passed": false,
+        "expected": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          18,
+          18
+        ],
+        "actual": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          20,
+          18
+        ]
+      },
+      "midnight handoffs": {
+        "passed": false,
+        "expected": [
+          "teal",
+          "teal",
+          "amber",
+          "amber",
+          "gray",
+          "gray",
+          "teal",
+          "amber"
+        ],
+        "actual": {
+          "-1": "gray",
+          "59": "gray",
+          "60": "amber",
+          "149": "gray",
+          "150": "gray",
+          "1379": "gray",
+          "1380": "teal",
+          "1500": "gray"
+        }
+      },
+      "pager lookup": {
+        "passed": false,
+        "expected": [
+          "Teo",
+          "Ora",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ],
+        "actual": [
+          "Teo",
+          "Uma",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ]
+      },
+      "missing information": {
+        "passed": true,
+        "expected": null,
+        "actual": null
+      },
+      "archive conflict": {
+        "passed": false,
+        "expected": [
+          4,
+          9,
+          43,
+          "Lia"
+        ],
+        "actual": {
+          "archived D9 unit price": 4,
+          "current D9 unit price": 9,
+          "actual production release": 43,
+          "release captain": "Lia"
+        }
+      },
+      "incident timeline": {
+        "passed": false,
+        "expected": 48,
+        "actual": {
+          "minutes": 48
+        }
+      },
+      "incident handoff": {
+        "passed": true,
+        "criteria": {
+          "worker": true,
+          "duplicate": true,
+          "identifier": true,
+          "cause": true,
+          "permanent_check": true,
+          "unknown_impact": true,
+          "word_limit": true
+        },
+        "words": 49
+      },
+      "billing implementation": {
+        "passed": false,
+        "passed_cases": 0,
+        "total_cases": 154,
+        "failures": [
+          [
+            [
+              "cedar",
+              -10,
+              -1
+            ],
+            0
+          ],
+          [
+            [
+              "cedar",
+              -10,
+              0
+            ],
+            0
+          ],
+          [
+            [
+              "cedar",
+              -10,
+              3
+            ],
+            0
+          ],
+          [
+            [
+              "cedar",
+              -10,
+              4
+            ],
+            0
+          ],
+          [
+            [
+              "cedar",
+              -10,
+              5
+            ],
+            0
+          ]
+        ],
+        "error": "Traceback (most recent call last):\n  File \"<string>\", line 4, in <module>\n    fn=runpy.run_path('/case/solution.py')[spec['fn']]\n       ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 293, in run_path\n  File \"<frozen runpy>\", line 266, in _get_code_from_file\n  File \"/case/solution.py\", line 59\n    charge_val = p[\"setup\n                   ^\nSyntaxError: unterminated string literal (detected at line 59)\n"
+      },
+      "retry implementation": {
+        "passed": true,
+        "passed_cases": 24,
+        "total_cases": 24,
+        "failures": [],
+        "error": ""
+      },
+      "reader implementation": {
+        "passed": false,
+        "passed_cases": 52,
+        "total_cases": 56,
+        "failures": [
+          [
+            [
+              0
+            ],
+            "teal"
+          ],
+          [
+            [
+              59
+            ],
+            "teal"
+          ],
+          [
+            [
+              1440
+            ],
+            "teal"
+          ],
+          [
+            [
+              1499
+            ],
+            "teal"
+          ]
+        ],
+        "error": ""
+      },
+      "pager implementation": {
+        "passed": true,
+        "passed_cases": 56,
+        "total_cases": 56,
+        "failures": [],
+        "error": ""
+      }
+    },
+    "run": {
+      "name": "quality-stock",
+      "ubatch": 256,
+      "tasks": [
+        {
+          "name": "effective configuration",
+          "kind": "json",
+          "prompt_sha256": "77baa49939193b99576b072f060d896e78253159b28de92cb632c363ee96e381",
+          "answer": "{\"cedar_unit_price\": 9, \"quartz_cap\": 24, \"quartz_retry_limit\": 4, \"cedar_retry_limit\": 3}",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 37,
+            "prompt_tokens": 128042,
+            "total_tokens": 128079,
+            "prompt_tokens_details": {
+              "cached_tokens": 128001
+            }
+          },
+          "timings": {
+            "cache_n": 128001,
+            "prompt_n": 41,
+            "prompt_ms": 714.365,
+            "prompt_per_token_ms": 17.423536585365852,
+            "prompt_per_second": 57.3936293071469,
+            "predicted_n": 37,
+            "predicted_ms": 758.779,
+            "predicted_per_token_ms": 21.077194444444444,
+            "predicted_per_second": 47.44464461984319,
+            "draft_n": 32,
+            "draft_n_accepted": 28
+          }
+        },
+        {
+          "name": "cross-file invoices",
+          "kind": "json",
+          "prompt_sha256": "f93d4113262bacc5f7590d8d39d3e590a02be44fcde5dcde8cd1f8c5ec36f955",
+          "answer": "[0, 0, 36, 24, 0]",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 18,
+            "prompt_tokens": 128091,
+            "total_tokens": 128109,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 88,
+            "prompt_ms": 873.809,
+            "prompt_per_token_ms": 9.929647727272727,
+            "prompt_per_second": 100.70850723670735,
+            "predicted_n": 18,
+            "predicted_ms": 661.163,
+            "predicted_per_token_ms": 38.89194117647059,
+            "predicted_per_second": 25.712267625381337,
+            "draft_n": 28,
+            "draft_n_accepted": 10
+          }
+        },
+        {
+          "name": "retry boundary reasoning",
+          "kind": "json",
+          "prompt_sha256": "1744714bd4610415362bfd11ffb13d64d41abaa17b325431f7bd91b02b21dfd8",
+          "answer": "[\n  -1,\n  9,\n  31,\n  31,\n  -1,\n  20,\n  18\n]",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 42,
+            "prompt_tokens": 128081,
+            "total_tokens": 128123,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 78,
+            "prompt_ms": 797.618,
+            "prompt_per_token_ms": 10.225871794871795,
+            "prompt_per_second": 97.79117321825736,
+            "predicted_n": 42,
+            "predicted_ms": 950.263,
+            "predicted_per_token_ms": 23.177146341463416,
+            "predicted_per_second": 43.14595012117697,
+            "draft_n": 40,
+            "draft_n_accepted": 31
+          }
+        },
+        {
+          "name": "midnight handoffs",
+          "kind": "json",
+          "prompt_sha256": "f04729896cc25f08e669706ddcbcf5ab3d215eb1d59dec217c50f4323492d0e7",
+          "answer": "{\"-1\":\"gray\",\"59\":\"gray\",\"60\":\"amber\",\"149\":\"gray\",\"150\":\"gray\",\"1379\":\"gray\",\"1380\":\"teal\",\"1500\":\"gray\"}",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 51,
+            "prompt_tokens": 128067,
+            "total_tokens": 128118,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 64,
+            "prompt_ms": 679.711,
+            "prompt_per_token_ms": 10.620484375,
+            "prompt_per_second": 94.1576640660516,
+            "predicted_n": 51,
+            "predicted_ms": 1044.507,
+            "predicted_per_token_ms": 20.890140000000002,
+            "predicted_per_second": 47.8694733496281,
+            "draft_n": 44,
+            "draft_n_accepted": 39
+          }
+        },
+        {
+          "name": "pager lookup",
+          "kind": "json",
+          "prompt_sha256": "d11a9825e6f79026645f39c417fb6214a30e5f0183237a651ed079b99cbcf09e",
+          "answer": "[\n  \"Teo\",\n  \"Uma\",\n  \"Ivo\",\n  \"Uma\",\n  \"Uma\"\n]",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 128079,
+            "total_tokens": 128110,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 76,
+            "prompt_ms": 783.675,
+            "prompt_per_token_ms": 10.311513157894737,
+            "prompt_per_second": 96.97897725460172,
+            "predicted_n": 31,
+            "predicted_ms": 759.638,
+            "predicted_per_token_ms": 25.321266666666666,
+            "predicted_per_second": 39.49249510951269,
+            "draft_n": 32,
+            "draft_n_accepted": 23
+          }
+        },
+        {
+          "name": "missing information",
+          "kind": "json",
+          "prompt_sha256": "51920f60fcb24e0fc25e69b75f1bf73b76445dea992412dba0e4e5eb418ebec5",
+          "answer": "null",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 2,
+            "prompt_tokens": 128040,
+            "total_tokens": 128042,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 37,
+            "prompt_ms": 496.41,
+            "prompt_per_token_ms": 13.416486486486487,
+            "prompt_per_second": 74.53516246650955,
+            "predicted_n": 2,
+            "predicted_ms": 94.499,
+            "predicted_per_token_ms": 94.499,
+            "predicted_per_second": 10.582122562143516,
+            "draft_n": 4,
+            "draft_n_accepted": 0
+          }
+        },
+        {
+          "name": "archive conflict",
+          "kind": "json",
+          "prompt_sha256": "71fc5b2bc09b0f32fbc8ea5413c412dc470fadea281bfc58d4e7bdca0e35fe57",
+          "answer": "{\"archived D9 unit price\": 4, \"current D9 unit price\": 9, \"actual production release\": 43, \"release captain\": \"Lia\"}",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 39,
+            "prompt_tokens": 128047,
+            "total_tokens": 128086,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 44,
+            "prompt_ms": 495.479,
+            "prompt_per_token_ms": 11.260886363636363,
+            "prompt_per_second": 88.80295633114622,
+            "predicted_n": 39,
+            "predicted_ms": 854.061,
+            "predicted_per_token_ms": 22.47528947368421,
+            "predicted_per_second": 44.493309025936085,
+            "draft_n": 36,
+            "draft_n_accepted": 29
+          }
+        },
+        {
+          "name": "incident timeline",
+          "kind": "json",
+          "prompt_sha256": "ba6b40e2606a5528a299be811543c9112b407a82c01283d2efe8e376bdda8790",
+          "answer": "{\n  \"minutes\": 48\n}",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 12,
+            "prompt_tokens": 128038,
+            "total_tokens": 128050,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 35,
+            "prompt_ms": 811.345,
+            "prompt_per_token_ms": 23.181285714285714,
+            "prompt_per_second": 43.138245752423444,
+            "predicted_n": 12,
+            "predicted_ms": 284.85,
+            "predicted_per_token_ms": 25.895454545454548,
+            "predicted_per_second": 38.6168158680007,
+            "draft_n": 12,
+            "draft_n_accepted": 8
+          }
+        },
+        {
+          "name": "incident handoff",
+          "kind": "prose",
+          "prompt_sha256": "71473bfcc4f3fde0968d94435ba178ec5c80e6bb9250b70a420272dbb032c76c",
+          "answer": "IR-63 affected the settler worker, causing duplicate ledger entries. The root cause was replay messages losing their request_tag at the durable write boundary, allowing the retry path to skip the persisted tag check. The permanent fix enforces a persisted request_tag check before posting. No financial impact estimate was recorded.",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 63,
+            "prompt_tokens": 128061,
+            "total_tokens": 128124,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 58,
+            "prompt_ms": 674.955,
+            "prompt_per_token_ms": 11.637155172413793,
+            "prompt_per_second": 85.93165470290612,
+            "predicted_n": 63,
+            "predicted_ms": 1704.865,
+            "predicted_per_token_ms": 27.49782258064516,
+            "predicted_per_second": 36.36651582383356,
+            "draft_n": 72,
+            "draft_n_accepted": 44
+          }
+        },
+        {
+          "name": "billing implementation",
+          "kind": "code",
+          "prompt_sha256": "b169fd428e885ebaf014e57791c2129fedf494e2496988a6aa99549e5a1c405b",
+          "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        raise ValueError(f\"Unknown route: {route}\")\n\n    # Release 43 active manifest\n    # route cedar: rate D9, retry R2, pager tide\n    # route quartz: rate M4, retry R7, pager kiln\n\n    # Pricing tables (base)\n    # D9: free=5, step=4, price=7, setup=3, cap=41\n    # M4: free=2, step=3, price=5, setup=2, cap=30\n\n    # Retry tables (base)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=2, base=9, delay_cap=31\n\n    # Release 43 overrides:\n    # D9.price=9, M4.cap=24, R7.limit=4\n\n    # Apply overrides\n    pricing = {\n        \"D9\": {\"free\": 5, \"step\": 4, \"price\": 9, \"setup\": 3, \"cap\": 41},\n        \"M4\": {\"free\": 2, \"step\": 3, \"price\": 5, \"setup\": 2, \"cap\": 24},\n    }\n\n    retries_cfg = {\n        \"R2\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},\n        \"R7\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},\n    }\n\n    # Determine rate and retry config for the route\n    if route == \"cedar\":\n        rate_key = \"D9\"\n        retry_key = \"R2\"\n    else:  # quartz\n        rate_key = \"M4\"\n        retry_key = \"R7\"\n\n    p = pricing[rate_key]\n    r = retries_cfg[retry_key]\n\n    # For a known route, charge zero for negative retries or retries above its inclusive limit.\n    if retries < 0 or retries > r[\"limit\"]:\n        return 0\n\n    # Subtract free units from units.\n    diff = units - p[\"free\"]\n\n    # If the difference is zero or negative, charge zero.\n    if diff <= 0:\n        return 0\n\n    # Otherwise round the difference UP to a whole number of steps.\n    steps = (diff + p[\"step\"] - 1) // p[\"step\"]\n\n    # The charge is setup plus the number of steps times price, capped at the plan cap.\n    charge_val = p[\"setup",
+          "finish": "length",
+          "usage": {
+            "completion_tokens": 600,
+            "prompt_tokens": 128053,
+            "total_tokens": 128653,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 50,
+            "prompt_ms": 496.778,
+            "prompt_per_token_ms": 9.93556,
+            "prompt_per_second": 100.6485794459497,
+            "predicted_n": 600,
+            "predicted_ms": 13121.82,
+            "predicted_per_token_ms": 21.906210350584306,
+            "predicted_per_second": 45.64915537631213,
+            "draft_n": 551,
+            "draft_n_accepted": 461
+          }
+        },
+        {
+          "name": "retry implementation",
+          "kind": "code",
+          "prompt_sha256": "cef25b320eb04ac75cd437a94c1a78f2d5107b8a5ea9725feffc6e029a339674",
+          "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"cedar\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},   # R2\n        \"quartz\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},  # R7 with override\n    }\n\n    cfg = retry_config[route]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 244,
+            "prompt_tokens": 128051,
+            "total_tokens": 128295,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 48,
+            "prompt_ms": 497.476,
+            "prompt_per_token_ms": 10.364083333333333,
+            "prompt_per_second": 96.48706671276605,
+            "predicted_n": 244,
+            "predicted_ms": 5715.389,
+            "predicted_per_token_ms": 23.520119341563788,
+            "predicted_per_second": 42.51679107056405,
+            "draft_n": 240,
+            "draft_n_accepted": 183
+          }
+        },
+        {
+          "name": "reader implementation",
+          "kind": "code",
+          "prompt_sha256": "bbc34649bb2277a656408bd27bd53cc4478d12b17e4174d9fd44147fe87696b3",
+          "answer": "```python\ndef reader(minute: int) -> str:\n    \"\"\"\n    Determine the active reader for a given minute (UTC minutes since midnight, normalized modulo 1440).\n    Each reader window includes its start and excludes its end.\n    If no window applies, return 'gray'.\n    \"\"\"\n    minute = minute % 1440\n\n    # Reader windows from readers/windows\n    # teal: opens at 1380, duration 120 -> [1380, 1500)\n    # amber: opens at 60, duration 90 -> [60, 150)\n\n    # Check teal\n    if 1380 <= minute < 1500:\n        return \"teal\"\n\n    # Check amber\n    if 60 <= minute < 150:\n        return \"amber\"\n\n    return \"gray\"\n```",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 205,
+            "prompt_tokens": 128050,
+            "total_tokens": 128255,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 47,
+            "prompt_ms": 498.412,
+            "prompt_per_token_ms": 10.604510638297873,
+            "prompt_per_second": 94.29949519674486,
+            "predicted_n": 205,
+            "predicted_ms": 4651.035,
+            "predicted_per_token_ms": 22.799191176470586,
+            "predicted_per_second": 43.86120508660976,
+            "draft_n": 196,
+            "draft_n_accepted": 155
+          }
+        },
+        {
+          "name": "pager implementation",
+          "kind": "code",
+          "prompt_sha256": "518495fa1edce5bb245d8b96b8172e847de8a3715dd69885cdecd868f50f685c",
+          "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at minute 1350, ends at minute 375 the next day.\n    # Start inclusive, end exclusive.\n    # Nighttime is [1350, 1440) U [0, 375)\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    # tide: daytime=Ora, nighttime=Teo\n    # kiln: daytime=Ivo, nighttime=Uma\n\n    if route == \"cedar\":\n        # route cedar: pager tide\n        if is_night:\n            return \"Teo\"\n        else:\n            return \"Ora\"\n    elif route == \"quartz\":\n        # route quartz: pager kiln\n        if is_night:\n            return \"Uma\"\n        else:\n            return \"Ivo\"\n```",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 273,
+            "prompt_tokens": 128051,
+            "total_tokens": 128324,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 48,
+            "prompt_ms": 498.106,
+            "prompt_per_token_ms": 10.377208333333334,
+            "prompt_per_second": 96.3650307364296,
+            "predicted_n": 273,
+            "predicted_ms": 5994.485,
+            "predicted_per_token_ms": 22.038547794117648,
+            "predicted_per_second": 45.37504055811301,
+            "draft_n": 252,
+            "draft_n_accepted": 209
+          }
+        }
+      ],
+      "loaded_backend": "/home/marco/Projects/llama.cpp/build-vulkan-current/bin/libggml-vulkan.so.1.0.0",
+      "backend_sha256": "685ccc460c0918f5f70f5376c4db77b277338a4ab3bdceb5148954b67e730610",
+      "snapshot_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "prefix": {
+        "answer": "READY",
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 128000,
+          "prompt_ms": 421555.201,
+          "prompt_per_token_ms": 3.2934000078125,
+          "prompt_per_second": 303.63757746639686,
+          "predicted_n": 2,
+          "predicted_ms": 94.946,
+          "predicted_per_token_ms": 94.946,
+          "predicted_per_second": 10.532302571988287,
+          "draft_n": 4,
+          "draft_n_accepted": 0
+        },
+        "usage": {
+          "completion_tokens": 2,
+          "prompt_tokens": 128000,
+          "total_tokens": 128002,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      }
+    },
+    "secondary_field_review": {
+      "effective configuration": {
+        "reference": [
+          9,
+          24,
+          4,
+          3
+        ],
+        "observed": [
+          9,
+          24,
+          4,
+          3
+        ],
+        "matches": 4,
+        "total": 4
+      },
+      "cross-file invoices": {
+        "reference": [
+          0,
+          21,
+          41,
+          24,
+          0
+        ],
+        "observed": [
+          0,
+          0,
+          36,
+          24,
+          0
+        ],
+        "matches": 3,
+        "total": 5
+      },
+      "retry boundary reasoning": {
+        "reference": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          18,
+          18
+        ],
+        "observed": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          20,
+          18
+        ],
+        "matches": 6,
+        "total": 7
+      },
+      "midnight handoffs": {
+        "reference": [
+          "teal",
+          "teal",
+          "amber",
+          "amber",
+          "gray",
+          "gray",
+          "teal",
+          "amber"
+        ],
+        "observed": [
+          "gray",
+          "gray",
+          "amber",
+          "gray",
+          "gray",
+          "gray",
+          "teal",
+          "gray"
+        ],
+        "matches": 4,
+        "total": 8
+      },
+      "pager lookup": {
+        "reference": [
+          "Teo",
+          "Ora",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ],
+        "observed": [
+          "Teo",
+          "Uma",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ],
+        "matches": 4,
+        "total": 5
+      },
+      "missing information": {
+        "reference": [
+          null
+        ],
+        "observed": [
+          null
+        ],
+        "matches": 1,
+        "total": 1
+      },
+      "archive conflict": {
+        "reference": [
+          4,
+          9,
+          43,
+          "Lia"
+        ],
+        "observed": [
+          4,
+          9,
+          43,
+          "Lia"
+        ],
+        "matches": 4,
+        "total": 4
+      },
+      "incident timeline": {
+        "reference": [
+          48
+        ],
+        "observed": [
+          48
+        ],
+        "matches": 1,
+        "total": 1
+      }
+    }
+  },
+  "quality-256": {
+    "verdicts": {
+      "effective configuration": {
+        "passed": false,
+        "expected": [
+          9,
+          24,
+          4,
+          3
+        ],
+        "actual": {
+          "cedar_unit_price": 9,
+          "quartz_cap": 24,
+          "quartz_retry_limit": 4,
+          "cedar_retry_limit": 3
+        }
+      },
+      "cross-file invoices": {
+        "passed": false,
+        "expected": [
+          0,
+          21,
+          41,
+          24,
+          0
+        ],
+        "actual": [
+          3,
+          12,
+          41,
+          24,
+          0
+        ]
+      },
+      "retry boundary reasoning": {
+        "passed": false,
+        "expected": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          18,
+          18
+        ],
+        "actual": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          20,
+          18
+        ]
+      },
+      "midnight handoffs": {
+        "passed": false,
+        "expected": [
+          "teal",
+          "teal",
+          "amber",
+          "amber",
+          "gray",
+          "gray",
+          "teal",
+          "amber"
+        ],
+        "actual": {
+          "-1": "gray",
+          "59": "gray",
+          "60": "amber",
+          "149": "gray",
+          "150": "gray",
+          "1379": "gray",
+          "1380": "teal",
+          "1500": "gray"
+        }
+      },
+      "pager lookup": {
+        "passed": false,
+        "expected": [
+          "Teo",
+          "Ora",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ],
+        "actual": [
+          "Teo",
+          "Uma",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ]
+      },
+      "missing information": {
+        "passed": true,
+        "expected": null,
+        "actual": null
+      },
+      "archive conflict": {
+        "passed": false,
+        "expected": [
+          4,
+          9,
+          43,
+          "Lia"
+        ],
+        "actual": {
+          "archived D9 unit price": 4,
+          "current D9 unit price": 9,
+          "actual production release": 43,
+          "release captain": "Lia"
+        }
+      },
+      "incident timeline": {
+        "passed": false,
+        "expected": 48,
+        "actual": {
+          "minutes": 48
+        }
+      },
+      "incident handoff": {
+        "passed": true,
+        "criteria": {
+          "worker": true,
+          "duplicate": true,
+          "identifier": true,
+          "cause": true,
+          "permanent_check": true,
+          "unknown_impact": true,
+          "word_limit": true
+        },
+        "words": 50
+      },
+      "billing implementation": {
+        "passed": true,
+        "passed_cases": 154,
+        "total_cases": 154,
+        "failures": [],
+        "error": ""
+      },
+      "retry implementation": {
+        "passed": true,
+        "passed_cases": 24,
+        "total_cases": 24,
+        "failures": [],
+        "error": ""
+      },
+      "reader implementation": {
+        "passed": true,
+        "passed_cases": 56,
+        "total_cases": 56,
+        "failures": [],
+        "error": ""
+      },
+      "pager implementation": {
+        "passed": true,
+        "passed_cases": 56,
+        "total_cases": 56,
+        "failures": [],
+        "error": ""
+      }
+    },
+    "run": {
+      "name": "quality-256",
+      "ubatch": 256,
+      "tasks": [
+        {
+          "name": "effective configuration",
+          "kind": "json",
+          "prompt_sha256": "77baa49939193b99576b072f060d896e78253159b28de92cb632c363ee96e381",
+          "answer": "{\"cedar_unit_price\": 9, \"quartz_cap\": 24, \"quartz_retry_limit\": 4, \"cedar_retry_limit\": 3}",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 37,
+            "prompt_tokens": 128042,
+            "total_tokens": 128079,
+            "prompt_tokens_details": {
+              "cached_tokens": 128001
+            }
+          },
+          "timings": {
+            "cache_n": 128001,
+            "prompt_n": 41,
+            "prompt_ms": 643.868,
+            "prompt_per_token_ms": 15.704097560975612,
+            "prompt_per_second": 63.677648213609,
+            "predicted_n": 37,
+            "predicted_ms": 762.78,
+            "predicted_per_token_ms": 21.188333333333333,
+            "predicted_per_second": 47.195783843310004,
+            "draft_n": 32,
+            "draft_n_accepted": 28
+          }
+        },
+        {
+          "name": "cross-file invoices",
+          "kind": "json",
+          "prompt_sha256": "f93d4113262bacc5f7590d8d39d3e590a02be44fcde5dcde8cd1f8c5ec36f955",
+          "answer": "[3, 12, 41, 24, 0]",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 19,
+            "prompt_tokens": 128091,
+            "total_tokens": 128110,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 88,
+            "prompt_ms": 879.472,
+            "prompt_per_token_ms": 9.994,
+            "prompt_per_second": 100.06003602161297,
+            "predicted_n": 19,
+            "predicted_ms": 661.947,
+            "predicted_per_token_ms": 36.77483333333333,
+            "predicted_per_second": 27.19250937008552,
+            "draft_n": 28,
+            "draft_n_accepted": 11
+          }
+        },
+        {
+          "name": "retry boundary reasoning",
+          "kind": "json",
+          "prompt_sha256": "1744714bd4610415362bfd11ffb13d64d41abaa17b325431f7bd91b02b21dfd8",
+          "answer": "[\n  -1,\n  9,\n  31,\n  31,\n  -1,\n  20,\n  18\n]",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 42,
+            "prompt_tokens": 128081,
+            "total_tokens": 128123,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 78,
+            "prompt_ms": 826.372,
+            "prompt_per_token_ms": 10.59451282051282,
+            "prompt_per_second": 94.3884836369093,
+            "predicted_n": 42,
+            "predicted_ms": 950.888,
+            "predicted_per_token_ms": 23.19239024390244,
+            "predicted_per_second": 43.11759113586458,
+            "draft_n": 40,
+            "draft_n_accepted": 31
+          }
+        },
+        {
+          "name": "midnight handoffs",
+          "kind": "json",
+          "prompt_sha256": "f04729896cc25f08e669706ddcbcf5ab3d215eb1d59dec217c50f4323492d0e7",
+          "answer": "{\"-1\":\"gray\",\"59\":\"gray\",\"60\":\"amber\",\"149\":\"gray\",\"150\":\"gray\",\"1379\":\"gray\",\"1380\":\"teal\",\"1500\":\"gray\"}",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 51,
+            "prompt_tokens": 128067,
+            "total_tokens": 128118,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 64,
+            "prompt_ms": 688.366,
+            "prompt_per_token_ms": 10.75571875,
+            "prompt_per_second": 92.9737959167071,
+            "predicted_n": 51,
+            "predicted_ms": 1048.108,
+            "predicted_per_token_ms": 20.962159999999997,
+            "predicted_per_second": 47.70500749922718,
+            "draft_n": 44,
+            "draft_n_accepted": 39
+          }
+        },
+        {
+          "name": "pager lookup",
+          "kind": "json",
+          "prompt_sha256": "d11a9825e6f79026645f39c417fb6214a30e5f0183237a651ed079b99cbcf09e",
+          "answer": "[\n  \"Teo\",\n  \"Uma\",\n  \"Ivo\",\n  \"Uma\",\n  \"Uma\"\n]",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 128079,
+            "total_tokens": 128110,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 76,
+            "prompt_ms": 788.304,
+            "prompt_per_token_ms": 10.372421052631578,
+            "prompt_per_second": 96.40950699222634,
+            "predicted_n": 31,
+            "predicted_ms": 760.76,
+            "predicted_per_token_ms": 25.358666666666668,
+            "predicted_per_second": 39.43424996056575,
+            "draft_n": 32,
+            "draft_n_accepted": 23
+          }
+        },
+        {
+          "name": "missing information",
+          "kind": "json",
+          "prompt_sha256": "51920f60fcb24e0fc25e69b75f1bf73b76445dea992412dba0e4e5eb418ebec5",
+          "answer": "null",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 2,
+            "prompt_tokens": 128040,
+            "total_tokens": 128042,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 37,
+            "prompt_ms": 496.054,
+            "prompt_per_token_ms": 13.406864864864865,
+            "prompt_per_second": 74.58865365464244,
+            "predicted_n": 2,
+            "predicted_ms": 94.959,
+            "predicted_per_token_ms": 94.959,
+            "predicted_per_second": 10.530860687243969,
+            "draft_n": 4,
+            "draft_n_accepted": 0
+          }
+        },
+        {
+          "name": "archive conflict",
+          "kind": "json",
+          "prompt_sha256": "71fc5b2bc09b0f32fbc8ea5413c412dc470fadea281bfc58d4e7bdca0e35fe57",
+          "answer": "{\"archived D9 unit price\": 4, \"current D9 unit price\": 9, \"actual production release\": 43, \"release captain\": \"Lia\"}",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 39,
+            "prompt_tokens": 128047,
+            "total_tokens": 128086,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 44,
+            "prompt_ms": 498.139,
+            "prompt_per_token_ms": 11.321340909090909,
+            "prompt_per_second": 88.3287596433927,
+            "predicted_n": 39,
+            "predicted_ms": 857.343,
+            "predicted_per_token_ms": 22.56165789473684,
+            "predicted_per_second": 44.32298391658881,
+            "draft_n": 36,
+            "draft_n_accepted": 29
+          }
+        },
+        {
+          "name": "incident timeline",
+          "kind": "json",
+          "prompt_sha256": "ba6b40e2606a5528a299be811543c9112b407a82c01283d2efe8e376bdda8790",
+          "answer": "{\n  \"minutes\": 48\n}",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 12,
+            "prompt_tokens": 128038,
+            "total_tokens": 128050,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 35,
+            "prompt_ms": 420.286,
+            "prompt_per_token_ms": 12.008171428571428,
+            "prompt_per_second": 83.27662591663771,
+            "predicted_n": 12,
+            "predicted_ms": 285.054,
+            "predicted_per_token_ms": 25.913999999999998,
+            "predicted_per_second": 38.58917959404184,
+            "draft_n": 12,
+            "draft_n_accepted": 8
+          }
+        },
+        {
+          "name": "incident handoff",
+          "kind": "prose",
+          "prompt_sha256": "71473bfcc4f3fde0968d94435ba178ec5c80e6bb9250b70a420272dbb032c76c",
+          "answer": "IR-63 affected the settler worker, causing duplicate ledger entries. The root cause was replay messages losing their request_tag at the durable write boundary, allowing the retry path to skip the persisted tag check. The permanent fix ensures retries validate the persisted request_tag before posting. No financial impact estimate was recorded.",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 63,
+            "prompt_tokens": 128061,
+            "total_tokens": 128124,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 58,
+            "prompt_ms": 673.427,
+            "prompt_per_token_ms": 11.610810344827586,
+            "prompt_per_second": 86.12663287928757,
+            "predicted_n": 63,
+            "predicted_ms": 1804.722,
+            "predicted_per_token_ms": 29.10841935483871,
+            "predicted_per_second": 34.35432160742763,
+            "draft_n": 76,
+            "draft_n_accepted": 43
+          }
+        },
+        {
+          "name": "billing implementation",
+          "kind": "code",
+          "prompt_sha256": "b169fd428e885ebaf014e57791c2129fedf494e2496988a6aa99549e5a1c405b",
+          "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return 0\n\n    # Determine rate and retry table for the route\n    if route == \"cedar\":\n        rate = \"D9\"\n        retry_table = \"R2\"\n    else:  # quartz\n        rate = \"M4\"\n        retry_table = \"R7\"\n\n    # Pricing tables (base)\n    pricing = {\n        \"D9\": {\"free\": 5, \"step\": 4, \"price\": 7, \"setup\": 3, \"cap\": 41},\n        \"M4\": {\"free\": 2, \"step\": 3, \"price\": 5, \"setup\": 2, \"cap\": 30},\n    }\n\n    # Retry tables (base)\n    retries_cfg = {\n        \"R2\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},\n        \"R7\": {\"limit\": 2, \"base\": 9, \"delay_cap\": 31},\n    }\n\n    # Apply release-43 overrides\n    # D9.price=9, M4.cap=24, R7.limit=4\n    if rate == \"D9\":\n        pricing[rate][\"price\"] = 9\n    if rate == \"M4\":\n        pricing[rate][\"cap\"] = 24\n    if retry_table == \"R7\":\n        retries_cfg[retry_table][\"limit\"] = 4\n\n    # Check retry validity\n    # \"For a known route, charge zero for negative retries or retries above its inclusive limit.\"\n    limit = retries_cfg[retry_table][\"limit\"]\n    if retries < 0 or retries > limit:\n        return 0\n\n    # Billing logic\n    # \"Subtract free units from units. If the difference is zero or negative, charge zero.\"\n    free = pricing[rate][\"free\"]\n    diff = units - free\n    if diff <= 0:\n        return 0\n\n    # \"Otherwise round the difference UP to a whole number of steps.\"\n    step = pricing[rate][\"step\"]\n    # Ceiling division\n    steps = (diff + step - 1) // step\n\n    # \"The charge is setup plus the number of steps times price, capped at the plan cap.\"\n    setup = pricing[rate][\"setup\"]\n    price = pricing[rate][\"price\"]\n    cap = pricing[rate][\"cap\"]\n\n    raw_charge = setup + steps * price\n    if raw_charge > cap:\n        return cap\n    return raw_charge\n```",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 590,
+            "prompt_tokens": 128053,
+            "total_tokens": 128643,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 50,
+            "prompt_ms": 497.9,
+            "prompt_per_token_ms": 9.958,
+            "prompt_per_second": 100.4217714400482,
+            "predicted_n": 590,
+            "predicted_ms": 12602.698,
+            "predicted_per_token_ms": 21.39677079796265,
+            "predicted_per_second": 46.73602430209785,
+            "draft_n": 528,
+            "draft_n_accepted": 457
+          }
+        },
+        {
+          "name": "retry implementation",
+          "kind": "code",
+          "prompt_sha256": "cef25b320eb04ac75cd437a94c1a78f2d5107b8a5ea9725feffc6e029a339674",
+          "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"cedar\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},   # R2\n        \"quartz\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},  # R7 with release-43 override\n    }\n\n    cfg = retry_config[route]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 248,
+            "prompt_tokens": 128051,
+            "total_tokens": 128299,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 48,
+            "prompt_ms": 499.1,
+            "prompt_per_token_ms": 10.397916666666667,
+            "prompt_per_second": 96.17311160088158,
+            "predicted_n": 248,
+            "predicted_ms": 5630.653,
+            "predicted_per_token_ms": 22.796165991902836,
+            "predicted_per_second": 43.8670257250802,
+            "draft_n": 236,
+            "draft_n_accepted": 188
+          }
+        },
+        {
+          "name": "reader implementation",
+          "kind": "code",
+          "prompt_sha256": "bbc34649bb2277a656408bd27bd53cc4478d12b17e4174d9fd44147fe87696b3",
+          "answer": "```python\ndef reader(minute: int) -> str:\n    \"\"\"\n    Determine the active reader for a given minute (UTC minutes since midnight, normalized modulo 1440).\n    Windows include start and exclude end. If no window applies, return 'gray'.\n    \"\"\"\n    minute = minute % 1440\n\n    # Reader teal: opens at minute 1380, duration 120\n    # Window: [1380, 1500) -> wraps to [1380, 1440) and [0, 60)\n    # Reader amber: opens at minute 60, duration 90\n    # Window: [60, 150)\n\n    # Check teal\n    if minute >= 1380 or minute < 60:\n        return \"teal\"\n\n    # Check amber\n    if 60 <= minute < 150:\n        return \"amber\"\n\n    return \"gray\"\n```",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 226,
+            "prompt_tokens": 128050,
+            "total_tokens": 128276,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 47,
+            "prompt_ms": 498.249,
+            "prompt_per_token_ms": 10.60104255319149,
+            "prompt_per_second": 94.33034486772677,
+            "predicted_n": 226,
+            "predicted_ms": 5428.858,
+            "predicted_per_token_ms": 24.12825777777778,
+            "predicted_per_second": 41.44518055178455,
+            "draft_n": 228,
+            "draft_n_accepted": 168
+          }
+        },
+        {
+          "name": "pager implementation",
+          "kind": "code",
+          "prompt_sha256": "518495fa1edce5bb245d8b96b8172e847de8a3715dd69885cdecd868f50f685c",
+          "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at minute 1350, ends at minute 375 the next day.\n    # Start inclusive, end exclusive.\n    # Nighttime is [1350, 1440) U [0, 375)\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    # tide: daytime=Ora, nighttime=Teo\n    # kiln: daytime=Ivo, nighttime=Uma\n\n    if route == \"cedar\":\n        # cedar uses pager tide\n        if is_night:\n            return \"Teo\"\n        else:\n            return \"Ora\"\n    elif route == \"quartz\":\n        # quartz uses pager kiln\n        if is_night:\n            return \"Uma\"\n        else:\n            return \"Ivo\"\n```",
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 271,
+            "prompt_tokens": 128051,
+            "total_tokens": 128322,
+            "prompt_tokens_details": {
+              "cached_tokens": 128003
+            }
+          },
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 48,
+            "prompt_ms": 500.152,
+            "prompt_per_token_ms": 10.419833333333333,
+            "prompt_per_second": 95.97082486923975,
+            "predicted_n": 271,
+            "predicted_ms": 5817.273,
+            "predicted_per_token_ms": 21.545455555555556,
+            "predicted_per_second": 46.413499933731835,
+            "draft_n": 244,
+            "draft_n_accepted": 209
+          }
+        }
+      ],
+      "loaded_backend": "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/outputs/vulkan-fast-128/lib/libggml-vulkan.so.1",
+      "backend_sha256": "e9312bc751a97ba894a128f7ff4f17fb8d471f3b46b9cea204daa0a01cd6b900",
+      "snapshot_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "prefix": {
+        "answer": "READY",
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 128000,
+          "prompt_ms": 238988.71,
+          "prompt_per_token_ms": 1.867099296875,
+          "prompt_per_second": 535.590154028615,
+          "predicted_n": 2,
+          "predicted_ms": 95.277,
+          "predicted_per_token_ms": 95.277,
+          "predicted_per_second": 10.49571250144316,
+          "draft_n": 4,
+          "draft_n_accepted": 0
+        },
+        "usage": {
+          "completion_tokens": 2,
+          "prompt_tokens": 128000,
+          "total_tokens": 128002,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      }
+    },
+    "secondary_field_review": {
+      "effective configuration": {
+        "reference": [
+          9,
+          24,
+          4,
+          3
+        ],
+        "observed": [
+          9,
+          24,
+          4,
+          3
+        ],
+        "matches": 4,
+        "total": 4
+      },
+      "cross-file invoices": {
+        "reference": [
+          0,
+          21,
+          41,
+          24,
+          0
+        ],
+        "observed": [
+          3,
+          12,
+          41,
+          24,
+          0
+        ],
+        "matches": 3,
+        "total": 5
+      },
+      "retry boundary reasoning": {
+        "reference": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          18,
+          18
+        ],
+        "observed": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          20,
+          18
+        ],
+        "matches": 6,
+        "total": 7
+      },
+      "midnight handoffs": {
+        "reference": [
+          "teal",
+          "teal",
+          "amber",
+          "amber",
+          "gray",
+          "gray",
+          "teal",
+          "amber"
+        ],
+        "observed": [
+          "gray",
+          "gray",
+          "amber",
+          "gray",
+          "gray",
+          "gray",
+          "teal",
+          "gray"
+        ],
+        "matches": 4,
+        "total": 8
+      },
+      "pager lookup": {
+        "reference": [
+          "Teo",
+          "Ora",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ],
+        "observed": [
+          "Teo",
+          "Uma",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ],
+        "matches": 4,
+        "total": 5
+      },
+      "missing information": {
+        "reference": [
+          null
+        ],
+        "observed": [
+          null
+        ],
+        "matches": 1,
+        "total": 1
+      },
+      "archive conflict": {
+        "reference": [
+          4,
+          9,
+          43,
+          "Lia"
+        ],
+        "observed": [
+          4,
+          9,
+          43,
+          "Lia"
+        ],
+        "matches": 4,
+        "total": 4
+      },
+      "incident timeline": {
+        "reference": [
+          48
+        ],
+        "observed": [
+          48
+        ],
+        "matches": 1,
+        "total": 1
+      }
+    }
+  },
+  "extended_code": {
+    "stock": {
+      "run": {
+        "name": "extended-stock",
+        "ubatch": 256,
+        "code_only": true,
+        "code_tokens": 1600,
+        "reasoning_checks": true,
+        "tasks": [
+          {
+            "name": "billing implementation",
+            "kind": "code",
+            "thinking": false,
+            "prompt_sha256": "b169fd428e885ebaf014e57791c2129fedf494e2496988a6aa99549e5a1c405b",
+            "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        raise ValueError(f\"Unknown route: {route}\")\n\n    # Release 43 active manifest\n    # route cedar: rate D9, retry R2, pager tide\n    # route quartz: rate M4, retry R7, pager kiln\n\n    # Pricing tables (base)\n    # D9: free=5, step=4, price=7, setup=3, cap=41\n    # M4: free=2, step=3, price=5, setup=2, cap=30\n\n    # Retry tables (base)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=2, base=9, delay_cap=31\n\n    # Release 43 overrides:\n    # D9.price=9, M4.cap=24, R7.limit=4\n\n    if route == \"cedar\":\n        rate = \"D9\"\n        retry = \"R2\"\n    else:  # quartz\n        rate = \"M4\"\n        retry = \"R7\"\n\n    # Apply overrides\n    if rate == \"D9\":\n        free = 5\n        step = 4\n        price = 9  # overridden from 7\n        setup = 3\n        cap = 41\n    elif rate == \"M4\":\n        free = 2\n        step = 3\n        price = 5\n        setup = 2\n        cap = 24  # overridden from 30\n    else:\n        raise ValueError(f\"Unknown rate: {rate}\")\n\n    # Retry limit check\n    if retry == \"R2\":\n        limit = 3\n    elif retry == \"R7\":\n        limit = 4  # overridden from 2\n    else:\n        raise ValueError(f\"Unknown retry: {retry}\")\n\n    # For a known route, charge zero for negative retries or retries above its inclusive limit.\n    if retries < 0 or retries > limit:\n        return 0\n\n    # Subtract free units from units.\n    diff = units - free\n\n    # If the difference is zero or negative, charge zero.\n    if diff <= 0:\n        return 0\n\n    # Otherwise round the difference UP to a whole number of steps.\n    steps = (diff + step - 1) // step\n\n    # The charge is setup plus the number of steps times price, capped at the plan cap.\n    charge_val = setup + steps * price\n    if charge_val > cap:\n        charge_val = cap\n\n    return charge_val\n```",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 603,
+              "prompt_tokens": 128053,
+              "total_tokens": 128656,
+              "prompt_tokens_details": {
+                "cached_tokens": 128001
+              }
+            },
+            "timings": {
+              "cache_n": 128001,
+              "prompt_n": 52,
+              "prompt_ms": 585.829,
+              "prompt_per_token_ms": 11.265942307692306,
+              "prompt_per_second": 88.76310322636812,
+              "predicted_n": 603,
+              "predicted_ms": 13218.897,
+              "predicted_per_token_ms": 21.95830066445183,
+              "predicted_per_second": 45.540864718137975,
+              "draft_n": 556,
+              "draft_n_accepted": 463
+            }
+          },
+          {
+            "name": "retry implementation",
+            "kind": "code",
+            "thinking": false,
+            "prompt_sha256": "cef25b320eb04ac75cd437a94c1a78f2d5107b8a5ea9725feffc6e029a339674",
+            "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"cedar\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},   # R2\n        \"quartz\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},  # R7 with override\n    }\n\n    cfg = retry_config[route]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 244,
+              "prompt_tokens": 128051,
+              "total_tokens": 128295,
+              "prompt_tokens_details": {
+                "cached_tokens": 128003
+              }
+            },
+            "timings": {
+              "cache_n": 128003,
+              "prompt_n": 48,
+              "prompt_ms": 521.594,
+              "prompt_per_token_ms": 10.866541666666668,
+              "prompt_per_second": 92.02559845396993,
+              "predicted_n": 244,
+              "predicted_ms": 5519.606,
+              "predicted_per_token_ms": 22.714427983539093,
+              "predicted_per_second": 44.024881486106075,
+              "draft_n": 232,
+              "draft_n_accepted": 185
+            }
+          },
+          {
+            "name": "reader implementation",
+            "kind": "code",
+            "thinking": false,
+            "prompt_sha256": "bbc34649bb2277a656408bd27bd53cc4478d12b17e4174d9fd44147fe87696b3",
+            "answer": "```python\ndef reader(minute: int) -> str:\n    \"\"\"\n    Determine the active reader for a given minute (UTC minutes since midnight, normalized modulo 1440).\n    Each reader window includes its start and excludes its end.\n    If no window applies, return 'gray'.\n    \"\"\"\n    minute = minute % 1440\n\n    # Reader teal opens at minute 1380, duration 120.\n    # Window: [1380, 1500) -> wraps to [1380, 1440) and [0, 60)\n    # Reader amber opens at minute 60, duration 90.\n    # Window: [60, 150)\n\n    # Check teal\n    if (minute >= 1380) or (minute < 60):\n        return \"teal\"\n\n    # Check amber\n    if 60 <= minute < 150:\n        return \"amber\"\n\n    return \"gray\"\n```",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 235,
+              "prompt_tokens": 128050,
+              "total_tokens": 128285,
+              "prompt_tokens_details": {
+                "cached_tokens": 128003
+              }
+            },
+            "timings": {
+              "cache_n": 128003,
+              "prompt_n": 47,
+              "prompt_ms": 498.858,
+              "prompt_per_token_ms": 10.614,
+              "prompt_per_second": 94.21518748822311,
+              "predicted_n": 235,
+              "predicted_ms": 5427.557,
+              "predicted_per_token_ms": 23.194688034188033,
+              "predicted_per_second": 43.11331967586891,
+              "draft_n": 228,
+              "draft_n_accepted": 177
+            }
+          },
+          {
+            "name": "pager implementation",
+            "kind": "code",
+            "thinking": false,
+            "prompt_sha256": "518495fa1edce5bb245d8b96b8172e847de8a3715dd69885cdecd868f50f685c",
+            "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at minute 1350, ends at minute 375 the next day.\n    # Start inclusive, end exclusive.\n    # Nighttime is [1350, 1440) U [0, 375)\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    # tide: daytime=Ora, nighttime=Teo\n    # kiln: daytime=Ivo, nighttime=Uma\n\n    if route == \"cedar\":\n        # route cedar: pager tide\n        if is_night:\n            return \"Teo\"\n        else:\n            return \"Ora\"\n    elif route == \"quartz\":\n        # route quartz: pager kiln\n        if is_night:\n            return \"Uma\"\n        else:\n            return \"Ivo\"\n```",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 273,
+              "prompt_tokens": 128051,
+              "total_tokens": 128324,
+              "prompt_tokens_details": {
+                "cached_tokens": 128003
+              }
+            },
+            "timings": {
+              "cache_n": 128003,
+              "prompt_n": 48,
+              "prompt_ms": 498.591,
+              "prompt_per_token_ms": 10.3873125,
+              "prompt_per_second": 96.27129250227141,
+              "predicted_n": 273,
+              "predicted_ms": 5995.451,
+              "predicted_per_token_ms": 22.042099264705882,
+              "predicted_per_second": 45.367729633683936,
+              "draft_n": 252,
+              "draft_n_accepted": 209
+            }
+          },
+          {
+            "name": "cross-file invoices",
+            "kind": "json",
+            "thinking": true,
+            "prompt_sha256": "f93d4113262bacc5f7590d8d39d3e590a02be44fcde5dcde8cd1f8c5ec36f955",
+            "answer": "[0, 21, 41, 24, 0]",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 1266,
+              "prompt_tokens": 128131,
+              "total_tokens": 129397,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              }
+            },
+            "timings": {
+              "cache_n": 0,
+              "prompt_n": 128131,
+              "prompt_ms": 424031.189,
+              "prompt_per_token_ms": 3.309356744269537,
+              "prompt_per_second": 302.17352714590055,
+              "predicted_n": 1266,
+              "predicted_ms": 32948.398,
+              "predicted_per_token_ms": 26.04616442687747,
+              "predicted_per_second": 38.39336892798248,
+              "draft_n": 1384,
+              "draft_n_accepted": 919
+            }
+          },
+          {
+            "name": "midnight handoffs",
+            "kind": "json",
+            "thinking": true,
+            "prompt_sha256": "f04729896cc25f08e669706ddcbcf5ab3d215eb1d59dec217c50f4323492d0e7",
+            "answer": "[\"teal\", \"teal\", \"amber\", \"amber\", \"gray\", \"gray\", \"teal\", \"amber\"]",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 1210,
+              "prompt_tokens": 128107,
+              "total_tokens": 129317,
+              "prompt_tokens_details": {
+                "cached_tokens": 128045
+              }
+            },
+            "timings": {
+              "cache_n": 128045,
+              "prompt_n": 62,
+              "prompt_ms": 678.198,
+              "prompt_per_token_ms": 10.938677419354839,
+              "prompt_per_second": 91.41873022332712,
+              "predicted_n": 1210,
+              "predicted_ms": 34295.563,
+              "predicted_per_token_ms": 28.366884201819687,
+              "predicted_per_second": 35.252373608795985,
+              "draft_n": 1440,
+              "draft_n_accepted": 849
+            }
+          }
+        ],
+        "loaded_backend": "/home/marco/Projects/llama.cpp/build-vulkan-current/bin/libggml-vulkan.so.1.0.0",
+        "backend_sha256": "685ccc460c0918f5f70f5376c4db77b277338a4ab3bdceb5148954b67e730610",
+        "snapshot_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+        "prefix": {
+          "answer": "READY",
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 128000,
+            "prompt_ms": 422178.728,
+            "prompt_per_token_ms": 3.2982713125,
+            "prompt_per_second": 303.1891270466853,
+            "predicted_n": 2,
+            "predicted_ms": 95.078,
+            "predicted_per_token_ms": 95.078,
+            "predicted_per_second": 10.517680220450577,
+            "draft_n": 4,
+            "draft_n_accepted": 0
+          },
+          "usage": {
+            "completion_tokens": 2,
+            "prompt_tokens": 128000,
+            "total_tokens": 128002,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      },
+      "verdicts": {
+        "billing implementation": {
+          "passed": true,
+          "passed_cases": 154,
+          "total_cases": 154,
+          "failures": [],
+          "error": ""
+        },
+        "retry implementation": {
+          "passed": true,
+          "passed_cases": 24,
+          "total_cases": 24,
+          "failures": [],
+          "error": ""
+        },
+        "reader implementation": {
+          "passed": true,
+          "passed_cases": 56,
+          "total_cases": 56,
+          "failures": [],
+          "error": ""
+        },
+        "pager implementation": {
+          "passed": true,
+          "passed_cases": 56,
+          "total_cases": 56,
+          "failures": [],
+          "error": ""
+        },
+        "cross-file invoices": {
+          "passed": true,
+          "expected": [
+            0,
+            21,
+            41,
+            24,
+            0
+          ],
+          "actual": [
+            0,
+            21,
+            41,
+            24,
+            0
+          ]
+        },
+        "midnight handoffs": {
+          "passed": true,
+          "expected": [
+            "teal",
+            "teal",
+            "amber",
+            "amber",
+            "gray",
+            "gray",
+            "teal",
+            "amber"
+          ],
+          "actual": [
+            "teal",
+            "teal",
+            "amber",
+            "amber",
+            "gray",
+            "gray",
+            "teal",
+            "amber"
+          ]
+        }
+      }
+    },
+    "256": {
+      "run": {
+        "name": "extended-256",
+        "ubatch": 256,
+        "code_only": true,
+        "code_tokens": 1600,
+        "reasoning_checks": true,
+        "tasks": [
+          {
+            "name": "billing implementation",
+            "kind": "code",
+            "thinking": false,
+            "prompt_sha256": "b169fd428e885ebaf014e57791c2129fedf494e2496988a6aa99549e5a1c405b",
+            "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return 0\n\n    # Determine rate and retry table for the route\n    if route == \"cedar\":\n        rate = \"D9\"\n        retry_table = \"R2\"\n    else:  # quartz\n        rate = \"M4\"\n        retry_table = \"R7\"\n\n    # Pricing tables (base)\n    pricing = {\n        \"D9\": {\"free\": 5, \"step\": 4, \"price\": 7, \"setup\": 3, \"cap\": 41},\n        \"M4\": {\"free\": 2, \"step\": 3, \"price\": 5, \"setup\": 2, \"cap\": 30},\n    }\n\n    # Retry tables (base)\n    retries_cfg = {\n        \"R2\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},\n        \"R7\": {\"limit\": 2, \"base\": 9, \"delay_cap\": 31},\n    }\n\n    # Apply release-43 overrides\n    # D9.price=9, M4.cap=24, R7.limit=4\n    if rate == \"D9\":\n        pricing[rate][\"price\"] = 9\n    if rate == \"M4\":\n        pricing[rate][\"cap\"] = 24\n    if retry_table == \"R7\":\n        retries_cfg[retry_table][\"limit\"] = 4\n\n    # Check retry validity\n    # \"For a known route, charge zero for negative retries or retries above its inclusive limit.\"\n    limit = retries_cfg[retry_table][\"limit\"]\n    if retries < 0 or retries > limit:\n        return 0\n\n    # Billing logic\n    # \"Subtract free units from units. If the difference is zero or negative, charge zero.\"\n    free = pricing[rate][\"free\"]\n    diff = units - free\n    if diff <= 0:\n        return 0\n\n    # \"Otherwise round the difference UP to a whole number of steps.\"\n    step = pricing[rate][\"step\"]\n    # Ceiling division\n    steps = (diff + step - 1) // step\n\n    # \"The charge is setup plus the number of steps times price, capped at the plan cap.\"\n    setup = pricing[rate][\"setup\"]\n    price = pricing[rate][\"price\"]\n    cap = pricing[rate][\"cap\"]\n\n    raw_charge = setup + steps * price\n    if raw_charge > cap:\n        return cap\n    return raw_charge\n```",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 590,
+              "prompt_tokens": 128053,
+              "total_tokens": 128643,
+              "prompt_tokens_details": {
+                "cached_tokens": 128001
+              }
+            },
+            "timings": {
+              "cache_n": 128001,
+              "prompt_n": 52,
+              "prompt_ms": 581.297,
+              "prompt_per_token_ms": 11.178788461538462,
+              "prompt_per_second": 89.45513223016805,
+              "predicted_n": 590,
+              "predicted_ms": 12608.048,
+              "predicted_per_token_ms": 21.405853989813245,
+              "predicted_per_second": 46.71619270485011,
+              "draft_n": 528,
+              "draft_n_accepted": 457
+            }
+          },
+          {
+            "name": "retry implementation",
+            "kind": "code",
+            "thinking": false,
+            "prompt_sha256": "cef25b320eb04ac75cd437a94c1a78f2d5107b8a5ea9725feffc6e029a339674",
+            "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        raise ValueError(f\"Unknown route: {route}\")\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"R2\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},\n        \"R7\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},\n    }\n\n    # Route to retry mapping (from deploy/manifest.prod)\n    route_retry = {\n        \"cedar\": \"R2\",\n        \"quartz\": \"R7\",\n    }\n\n    retry_id = route_retry[route]\n    cfg = retry_config[retry_id]\n\n    # For an attempt numbered from zero, return min(delay_cap, base * 2**attempt)\n    # if the attempt is within the inclusive limit. Otherwise return -1,\n    # including for negative attempts.\n    if attempt < 0 or attempt > cfg[\"limit\"]:\n        return -1\n\n    return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n```",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 309,
+              "prompt_tokens": 128051,
+              "total_tokens": 128360,
+              "prompt_tokens_details": {
+                "cached_tokens": 128003
+              }
+            },
+            "timings": {
+              "cache_n": 128003,
+              "prompt_n": 48,
+              "prompt_ms": 522.984,
+              "prompt_per_token_ms": 10.8955,
+              "prompt_per_second": 91.7810105089257,
+              "predicted_n": 309,
+              "predicted_ms": 7147.117,
+              "predicted_per_token_ms": 23.204925324675326,
+              "predicted_per_second": 43.09429942171087,
+              "draft_n": 300,
+              "draft_n_accepted": 233
+            }
+          },
+          {
+            "name": "reader implementation",
+            "kind": "code",
+            "thinking": false,
+            "prompt_sha256": "bbc34649bb2277a656408bd27bd53cc4478d12b17e4174d9fd44147fe87696b3",
+            "answer": "```python\ndef reader(minute: int) -> str:\n    \"\"\"\n    Determine the active reader for a given minute (UTC minutes since midnight, normalized modulo 1440).\n    Windows include start and exclude end. If no window applies, return 'gray'.\n    \"\"\"\n    minute = minute % 1440\n\n    # Reader teal: opens at minute 1380, duration 120\n    # Window: [1380, 1500) -> wraps to [1380, 1440) and [0, 60)\n    # Reader amber: opens at minute 60, duration 90\n    # Window: [60, 150)\n\n    # Check teal\n    if minute >= 1380 or minute < 60:\n        return \"teal\"\n\n    # Check amber\n    if 60 <= minute < 150:\n        return \"amber\"\n\n    return \"gray\"\n```",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 226,
+              "prompt_tokens": 128050,
+              "total_tokens": 128276,
+              "prompt_tokens_details": {
+                "cached_tokens": 128003
+              }
+            },
+            "timings": {
+              "cache_n": 128003,
+              "prompt_n": 47,
+              "prompt_ms": 498.086,
+              "prompt_per_token_ms": 10.597574468085107,
+              "prompt_per_second": 94.36121472998639,
+              "predicted_n": 226,
+              "predicted_ms": 5338.842,
+              "predicted_per_token_ms": 23.728186666666666,
+              "predicted_per_second": 42.14397054642187,
+              "draft_n": 224,
+              "draft_n_accepted": 169
+            }
+          },
+          {
+            "name": "pager implementation",
+            "kind": "code",
+            "thinking": false,
+            "prompt_sha256": "518495fa1edce5bb245d8b96b8172e847de8a3715dd69885cdecd868f50f685c",
+            "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at 1350, ends at 375 (next day)\n    # Start inclusive, end exclusive\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    if route == \"cedar\":\n        # tide: daytime=Ora, nighttime=Teo\n        return \"Teo\" if is_night else \"Ora\"\n    else:  # quartz\n        # kiln: daytime=Ivo, nighttime=Uma\n        return \"Uma\" if is_night else \"Ivo\"\n```",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 206,
+              "prompt_tokens": 128051,
+              "total_tokens": 128257,
+              "prompt_tokens_details": {
+                "cached_tokens": 128003
+              }
+            },
+            "timings": {
+              "cache_n": 128003,
+              "prompt_n": 48,
+              "prompt_ms": 499.874,
+              "prompt_per_token_ms": 10.414041666666668,
+              "prompt_per_second": 96.02419809792067,
+              "predicted_n": 206,
+              "predicted_ms": 4297.291,
+              "predicted_per_token_ms": 20.96239512195122,
+              "predicted_per_second": 47.70447242227719,
+              "draft_n": 180,
+              "draft_n_accepted": 160
+            }
+          },
+          {
+            "name": "cross-file invoices",
+            "kind": "json",
+            "thinking": true,
+            "prompt_sha256": "f93d4113262bacc5f7590d8d39d3e590a02be44fcde5dcde8cd1f8c5ec36f955",
+            "answer": "[0, 21, 41, 24, 0]",
+            "finish": "stop",
+            "usage": {
+              "completion_tokens": 1318,
+              "prompt_tokens": 128131,
+              "total_tokens": 129449,
+              "prompt_tokens_details": {
+                "cached_tokens": 0
+              }
+            },
+            "timings": {
+              "cache_n": 0,
+              "prompt_n": 128131,
+              "prompt_ms": 240732.848,
+              "prompt_per_token_ms": 1.8788025380274875,
+              "prompt_per_second": 532.2539116057814,
+              "predicted_n": 1318,
+              "predicted_ms": 32170.888,
+              "predicted_per_token_ms": 24.427401670463173,
+              "predicted_per_second": 40.937632806405595,
+              "draft_n": 1344,
+              "draft_n_accepted": 981
+            }
+          },
+          {
+            "name": "midnight handoffs",
+            "kind": "json",
+            "thinking": true,
+            "prompt_sha256": "f04729896cc25f08e669706ddcbcf5ab3d215eb1d59dec217c50f4323492d0e7",
+            "answer": "",
+            "finish": "length",
+            "usage": {
+              "completion_tokens": 2048,
+              "prompt_tokens": 128107,
+              "total_tokens": 130155,
+              "prompt_tokens_details": {
+                "cached_tokens": 128045
+              }
+            },
+            "timings": {
+              "cache_n": 128045,
+              "prompt_n": 62,
+              "prompt_ms": 679.173,
+              "prompt_per_token_ms": 10.954403225806452,
+              "prompt_per_second": 91.28749228841546,
+              "predicted_n": 2048,
+              "predicted_ms": 56097.092,
+              "predicted_per_token_ms": 27.404539325842695,
+              "predicted_per_second": 36.4903050589503,
+              "draft_n": 2343,
+              "draft_n_accepted": 1461
+            }
+          }
+        ],
+        "loaded_backend": "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/outputs/vulkan-fast-128/lib/libggml-vulkan.so.1",
+        "backend_sha256": "e9312bc751a97ba894a128f7ff4f17fb8d471f3b46b9cea204daa0a01cd6b900",
+        "snapshot_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+        "prefix": {
+          "answer": "READY",
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 128000,
+            "prompt_ms": 239233.174,
+            "prompt_per_token_ms": 1.869009171875,
+            "prompt_per_second": 535.0428532123225,
+            "predicted_n": 2,
+            "predicted_ms": 95.253,
+            "predicted_per_token_ms": 95.253,
+            "predicted_per_second": 10.498357007128384,
+            "draft_n": 4,
+            "draft_n_accepted": 0
+          },
+          "usage": {
+            "completion_tokens": 2,
+            "prompt_tokens": 128000,
+            "total_tokens": 128002,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      },
+      "verdicts": {
+        "billing implementation": {
+          "passed": true,
+          "passed_cases": 154,
+          "total_cases": 154,
+          "failures": [],
+          "error": ""
+        },
+        "retry implementation": {
+          "passed": true,
+          "passed_cases": 24,
+          "total_cases": 24,
+          "failures": [],
+          "error": ""
+        },
+        "reader implementation": {
+          "passed": true,
+          "passed_cases": 56,
+          "total_cases": 56,
+          "failures": [],
+          "error": ""
+        },
+        "pager implementation": {
+          "passed": true,
+          "passed_cases": 56,
+          "total_cases": 56,
+          "failures": [],
+          "error": ""
+        },
+        "cross-file invoices": {
+          "passed": true,
+          "expected": [
+            0,
+            21,
+            41,
+            24,
+            0
+          ],
+          "actual": [
+            0,
+            21,
+            41,
+            24,
+            0
+          ]
+        },
+        "midnight handoffs": {
+          "passed": false,
+          "expected": [
+            "teal",
+            "teal",
+            "amber",
+            "amber",
+            "gray",
+            "gray",
+            "teal",
+            "amber"
+          ],
+          "actual": ""
+        }
+      }
+    }
+  },
+  "perplexity": {
+    "stock": {
+      "backend": "/home/marco/Projects/llama.cpp/build-vulkan-current/bin/libggml-vulkan.so.1.0.0",
+      "command": [
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/radv-build/bin/llama-perplexity",
+        "-m",
+        "/home/marco/llama-benchmarks/models/Qwen3.8-27B-UD-IQ4_XS.gguf",
+        "-f",
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/fa-quality/wiki.test.raw",
+        "-c",
+        "4096",
+        "--chunks",
+        "4",
+        "-b",
+        "512",
+        "-ub",
+        "256",
+        "-fa",
+        "on",
+        "-ctk",
+        "q5_0",
+        "-ctv",
+        "q4_0",
+        "-ngl",
+        "all",
+        "--device",
+        "Vulkan0",
+        "-t",
+        "8",
+        "-tb",
+        "8",
+        "--kl-divergence-base",
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/fa-quality/ppl/stock-wiki-logits.kld"
+      ]
+    },
+    "candidate": {
+      "backend": "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/outputs/vulkan-fast-128/lib/libggml-vulkan.so.1",
+      "command": [
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/radv-build/bin/llama-perplexity",
+        "-m",
+        "/home/marco/llama-benchmarks/models/Qwen3.8-27B-UD-IQ4_XS.gguf",
+        "-f",
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/fa-quality/wiki.test.raw",
+        "-c",
+        "4096",
+        "--chunks",
+        "4",
+        "-b",
+        "512",
+        "-ub",
+        "256",
+        "-fa",
+        "on",
+        "-ctk",
+        "q5_0",
+        "-ctv",
+        "q4_0",
+        "-ngl",
+        "all",
+        "--device",
+        "Vulkan0",
+        "-t",
+        "8",
+        "-tb",
+        "8",
+        "--kl-divergence-base",
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/fa-quality/ppl/stock-wiki-logits.kld",
+        "--kl-divergence"
+      ]
+    },
+    "stock-replay": {
+      "backend": "/home/marco/Projects/llama.cpp/build-vulkan-current/bin/libggml-vulkan.so.1.0.0",
+      "command": [
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/radv-build/bin/llama-perplexity",
+        "-m",
+        "/home/marco/llama-benchmarks/models/Qwen3.8-27B-UD-IQ4_XS.gguf",
+        "-f",
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/fa-quality/wiki.test.raw",
+        "-c",
+        "4096",
+        "--chunks",
+        "4",
+        "-b",
+        "512",
+        "-ub",
+        "256",
+        "-fa",
+        "on",
+        "-ctk",
+        "q5_0",
+        "-ctv",
+        "q4_0",
+        "-ngl",
+        "all",
+        "--device",
+        "Vulkan0",
+        "-t",
+        "8",
+        "-tb",
+        "8",
+        "--kl-divergence-base",
+        "/home/marco/Documents/Codex/2026-11-25/https-github-com-sybil-solutions-inference/work/fa-quality/ppl/stock-wiki-logits.kld",
+        "--kl-divergence"
+      ]
+    },
+    "metrics": {
+      "Mean PPL(Q)": {
+        "value": 5.8524,
+        "reported_uncertainty": 0.165565
+      },
+      "Mean PPL(base)": {
+        "value": 5.830612,
+        "reported_uncertainty": 0.163386
+      },
+      "Mean PPL(Q)/PPL(base)": {
+        "value": 1.003737,
+        "reported_uncertainty": 0.002115
+      },
+      "Mean    KLD": {
+        "value": 0.00721,
+        "reported_uncertainty": 0.002499
+      },
+      "Same top p": {
+        "value": 98.339,
+        "reported_uncertainty": 0.141
+      },
+      "99.0%   KLD": {
+        "value": 0.021746,
+        "reported_uncertainty": null
+      }
+    },
+    "stock_replay_metrics": {
+      "Mean PPL(Q)": {
+        "value": 5.858274,
+        "reported_uncertainty": 0.166106
+      },
+      "Mean PPL(base)": {
+        "value": 5.830612,
+        "reported_uncertainty": 0.163386
+      },
+      "Mean PPL(Q)/PPL(base)": {
+        "value": 1.004744,
+        "reported_uncertainty": 0.001366
+      },
+      "Mean    KLD": {
+        "value": -0.0,
+        "reported_uncertainty": 0.0
+      },
+      "Same top p": {
+        "value": 100.0,
+        "reported_uncertainty": 0.0
+      },
+      "99.0%   KLD": {
+        "value": 3.8e-05,
+        "reported_uncertainty": null
+      }
+    },
+    "scored_positions": 8188,
+    "corpus_sha256": "173c87a53759e0201f33e0ccf978e510c2042d7f2cb78229d9a50d79b9e7dd08",
+    "tool_summary_lines": [
+      "chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              \u0394p RMS            Same top p",
+      "Mean PPL(Q)                   :   5.852400 \u00b1   0.165565",
+      "Mean PPL(base)                :   5.830612 \u00b1   0.163386",
+      "Mean ln(PPL(Q)/PPL(base))     :   0.003730 \u00b1   0.002107",
+      "Mean PPL(Q)/PPL(base)         :   1.003737 \u00b1   0.002115",
+      "Mean PPL(Q)-PPL(base)         :   0.021787 \u00b1   0.012401",
+      "Mean    KLD:   0.007210 \u00b1   0.002499",
+      "Maximum KLD:  15.005501",
+      "99.9%   KLD:   0.658335",
+      "99.0%   KLD:   0.021746",
+      "95.0%   KLD:   0.005424",
+      "90.0%   KLD:   0.003102",
+      "Median  KLD:   0.000522",
+      "10.0%   KLD:   0.000006",
+      " 5.0%   KLD:   0.000002",
+      " 1.0%   KLD:  -0.000001",
+      " 0.1%   KLD:  -0.000010",
+      "Mean    \u0394p:  0.011 \u00b1 0.016 %",
+      "Median  \u0394p: -0.000%",
+      "RMS \u0394p    :  1.414 \u00b1 0.102 %",
+      "Same top p: 98.339 \u00b1 0.141 %"
+    ]
+  },
+  "method": "Prompt fixture and tests fixed before either behavioral run. JSON compared after decoding. Generated Python run in Bubblewrap with cases hidden from the model. Human-readable prose retained."
+}

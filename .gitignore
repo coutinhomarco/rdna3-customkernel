@@ -1,0 +1,7 @@
+/work/
+/.ruff_cache/
+__pycache__/
+*.pyc
+/outputs/rdna3-decode/runtime/
+/outputs/rdna3-decode-v2/runtime/
+*.gguf

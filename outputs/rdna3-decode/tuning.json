@@ -1,0 +1,330 @@
+{
+  "1": [
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 16,
+      "waves": 4,
+      "tiles_per_split": 4,
+      "gpu_ms": 0.856926,
+      "wall_ms": 0.874629
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 16,
+      "waves": 4,
+      "tiles_per_split": 16,
+      "gpu_ms": 0.561963,
+      "wall_ms": 0.577739
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 16,
+      "waves": 4,
+      "tiles_per_split": 32,
+      "gpu_ms": 0.613204,
+      "wall_ms": 0.629149
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 16,
+      "waves": 8,
+      "tiles_per_split": 4,
+      "gpu_ms": 0.540724,
+      "wall_ms": 0.556479
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 16,
+      "waves": 8,
+      "tiles_per_split": 16,
+      "gpu_ms": 0.522404,
+      "wall_ms": 0.538829
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 16,
+      "waves": 8,
+      "tiles_per_split": 32,
+      "gpu_ms": 0.546723,
+      "wall_ms": 0.562039
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 32,
+      "waves": 4,
+      "tiles_per_split": 4,
+      "gpu_ms": 0.609764,
+      "wall_ms": 0.62494
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 32,
+      "waves": 4,
+      "tiles_per_split": 16,
+      "gpu_ms": 0.634085,
+      "wall_ms": 0.64888
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 32,
+      "waves": 4,
+      "tiles_per_split": 32,
+      "gpu_ms": 0.668405,
+      "wall_ms": 0.684369
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 32,
+      "waves": 8,
+      "tiles_per_split": 4,
+      "gpu_ms": 0.520083,
+      "wall_ms": 0.53528
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 32,
+      "waves": 8,
+      "tiles_per_split": 16,
+      "gpu_ms": 0.534683,
+      "wall_ms": 0.54932
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 32,
+      "waves": 8,
+      "tiles_per_split": 32,
+      "gpu_ms": 0.593604,
+      "wall_ms": 0.60796
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 64,
+      "waves": 4,
+      "tiles_per_split": 4,
+      "gpu_ms": 0.855006,
+      "wall_ms": 0.872919
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 64,
+      "waves": 4,
+      "tiles_per_split": 16,
+      "gpu_ms": 0.961486,
+      "wall_ms": 0.98113
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 64,
+      "waves": 4,
+      "tiles_per_split": 32,
+      "gpu_ms": 0.968486,
+      "wall_ms": 0.983579
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 64,
+      "waves": 8,
+      "tiles_per_split": 4,
+      "gpu_ms": 0.612524,
+      "wall_ms": 0.628269
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 64,
+      "waves": 8,
+      "tiles_per_split": 16,
+      "gpu_ms": 0.657044,
+      "wall_ms": 0.67338
+    },
+    {
+      "kv": 65536,
+      "queries": 1,
+      "tile": 64,
+      "waves": 8,
+      "tiles_per_split": 32,
+      "gpu_ms": 0.705084,
+      "wall_ms": 0.72093
+    }
+  ],
+  "5": [
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 16,
+      "waves": 4,
+      "tiles_per_split": 4,
+      "gpu_ms": 1.481169,
+      "wall_ms": 1.502509
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 16,
+      "waves": 4,
+      "tiles_per_split": 16,
+      "gpu_ms": 1.130127,
+      "wall_ms": 1.150169
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 16,
+      "waves": 4,
+      "tiles_per_split": 32,
+      "gpu_ms": 1.138647,
+      "wall_ms": 1.159599
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 16,
+      "waves": 8,
+      "tiles_per_split": 4,
+      "gpu_ms": 1.354729,
+      "wall_ms": 1.382219
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 16,
+      "waves": 8,
+      "tiles_per_split": 16,
+      "gpu_ms": 1.047327,
+      "wall_ms": 1.06795
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 16,
+      "waves": 8,
+      "tiles_per_split": 32,
+      "gpu_ms": 1.013727,
+      "wall_ms": 1.032509
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 32,
+      "waves": 4,
+      "tiles_per_split": 4,
+      "gpu_ms": 1.328448,
+      "wall_ms": 1.347849
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 32,
+      "waves": 4,
+      "tiles_per_split": 16,
+      "gpu_ms": 1.156888,
+      "wall_ms": 1.176779
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 32,
+      "waves": 4,
+      "tiles_per_split": 32,
+      "gpu_ms": 1.245248,
+      "wall_ms": 1.266549
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 32,
+      "waves": 8,
+      "tiles_per_split": 4,
+      "gpu_ms": 1.151368,
+      "wall_ms": 1.172229
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 32,
+      "waves": 8,
+      "tiles_per_split": 16,
+      "gpu_ms": 0.984287,
+      "wall_ms": 1.004519
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 32,
+      "waves": 8,
+      "tiles_per_split": 32,
+      "gpu_ms": 1.041087,
+      "wall_ms": 1.060629
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 64,
+      "waves": 4,
+      "tiles_per_split": 4,
+      "gpu_ms": 1.827972,
+      "wall_ms": 1.849549
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 64,
+      "waves": 4,
+      "tiles_per_split": 16,
+      "gpu_ms": 1.703371,
+      "wall_ms": 1.724358
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 64,
+      "waves": 4,
+      "tiles_per_split": 32,
+      "gpu_ms": 1.851812,
+      "wall_ms": 1.874729
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 64,
+      "waves": 8,
+      "tiles_per_split": 4,
+      "gpu_ms": 1.278648,
+      "wall_ms": 1.297979
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 64,
+      "waves": 8,
+      "tiles_per_split": 16,
+      "gpu_ms": 1.222447,
+      "wall_ms": 1.242369
+    },
+    {
+      "kv": 65536,
+      "queries": 5,
+      "tile": 64,
+      "waves": 8,
+      "tiles_per_split": 32,
+      "gpu_ms": 1.319848,
+      "wall_ms": 1.337699
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(dirname -- "$(realpath -- "$0")")
+if [[ ! -r "$root/lib/libggml-vulkan.so.1" ]]; then
+    printf '%s\n' 'The Vulkan library belongs in lib/ next to this launcher.' >&2
+    exit 1
+fi
+engine=${LLAMA_SERVER_BIN:-/home/marco/Projects/llama.cpp/build-vulkan-current/bin/llama-server}
+engine_dir=$(dirname -- "$(realpath -- "$engine")")
+if ! (cd -- "$engine_dir" && sha256sum --check --status <<'HASHES'
+685ccc460c0918f5f70f5376c4db77b277338a4ab3bdceb5148954b67e730610  libggml-vulkan.so.1
+c6012ae3ce24ceebc30ccc153234f4a199fa953f37c30d2ddfb9845d9a070cc3  libggml-base.so.1
+HASHES
+); then
+    printf '%s\n' 'This prototype targets the installed llama.cpp b12623 backend ABI. Rebuild the patch for the new engine.' >&2
+    exit 1
+fi
+export LLAMA_SERVER_BIN="$engine"
+export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [[ ${1:-} == --dry-run ]]; then
+    shift
+    exec "$HOME/.local/bin/llm-server" --dry-run fast-128 "$@"
+fi
+exec "$HOME/.local/bin/llm-server" fast-128 "$@"

@@ -1,0 +1,160 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index ae5a05c72..f699de550 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1292,8 +1292,6 @@ static vk_fa_tuning_params get_fa_tuning_params_scalar(const vk_device& device,
+ }
+ 
+ static vk_fa_tuning_params get_fa_tuning_params_coopmat1(const vk_device& device, uint32_t hsk, uint32_t hsv, uint32_t n_rows, uint32_t n_kv, ggml_type k_type, ggml_type v_type, bool f32acc, uint32_t qk_ratio, bool allow_flip) {
+-    GGML_UNUSED(n_kv);
+-
+     vk_fa_tuning_params result{};
+     result.path = FA_COOPMAT1;
+ 
+@@ -1335,10 +1333,19 @@ static vk_fa_tuning_params get_fa_tuning_params_coopmat1(const vk_device& device
+         (device->vendor_id == VK_VENDOR_ID_AMD && (device->architecture == AMD_RDNA3 || device->architecture == AMD_RDNA4) &&
+          // AMD proprietary driver crashes compiling the flip shader
+          device->driver_id != vk::DriverId::eAmdProprietary);
++    // RX 7900 XT prefill with Q5_0 keys and Q4_0 values. Each subgroup computes 16 query rows.
++    const bool quant_navi31 = device->driver_id == vk::DriverId::eMesaRadv &&
++                              device->properties.deviceID == 0x744c && (device->shader_core_count == 0 || device->shader_core_count == 84) &&
++                              f32acc && hsk == 256 && hsv == 256 && qk_ratio == 6 &&
++                              k_type == GGML_TYPE_Q5_0 && v_type == GGML_TYPE_Q4_0 &&
++                              n_kv >= 1024 && n_rows >= 128 && n_rows <= 512 &&
++                              device->subgroup_size_control && device->subgroup_min_size <= 32 && device->subgroup_max_size >= 32 &&
++                              device->properties.limits.maxComputeWorkGroupInvocations >= 512 &&
++                              device->properties.limits.maxComputeWorkGroupSize[0] >= 512;
+     if (allow_flip && !disable_flip && flip_arch && n_rows >= 64 &&
+         (result.subgroup_size == 32 || result.subgroup_size == 64) &&
+         hsk % 16 == 0 && hsv % 16 == 0 && hsk <= 256 && hsv <= 256 &&
+-        k_type == v_type && (k_type == GGML_TYPE_F16 || k_type == GGML_TYPE_BF16)) {
++        (quant_navi31 || (k_type == v_type && (k_type == GGML_TYPE_F16 || k_type == GGML_TYPE_BF16)))) {
+         result.flip = true;
+         result.flip_direct = !device->uma && qk_ratio > 1 && device->vendor_id != VK_VENDOR_ID_NVIDIA;
+         if (force_flip != nullptr && strcmp(force_flip, "kvsep") == 0) {
+@@ -1346,8 +1353,16 @@ static vk_fa_tuning_params get_fa_tuning_params_coopmat1(const vk_device& device
+         } else if (force_flip != nullptr && strcmp(force_flip, "direct") == 0) {
+             result.flip_direct = true;
+         }
+-        result.block_rows = num_subgroups * coopmat_block_rows;
+         result.block_cols = (device->uma && (hsk >= 256 || hsv >= 256)) ? 16 : 32;
++        if (quant_navi31) {
++            // Unpack K/V once into shared memory for all query rows in this tile.
++            result.flip_direct = false;
++            result.subgroup_size = 32;
++            result.row_split = 16;
++            result.workgroup_size = result.row_split * result.subgroup_size;
++            result.block_cols = 16;
++        }
++        result.block_rows = result.row_split * coopmat_block_rows;
+         result.q_in_regs = false;
+         result.shmem_staging = 0;
+     }
+@@ -9339,6 +9354,11 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+         }
+     }
+ 
++    if (tuning_params.flip && k_type_eff == GGML_TYPE_Q5_0 && v_type_eff == GGML_TYPE_Q4_0 &&
++        neq2 == 24 && nek2 == 4 && nev2 == 4 && neq3 == 1 && KV >= 1024) {
++        // A 256-query prefill has too few independent tiles to occupy Navi 31 with the default split.
++        split_k = std::min(24u, KV / 512u);
++    }
+     if (!use_sparse && split_k > 1) {
+         // Try to evenly split KV into split_k chunks, but it needs to be a multiple
+         // of "align", so recompute split_k based on that.
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
+index 6d8641a91..dffe31341 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
+@@ -18,6 +18,10 @@
+ 
+ #include "types.glsl"
+ #include "flash_attn_base.glsl"
++#if !defined(BFLOAT16)
++layout (binding = 1) readonly buffer KQ5 {block_q5_0_packed16 data[];} k_q5;
++layout (binding = 2) readonly buffer VQ4 {block_q4_0_packed16 data[];} v_q4;
++#endif
+ 
+ layout (binding = 0) readonly buffer QV4 {vec4 data_qv4[];};
+ layout (binding = 1) readonly buffer KU {uvec4 data_ku[];};
+@@ -30,7 +34,7 @@ const uint32_t D_pad = HSK_pad > HSV_pad ? HSK_pad : HSV_pad;
+ 
+ // Flipped coopmat1 FA: each subgroup owns 16 Q rows and the full head dim. K/V tiles are either
+ // staged once per workgroup in LDS or, with FLIP_DIRECT, loaded by each subgroup from global memory.
+-// Requires gqa_ratio == 1, aligned KV, f16/bf16 K/V, HSK/HSV multiples of 16, Br == row_split * 16.
++// Requires gqa_ratio == 1, aligned KV, HSK/HSV multiples of 16, Br == row_split * 16.
+ 
+ const uint32_t FL_LPR = SubGroupSize / 16;
+ const uint32_t FL_CPL = Bc / FL_LPR;
+@@ -128,13 +132,53 @@ uint32_t fl_next_tile(uint32_t j) {
+     return j;
+ }
+ 
++#if !defined(BFLOAT16)
++// At 1024, one step in the fp16 mantissa is exactly one integer. Place two
++// quantized values in the mantissas, subtract their zero point, and scale in fp16.
++uvec4 fl_dequant8(uint row, uint d, uint binding_idx) {
++    const uint block = row + d / 4;
++    const uint first = (d & 1u) * 4u;
++    const uint shift = (d & 2u) * 2u;
++    uint high = 0u;
++    float16_t scale;
++    float16_t offset;
++    if (binding_idx == BINDING_IDX_K) {
++        high = uint(k_q5.data[block].qh[(d >> 1u) & 1u]) >> ((d & 1u) * 8u);
++        scale = k_q5.data[block].d;
++        offset = float16_t(1040);
++    } else {
++        scale = v_q4.data[block].d;
++        offset = float16_t(1032);
++    }
++    uvec4 packed;
++    [[unroll]] for (uint i = 0u; i < 4u; ++i) {
++        const uint qs = (binding_idx == BINDING_IDX_K ? uint(k_q5.data[block].qs[first + i]) :
++                                                       uint(v_q4.data[block].qs[first + i])) >> shift;
++        const uint hi = high >> (2u * i);
++        const uint lo_half = (qs & 0x0fu) | ((hi & 1u) << 4u);
++        const uint hi_half = ((qs & 0x0f00u) << 8u) | ((hi & 2u) << 19u);
++        const f16vec2 values = unpackFloat2x16(0x64006400u | lo_half | hi_half) - f16vec2(offset);
++        packed[i] = packFloat2x16(values * scale);
++    }
++    return packed;
++}
++#endif
++
+ void fl_load_k(const uint32_t j, const uint32_t k_offset) {
+     [[unroll]] for (uint32_t l = 0; l < FL_KLD; ++l) {
+         const uint32_t idx = l * WorkGroupSize + gl_LocalInvocationIndex;
+         if (idx < Bc * HSK_pad / 8) {
+             const uint32_t c = idx / (HSK_pad / 8);
+             const uint32_t d = idx % (HSK_pad / 8);
+-            fl_kr[l] = data_ku[(k_offset + (j * Bc + c) * k_stride) / 8 + d];
++            const uint row = k_offset + (j * Bc + c) * k_stride;
++#if !defined(BFLOAT16)
++            if (FaTypeK == GGML_TYPE_Q5_0) {
++                fl_kr[l] = fl_dequant8(row, d, BINDING_IDX_K);
++            } else
++#endif
++            {
++                fl_kr[l] = data_ku[row / 8 + d];
++            }
+         }
+     }
+ }
+@@ -148,7 +192,15 @@ void fl_load_v(const uint32_t j, const uint32_t v_offset) {
+             if (FL_VT) {
+                 c = (gl_LocalInvocationIndex / (HSV_pad / 8)) * FL_VLD + l;
+             }
+-            fl_vr[l] = data_vu[(v_offset + (j * Bc + c) * v_stride) / 8 + d];
++            const uint row = v_offset + (j * Bc + c) * v_stride;
++#if !defined(BFLOAT16)
++            if (FaTypeV == GGML_TYPE_Q4_0) {
++                fl_vr[l] = fl_dequant8(row, d, BINDING_IDX_V);
++            } else
++#endif
++            {
++                fl_vr[l] = data_vu[row / 8 + d];
++            }
+         }
+     }
+ }

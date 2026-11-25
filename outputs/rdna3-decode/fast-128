@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Run Marco's fast-128 profile using the custom gfx1100 HIP backend."""
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+runtime = Path(__file__).resolve().parent / "runtime"
+server = runtime / "llama-server"
+base = Path.home() / ".local/bin/llm-server"
+env = {**os.environ, "LLAMA_SERVER_BIN": str(server), "LLM_SERVER_SYNC_HERMES": "0"}
+profile = shlex.split(subprocess.check_output([base, "--dry-run", "fast-128"], text=True, env=env))
+args = profile[profile.index(str(server))+1:]
+for flag in ["--device", "--spec-draft-device"]:
+    i = args.index(flag)
+    if args[i+1] != "Vulkan0":
+        raise SystemExit(f"Unexpected device for {flag} in the fast-128 profile")
+    args[i+1] = "ROCm0"
+env["LD_LIBRARY_PATH"] = str(runtime) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+# This host's HIP runtime uses a 32-byte aligned store during queue creation.
+# Its packaged jemalloc provides suitable alignment for the queue allocation.
+allocator = "/usr/lib/libjemalloc.so.2"
+env["LD_PRELOAD"] = allocator + (":" + env["LD_PRELOAD"] if env.get("LD_PRELOAD") else "")
+env.setdefault("GGML_RDNA3_DECODE", "1")
+if sys.argv[1:2] == ["--dry-run"]:
+    print(shlex.join([str(server), *args, *sys.argv[2:]]))
+else:
+    os.execve(server, [str(server), *args, *sys.argv[1:]], env)

@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Save and resume one fast-128 coding session with llama.cpp slot snapshots."""
+import argparse
+import json
+import os
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--port', type=int, default=8080, help='Local server port (default 8080)')
+parser.add_argument('--directory', type=Path, default=Path(os.environ.get('XDG_CACHE_HOME') or Path.home()/'.cache') / 'llm-server' / 'fast-128', help='Snapshot directory for serve')
+sub = parser.add_subparsers(dest='action', required=True)
+serve = sub.add_parser('serve', help='Start fast-128 with slot snapshots enabled')
+serve.add_argument('--drafts', type=int, choices=(4,6), help='Override the launcher draft count for this run')
+for action in ('save','restore'):
+    command = sub.add_parser(action, help=f'{action.capitalize()} slot 0 on the running server')
+    command.add_argument('name', help='A session name, e.g. billing')
+args = parser.parse_args()
+if not 1 <= args.port <= 65535:
+    parser.error('Use a port between 1 and 65535.')
+if args.action == 'serve':
+    directory = args.directory.expanduser().resolve()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    launcher = str(Path.home()/'.local'/'bin'/'llm-server')
+    options = [] if args.drafts is None else ['--spec-draft-n-max', str(args.drafts)]
+    os.execv(launcher, [launcher, 'fast-128', *options, '--port', str(args.port), '--slot-save-path', str(directory)])
+if not args.name or not all(c.isascii() and (c.isalnum() or c in '-_') for c in args.name):
+    parser.error('Use letters, digits, hyphens, or underscores in the session name.')
+filename = f'{args.name}.bin'
+req = Request(f'http://127.0.0.1:{args.port}/slots/0?action={args.action}',
+              data=json.dumps({'filename':filename}).encode(), headers={'Content-Type':'application/json'})
+try:
+    with urlopen(req,timeout=300) as response:
+        result = json.load(response)
+except HTTPError as exc:
+    parser.exit(1, f'HTTP {exc.code}: {exc.read(2048).decode(errors="replace")}\n')
+except (URLError, TimeoutError) as exc:
+    parser.exit(1,f'Could not reach the local server on port {args.port}: {exc}\n')
+print(json.dumps(result,indent=2))
