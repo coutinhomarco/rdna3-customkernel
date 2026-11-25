@@ -1,0 +1,91 @@
+{
+  "64": {
+    "control_copy_tps": 89.88685777621146,
+    "control_before_tps": 90.10388925532574,
+    "control_after_tps": 89.67086930380134,
+    "candidate_copy_tps": 89.90482316504212,
+    "copy_runs": {
+      "control": 6,
+      "candidate": 6
+    },
+    "copy_sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+    "observed_candidate_dispatch": [
+      "selector dispatch tile_maxima grid=243,5,1 block=256,1,1",
+      "selector dispatch select_tile grid=16,5,1 block=256,1,1",
+      "selector dispatch finish grid=5,1,1 block=256,1,1"
+    ],
+    "control_coding_tps": 77.02844647437597,
+    "candidate_coding_tps": 76.90144673770031,
+    "control_coding_passed": [
+      290,
+      290
+    ],
+    "candidate_coding_passed": 290,
+    "candidate_reasoning_passed": 2,
+    "coding_byte_identical": 4,
+    "candidate_input_tps": 560.2990315931613,
+    "input_tokens": 63200,
+    "cached_tokens": 0,
+    "fresh_answer": "READY",
+    "candidate_probs_vs_control": {
+      "positions_on_common_history": 192,
+      "matching_generated_token": 192,
+      "matching_top1": 192,
+      "identical_top5": 192,
+      "common_entries": 960,
+      "max_abs_logprob_delta": 0.0
+    },
+    "control_after_probs_vs_before": {
+      "positions_on_common_history": 192,
+      "matching_generated_token": 192,
+      "matching_top1": 192,
+      "identical_top5": 192,
+      "common_entries": 960,
+      "max_abs_logprob_delta": 0.0
+    }
+  },
+  "128": {
+    "control_copy_tps": 78.05714990127146,
+    "control_before_tps": 78.17977891492893,
+    "control_after_tps": 77.93490498499716,
+    "candidate_copy_tps": 78.38682671794281,
+    "copy_runs": {
+      "control": 6,
+      "candidate": 6
+    },
+    "copy_sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+    "observed_candidate_dispatch": [
+      "selector dispatch tile_maxima grid=243,5,1 block=256,1,1",
+      "selector dispatch select_tile grid=16,5,1 block=256,1,1",
+      "selector dispatch finish grid=5,1,1 block=256,1,1"
+    ],
+    "control_coding_tps": 69.61502943839358,
+    "candidate_coding_tps": 69.63054627561755,
+    "control_coding_passed": [
+      290
+    ],
+    "candidate_coding_passed": 290,
+    "candidate_reasoning_passed": 2,
+    "coding_byte_identical": 4,
+    "candidate_input_tps": 403.9440019372902,
+    "input_tokens": 128000,
+    "cached_tokens": 0,
+    "fresh_answer": "READY",
+    "candidate_probs_vs_control": {
+      "positions_on_common_history": 192,
+      "matching_generated_token": 192,
+      "matching_top1": 192,
+      "identical_top5": 192,
+      "common_entries": 960,
+      "max_abs_logprob_delta": 0.0
+    },
+    "control_after_probs_vs_before": {
+      "positions_on_common_history": 192,
+      "matching_generated_token": 192,
+      "matching_top1": 192,
+      "identical_top5": 192,
+      "common_entries": 960,
+      "max_abs_logprob_delta": 0.0
+    }
+  }
+}
