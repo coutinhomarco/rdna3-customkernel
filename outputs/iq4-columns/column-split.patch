@@ -1,0 +1,120 @@
+--- a/ggml/src/ggml-hip/rdna3/panel.cuh
++++ b/ggml/src/ggml-hip/rdna3/panel.cuh
+@@ -77,6 +77,8 @@
+     }
+ }
+ 
++#include "column-split.cuh"
++
+ template <int cols>
+ static void run(const ggml_tensor * w,
+                 const ggml_tensor * x,
+@@ -86,6 +88,9 @@
+     const int k = w->ne[0], rows = w->ne[1];
+     if (write_panel)
+         pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), panel, k, x->nb[1] / 4);
++    if (try_columns<cols>(w, panel, dst, stream)) {
++        return;
++    }
+     dot<cols><<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
+                                                        static_cast<float *>(dst->data), k / features,
+                                                        w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / 4);
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/column-split.cuh
+@@ -0,0 +1,96 @@
++// Included inside act_panel. Each row/column accumulates the same sequence of
++// 1,024-feature tiles as dot(), allowing bitwise comparison with the control.
++template <int cols, int columns_per_wave, int tiles, bool neighboring>
++static __global__ __launch_bounds__(waves * 32) void column_dot(
++        const block_iq4_xs * __restrict__ weights, const unsigned * __restrict__ packed,
++        float * __restrict__ output, int row_stride, int out_stride) {
++    constexpr int strips = (cols + columns_per_wave - 1) / columns_per_wave;
++    const int wave = blockIdx.x * waves + threadIdx.x / 32;
++    const int row = neighboring ? wave / strips : wave;
++    const int strip = neighboring ? wave % strips : blockIdx.y;
++    const int first_column = strip * columns_per_wave;
++    const int lane = threadIdx.x % 32, group = lane % 8;
++    float sums[columns_per_wave]{};
++    // Keep the current tile in registers, including on the 17-tile FFN down projection.
++#pragma clang loop unroll(disable)
++    for (int t = 0; t < tiles; ++t) {
++        const block_iq4_xs & b = weights[row * row_stride + 4 * t + lane / 8];
++        const float d = __half2float(b.d);
++        const int factor = int(((b.scales_l[group / 2] >> (4 * (group % 2))) & 15) |
++                               (((b.scales_h >> (2 * group)) & 3) << 4)) - 32;
++        unsigned nibbles[4];
++        static_assert(sizeof(block_iq4_xs) % 8 == 0 && offsetof(block_iq4_xs, qs) % 8 == 0);
++        __builtin_memcpy(nibbles, __builtin_assume_aligned(b.qs + 16 * group, 8), sizeof(nibbles));
++        int2 decoded[4];
++#pragma unroll
++        for (int j = 0; j < 4; ++j) {
++            decoded[j] = get_int_from_table_16(nibbles[j], kvalues_iq4nl);
++        }
++#pragma unroll
++        for (int i = 0; i < columns_per_wave; ++i) {
++            const int col = first_column + i;
++            if (col >= cols) {
++                continue;
++            }
++            const unsigned * panel = packed + (col * tiles + t) * (features / 4 + groups);
++            unsigned words[8];
++            __builtin_memcpy(words, panel + 4 * lane, 16);
++            __builtin_memcpy(words + 4, panel + 4 * (groups + lane), 16);
++            const float scale = __uint_as_float(panel[features / 4 + lane]);
++            int acc = 0;
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                acc = ggml_cuda_dp4a(decoded[j].x, words[j], acc);
++                acc = ggml_cuda_dp4a(decoded[j].y, words[4 + j], acc);
++            }
++            sums[i] += (d * scale) * float(factor * acc);
++        }
++    }
++#pragma unroll
++    for (int i = 0; i < columns_per_wave; ++i) {
++        if (first_column + i < cols) {
++            const float value = warp_reduce_sum<32>(sums[i]);
++            if (lane == 0) {
++                output[(first_column + i) * out_stride + row] = value;
++            }
++        }
++    }
++}
++
++template <int cols, int columns_per_wave, int tiles, bool neighboring>
++static void launch_columns(const ggml_tensor * w, unsigned * panel, ggml_tensor * dst, cudaStream_t stream) {
++    constexpr int strips = (cols + columns_per_wave - 1) / columns_per_wave;
++    const unsigned groups_x = unsigned(w->ne[1]) / waves;
++    const dim3 grid = neighboring ? dim3(groups_x * strips) : dim3(groups_x, strips);
++    column_dot<cols, columns_per_wave, tiles, neighboring><<<grid, waves * 32, 0, stream>>>(
++        static_cast<const block_iq4_xs *>(w->data), panel, static_cast<float *>(dst->data),
++        w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / sizeof(float));
++}
++
++template <int cols, int tiles>
++static void select_columns(int mode, const ggml_tensor * w, unsigned * panel, ggml_tensor * dst, cudaStream_t stream) {
++    constexpr decltype(&launch_columns<cols, cols, tiles, false>) kernels[] = {
++        launch_columns<cols, cols, tiles, false>, launch_columns<cols, (cols + 1) / 2, tiles, true>,
++        launch_columns<cols, 1, tiles, true>, launch_columns<cols, (cols + 1) / 2, tiles, false>,
++        launch_columns<cols, 1, tiles, false>
++    };
++    kernels[mode - 1](w, panel, dst, stream);
++}
++
++template <int cols>
++static bool try_columns(const ggml_tensor * w, unsigned * panel, ggml_tensor * dst, cudaStream_t stream) {
++    static const int mode = [] {
++        const char * s = std::getenv("GGML_RDNA3_IQ4_COLUMNS");
++        return s ? std::atoi(s) : 0;
++    }();
++    if (mode < 1 || mode > 5 || (reinterpret_cast<uintptr_t>(w->data) & 7) != 0) {
++        return false;
++    }
++    switch (w->ne[0]) {
++        case 5120:  select_columns<cols, 5>(mode, w, panel, dst, stream); break;
++        case 6144:  select_columns<cols, 6>(mode, w, panel, dst, stream); break;
++        case 17408: select_columns<cols, 17>(mode, w, panel, dst, stream); break;
++        default: return false;
++    }
++    return true;
++}
