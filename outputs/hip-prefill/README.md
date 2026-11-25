@@ -15,6 +15,12 @@ On the same two direct prompts, the original fast-128 Vulkan profile achieved 44
 
 ![Processing time and local input speed for the same 128,000-token prompt on four backends](128k-prefill.png)
 
+## 64K tiled-kernel results
+
+With the 32-key tiled kernel (mode 12), the fresh 63,200-token prompt took **93.05 seconds (679.2 tok/s)** with 256-token microbatches and **87.73 seconds (720.4 tok/s)** with 512-token microbatches. Both runs used a 512-token logical batch and zero cached input. Each passed 290/290 hidden coding cases, two exact copies, one of eight direct JSON questions and the incident handoff. Each answered from its own freshly built checkpoint. [Requests, answers and timings](tiled-64k-results.json)
+
+A separate [teacher-forced WikiText-2 evaluation](likelihood/README.md) compares the next-token distributions of both fused kernels and a higher-precision variant against v3.
+
 ## GPU implementation
 
 The new kernel reads packed Q5_0 keys and Q4_0 values directly and stages FP16 tiles in shared memory. It uses gfx1100 wave32 matrix instructions for both dot products, an online softmax with FP32 state and a final merge across 16 KV partitions. Mode 3 keeps the query fragments in registers with 16 waves per workgroup. Mode 5 splits each 16-row query tile between two cooperating waves. The dispatch targets 128–512 queries, head width 256, 24 query heads and four KV heads, with an explicit shared FP16 mask. Other shapes retain the existing backend path. [Base kernel and allocation patch](fused-prefill.patch) · [Head-major and token-major operator checks](operator-results.json)

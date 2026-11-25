@@ -1,0 +1,136 @@
+{
+  "corpus_sha256": "173c87a53759e0201f33e0ccf978e510c2042d7f2cb78229d9a50d79b9e7dd08",
+  "ctx": 16384,
+  "chunks": 1,
+  "scored_positions": 8191,
+  "runs": {
+    "reference": {
+      "mode": 0,
+      "metrics": {},
+      "runtime_hip_sha256": "36a98b0534e55b6a3ecd1ed08a3e6dd57bee10a88530244e06b85d9b4a46ae4c"
+    },
+    "v3-replay": {
+      "mode": 0,
+      "metrics": {
+        "Mean PPL(Q)": {
+          "value": 3.54576,
+          "reported_uncertainty": 0.079644
+        },
+        "Mean PPL(base)": {
+          "value": 3.54576,
+          "reported_uncertainty": 0.079644
+        },
+        "Mean PPL(Q)/PPL(base)": {
+          "value": 1.0,
+          "reported_uncertainty": null
+        },
+        "Mean    KLD": {
+          "value": 0.0,
+          "reported_uncertainty": 0.0
+        },
+        "Same top p": {
+          "value": 100.0,
+          "reported_uncertainty": 0.0
+        },
+        "99.0%   KLD": {
+          "value": 3.8e-05,
+          "reported_uncertainty": null
+        }
+      },
+      "runtime_hip_sha256": "36a98b0534e55b6a3ecd1ed08a3e6dd57bee10a88530244e06b85d9b4a46ae4c"
+    },
+    "bulk-3": {
+      "mode": 3,
+      "metrics": {
+        "Mean PPL(Q)": {
+          "value": 3.544476,
+          "reported_uncertainty": 0.079743
+        },
+        "Mean PPL(base)": {
+          "value": 3.54576,
+          "reported_uncertainty": 0.079644
+        },
+        "Mean PPL(Q)/PPL(base)": {
+          "value": 0.999638,
+          "reported_uncertainty": 0.000618
+        },
+        "Mean    KLD": {
+          "value": 0.001169,
+          "reported_uncertainty": 5e-05
+        },
+        "Same top p": {
+          "value": 98.718,
+          "reported_uncertainty": 0.124
+        },
+        "99.0%   KLD": {
+          "value": 0.0105,
+          "reported_uncertainty": null
+        }
+      },
+      "runtime_hip_sha256": "b03791a8e9075619429f0cdb125cf12fcda2ad214dfc5f10e1776fbf898821b7",
+      "dispatch": "prompt kernel _ZN12_GLOBAL__N_17prefillILi16ELb0EEEv13RdnaAttentionPfS2_"
+    },
+    "tiled": {
+      "mode": 12,
+      "metrics": {
+        "Mean PPL(Q)": {
+          "value": 3.544223,
+          "reported_uncertainty": 0.079743
+        },
+        "Mean PPL(base)": {
+          "value": 3.54576,
+          "reported_uncertainty": 0.079644
+        },
+        "Mean PPL(Q)/PPL(base)": {
+          "value": 0.999566,
+          "reported_uncertainty": 0.00061
+        },
+        "Mean    KLD": {
+          "value": 0.001162,
+          "reported_uncertainty": 4.2e-05
+        },
+        "Same top p": {
+          "value": 98.62,
+          "reported_uncertainty": 0.129
+        },
+        "99.0%   KLD": {
+          "value": 0.010236,
+          "reported_uncertainty": null
+        }
+      },
+      "runtime_hip_sha256": "e2c2e59ac6525de7059cbfe88363c7df8a8c2b3b78b7477bbe5e4356dc59b006",
+      "dispatch": "prompt kernel _ZN12_GLOBAL__N_19bulk_tileILb0ELb0EEEv13RdnaAttentionPfS2_"
+    },
+    "tiled-residual": {
+      "mode": 17,
+      "metrics": {
+        "Mean PPL(Q)": {
+          "value": 3.542686,
+          "reported_uncertainty": 0.079685
+        },
+        "Mean PPL(base)": {
+          "value": 3.54576,
+          "reported_uncertainty": 0.079644
+        },
+        "Mean PPL(Q)/PPL(base)": {
+          "value": 0.999133,
+          "reported_uncertainty": 0.000602
+        },
+        "Mean    KLD": {
+          "value": 0.001106,
+          "reported_uncertainty": 3.4e-05
+        },
+        "Same top p": {
+          "value": 98.901,
+          "reported_uncertainty": 0.115
+        },
+        "99.0%   KLD": {
+          "value": 0.010141,
+          "reported_uncertainty": null
+        }
+      },
+      "runtime_hip_sha256": "e2c2e59ac6525de7059cbfe88363c7df8a8c2b3b78b7477bbe5e4356dc59b006",
+      "dispatch": "prompt kernel _ZN12_GLOBAL__N_19bulk_tileILb1ELb0EEEv13RdnaAttentionPfS2_"
+    }
+  }
+}
