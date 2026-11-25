@@ -1,0 +1,55 @@
+{
+  "backend_sha256": "198b7dd7d54754d3aec9566a82b44c68dfe01377194500858fd2178bcc49253b",
+  "windows": {
+    "64": {
+      "restored_checkpoint": "63200.bin",
+      "prefix_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+      "tasks": {
+        "billing implementation": {
+          "answer_sha256": "bdc60ef9fd1ea55fffb8ce02d9a5ef340a08b1d04196573a60eefe1425cb6788",
+          "matched_top5_positions": 48
+        },
+        "retry implementation": {
+          "answer_sha256": "64a7a1a85ed23b6069e704e0d0f102e13a602554f677f981f6d1d6a6ce1e9537",
+          "matched_top5_positions": 48
+        },
+        "reader implementation": {
+          "answer_sha256": "9d4573d49d2a6fd3191626ee302a038feb2ff99f262cf34cc2991d6f7c227803",
+          "matched_top5_positions": 48
+        },
+        "pager implementation": {
+          "answer_sha256": "356029f263f8c68b745d7163e15b944677cf1299b04e4a6af2ababd3debe3918",
+          "matched_top5_positions": 48
+        }
+      },
+      "control_probability_sha256": "94a6ce8dc248795201b50174b130fd3923d79316beaf33d0bf60be590748ac8a",
+      "candidate_probability_sha256": "94a6ce8dc248795201b50174b130fd3923d79316beaf33d0bf60be590748ac8a",
+      "passed_coding_cases": 290
+    },
+    "128": {
+      "restored_checkpoint": "128000.bin",
+      "prefix_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "tasks": {
+        "billing implementation": {
+          "answer_sha256": "0412bf04d69cb3ee7f5643a05a8adf128bdd8d05a3beb529226f0fa29c41ae34",
+          "matched_top5_positions": 48
+        },
+        "retry implementation": {
+          "answer_sha256": "14967dfcbe43b9b04c6ffebc201f68ae4db86f7385386f8a6727a6c422122f7a",
+          "matched_top5_positions": 48
+        },
+        "reader implementation": {
+          "answer_sha256": "63393013bc04253315d5e444fc59644515b3c7c1fb1d613d8116c84908c6254c",
+          "matched_top5_positions": 48
+        },
+        "pager implementation": {
+          "answer_sha256": "599adfc04ca0a806ffeb891a7b8eb06a749dccea0922f34219a6b6caab2a11a4",
+          "matched_top5_positions": 48
+        }
+      },
+      "control_probability_sha256": "a5e619fee054dbc3d34b55574361d5d1210126a90a18ead11758cc291f1f2a3c",
+      "candidate_probability_sha256": "a5e619fee054dbc3d34b55574361d5d1210126a90a18ead11758cc291f1f2a3c",
+      "passed_coding_cases": 290
+    }
+  }
+}

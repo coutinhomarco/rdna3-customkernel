@@ -1,0 +1,27 @@
+diff --git a/ggml/src/ggml-cuda/mmq.cu b/ggml/src/ggml-cuda/mmq.cu
+index c9bcbc2aa..9be28b793 100644
+--- a/ggml/src/ggml-cuda/mmq.cu
++++ b/ggml/src/ggml-cuda/mmq.cu
+@@ -137,6 +137,22 @@ static int ggml_cuda_mmq_get_J_best(
+         int * nthreads_best = nullptr) {
+     int J_best        = 0;
+     int ntiles_J_best = INT_MAX;
++#ifdef GGML_USE_HIP
++    // Screen only pre-existing, supported gfx1100 MMQ tile configurations.
++    static const int preferred = [] {
++        const char *value = std::getenv("GGML_RDNA3_PROMPT_TILE");
++        return value ? std::atoi(value) : 0;
++    }();
++    if (cc == GGML_CUDA_CC_RDNA3 && type == GGML_TYPE_IQ4_XS && !fallback &&
++            ncols >= 128 && ncols <= 512 && preferred >= 16 && preferred <= 128 && preferred % 8 == 0) {
++        const auto config = ggml_cuda_mmq_get_config(type, preferred, fallback, cc, prec_src1);
++        if (config.type == type && mmq_get_nbytes_shared(config, cc) <= smpbo) {
++            if (nthreads_best) *nthreads_best = config.nthreads;
++            return preferred;
++        }
++    }
++#endif
++
+
+     for (int J = 8; J <= 128 && ntiles_J_best > 1; J += 8) {
+         const ggml_cuda_mmq_config config = ggml_cuda_mmq_get_config(type, J, fallback, cc, prec_src1);

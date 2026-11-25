@@ -17,6 +17,10 @@ python3 screen.py --bench "$BENCH" --control "$V3_RUNTIME" --candidate "$PANEL_R
 
 The environment variable `GGML_RDNA3_IQ4_PANEL=2` enables the selected variant on supported four- and five-column matrices in this research build.
 
+## GPU time targeted during generation
+
+In the 64K v3 generation trace, IQ4_XS took 89.98 ms across its matrix–vector calls. Of that, **75.27 ms** came from five activation columns and **14.71 ms** from four. Together they account for 25.3% of the 355.90 ms sampled on the GPU. All quantized weight formats together took 196.46 ms (55.2%). [Profile by format and column count](../gpu-profile/v3.json)
+
 ## Answer generation in the server
 
 Two control and two candidate sessions ran at each window, with the order reversed between windows. Each session generated three 512-token copies and answered four coding questions. The two builds restored the same prefix, used four draft tokens and used the v3 attention path. Rates pool generated steps after the first token over server generation time. The six copy answers and all eight coding answers per build and window matched their counterparts byte for byte. Every session passed the same 290 hidden coding cases. [Complete session records](serving-results.json)
@@ -29,3 +33,5 @@ Two control and two candidate sessions ran at each window, with the order revers
 The gains ranged from 1.4% to 1.9% on these two generation workloads. They were measured in the experimental binary with mode 2 selected.
 
 A separate 128K server run recorded both the new activation pack and the four- and five-column IQ4_XS dot kernels. [Observed launch symbols](dispatch.txt)
+
+A follow-up check of the frozen decode candidate used the same saved prefix as v3. At each window, the four full coding answers matched byte for byte and passed 290 hidden cases. All five token IDs and their reported log probabilities matched at each of 192 positions per window. [Matched-answer and probability hashes](candidate-quality.json)

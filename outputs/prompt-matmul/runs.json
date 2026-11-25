@@ -1,0 +1,2381 @@
+[
+  {
+    "columns": 183,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 275.261,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 405.183,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 723.145,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 633.404,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 273.442,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 491.013,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 32,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 385.322,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 605.384,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1105.407,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 986.556,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 401.933,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 710.114,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 48,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 293.032,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 437.373,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 766.295,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 688.164,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 288.232,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 511.743,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 64,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 269.121,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 420.403,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 736.825,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 667.134,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 278.951,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 481.973,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 96,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 273.762,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 404.452,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 721.884,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 633.074,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 274.572,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 490.413,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 128,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 337.412,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 503.613,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 900.135,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 800.025,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 336.372,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 621.824,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 273.932,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 405.153,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 723.105,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 632.524,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 272.942,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 490.313,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 128,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 337.892,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 504.893,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 900.376,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 797.755,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 336.902,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 622.184,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 96,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 273.522,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 403.943,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 721.325,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 629.944,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 272.691,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 487.993,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 64,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 266.392,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 415.573,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 732.454,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 665.314,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 276.622,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 475.163,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 48,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 295.532,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 441.732,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 771.305,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 694.365,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 289.222,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 514.923,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 32,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 379.213,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 598.343,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1079.576,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 970.696,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 393.062,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 706.584,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 183,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 273.392,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 406.892,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 721.254,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 631.244,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 272.161,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 488.893,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "e760164726863977e0dabd54f24a4b432263227436f4ef2598f60f4066de8d85"
+  },
+  {
+    "columns": 256,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 339.712,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 504.723,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 907.055,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 796.445,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 339.162,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 621.333,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 32,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 480.373,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 774.145,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1427.998,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1244.988,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 506.313,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 892.735,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 48,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 394.962,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 615.343,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1105.387,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 998.106,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 405.962,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 727.494,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 64,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 360.472,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 540.143,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 946.806,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 851.656,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 353.922,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 636.534,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 96,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 364.763,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 577.363,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1015.367,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 938.156,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 374.762,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 670.845,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 128,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 340.813,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 507.153,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 909.436,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 793.025,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 339.572,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 620.353,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 343.042,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 509.604,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 912.306,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 796.945,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 340.922,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 623.804,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 128,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 343.372,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 512.173,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 916.555,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 800.995,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 342.992,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 628.654,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 96,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 363.612,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 577.033,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1013.276,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 937.506,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 375.412,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 672.395,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 64,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 359.732,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 541.903,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 948.666,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 850.795,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 353.282,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 633.354,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 48,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 392.723,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 612.423,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1099.657,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 996.076,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 404.973,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 728.465,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 32,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 487.923,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 773.675,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1430.418,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1245.748,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 503.393,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 903.696,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 256,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 339.312,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 506.353,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 898.565,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 796.905,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 337.732,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 620.474,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "233bb2e76c95cc4ef4bd45a518215197b2d43f0640d27f2774a55711c7989fe6"
+  },
+  {
+    "columns": 512,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 618.744,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 944.875,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1652.471,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1496.209,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 610.184,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1107.197,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 32,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 949.336,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 1530.699,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 2780.067,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 2553.966,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 937.506,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1836.521,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 48,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 692.044,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 1068.677,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1872.091,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1777.081,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 682.174,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1284.847,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 64,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 638.614,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 992.916,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1773.441,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1594.949,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 649.144,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1162.077,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 96,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 677.524,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 1055.217,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1918.342,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1721.64,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 688.485,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1262.648,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 128,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 623.034,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 947.886,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1656.58,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1497.129,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 617.294,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1108.467,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 620.544,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 939.696,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1653.54,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1481.969,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 609.404,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1101.816,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 128,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 621.724,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 942.045,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1657.911,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1484.819,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 611.244,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1101.866,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 96,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 666.804,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 1049.136,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1903.962,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1732.58,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 695.195,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1265.438,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 64,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 635.154,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 1000.966,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1782.291,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1615.809,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 656.234,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1172.187,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 48,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 692.265,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 1062.567,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1865.741,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1785.281,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 685.504,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1280.718,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 32,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 938.156,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 1521.179,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 2751.607,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 2511.475,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 931.086,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1827.631,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  },
+  {
+    "columns": 512,
+    "tile": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "us": 619.053,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "us": 941.276,
+        "model_count": 34,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "us": 1649.001,
+        "model_count": 42,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "us": 1486.579,
+        "model_count": 76,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "us": 612.024,
+        "model_count": 37,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "us": 1099.147,
+        "model_count": 10,
+        "bit_identical": true,
+        "nmse": 0,
+        "max_abs": 0
+      }
+    },
+    "sha256": "fae37ba5b15ddbced4c1ea2d8869e9a8e426b6d40680e69b3f7c81aaac5f9cc9"
+  }
+]

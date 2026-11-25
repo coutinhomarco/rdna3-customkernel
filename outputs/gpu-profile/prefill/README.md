@@ -30,3 +30,5 @@ python3 collect.py --window 128 --launcher "$LAUNCHER" --fixture "$FIXTURE" \
   --interposer /tmp/gfx1100-events.so --states "$STATES" --out /tmp/prompt-profile --mode 12
 python3 summarize.py /tmp/prompt-profile/events.tsv /tmp/prompt-profile/summary.json
 ```
+
+The [IQ4_XS prompt matrix benchmark](../../prompt-matmul/README.md) compares five tile widths on the six target-model shapes at 183, 256 and 512 tokens per call.
