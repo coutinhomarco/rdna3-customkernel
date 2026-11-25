@@ -1,0 +1,112 @@
+--- a/ggml/src/ggml-cuda/norm.cu
++++ b/ggml/src/ggml-cuda/norm.cu
+@@ -1,6 +1,9 @@
+ #include "norm.cuh"
+ #include "convert.cuh"
+ #include <cstdint>
++#ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/rms-wave.cuh"
++#endif
+ 
+ template <int block_size, bool do_multiply = false, bool do_add = false>
+ static __global__ void norm_f32(const float * x,
+@@ -481,6 +484,14 @@
+             && ggml_cuda_is_aligned(add_t, 4*sizeof(T_add));
+     }
+ 
++#ifdef GGML_USE_HIP
++    if constexpr (do_multiply && !do_add && !do_scale && std::is_same_v<T, float>) {
++        if (vec && nchannels == 1 && nsamples == 1 &&
++            rdna_rms::run(x_t, mul_t, dst, blocks_num.x, stride_row, ncols, eps, stream)) {
++            return;
++        }
++    }
++#endif
+     const int n4 = ncols / 4;
+     if (vec) {
+         if (n4 <= 32) {
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/rms-wave.cuh
+@@ -0,0 +1,82 @@
++// Weighted RMSNorm for four or five 5,120-feature vectors. Keep the logical
++// 1,024-thread reduction tree used by the ordinary vectorized HIP kernel.
++namespace rdna_rms {
++constexpr int features = 5120;
++constexpr int vectors = features / 4;
++
++static __device__ __forceinline__ float squares(float4 v) {
++    return v.x * v.x + v.y * v.y + v.z * v.z + v.w * v.w;
++}
++
++template <int threads, int slices>
++static __global__ __launch_bounds__(threads) void weighted_rms(
++        const float * x, const float * mul, float * output, int64_t row_stride, int ncols, float eps) {
++    const int tid = threadIdx.x, lane = tid % 32;
++    const auto * row = reinterpret_cast<const float4 *>(x + blockIdx.x * row_stride);
++    __shared__ float partials[32];
++#pragma unroll
++    for (int base = 0; base < 1024; base += threads) {
++        const int virtual_thread = base + tid;
++        float sum = squares(row[virtual_thread]);
++        if (virtual_thread + 1024 < vectors) {
++            sum += squares(row[virtual_thread + 1024]);
++        }
++        sum = warp_reduce_sum<32>(sum);
++        if (lane == 0) {
++            partials[virtual_thread / 32] = sum;
++        }
++    }
++    __syncthreads();
++    const float scale = rsqrtf(warp_reduce_sum<32>(partials[lane]) / ncols + eps);
++    constexpr int span = vectors / slices;
++    const int first = blockIdx.y * span;
++    auto * dst = reinterpret_cast<float4 *>(output) + blockIdx.x * vectors;
++    const auto * weights = reinterpret_cast<const float4 *>(mul);
++#pragma unroll
++    for (int offset = 0; offset < span; offset += threads) {
++        if (offset + tid < span) {
++            const int i = first + offset + tid;
++            const float4 v = row[i], w = weights[i];
++            dst[i] = make_float4((scale*v.x)*w.x, (scale*v.y)*w.y, (scale*v.z)*w.z, (scale*v.w)*w.w);
++        }
++    }
++}
++
++template <int threads, int slices>
++static void launch(const float * x, const float * mul, float * dst, unsigned rows, int64_t stride,
++                   int ncols, float eps, cudaStream_t stream) {
++    weighted_rms<threads, slices><<<dim3(rows, slices), threads, 0, stream>>>(x, mul, dst, stride, ncols, eps);
++}
++
++static bool overlaps(const void * a, size_t na, const void * b, size_t nb) {
++    const auto x = reinterpret_cast<uintptr_t>(a), y = reinterpret_cast<uintptr_t>(b);
++    return x <= y ? y-x < na : x-y < nb;
++}
++
++static bool run(const ggml_tensor * x, const ggml_tensor * mul, float * dst, unsigned rows, int64_t stride,
++                int ncols, float eps, cudaStream_t stream) {
++    static const int mode = [] {
++        const char * p = std::getenv("GGML_RDNA3_RMS_WAVE");
++        return p ? std::atoi(p) : 0;
++    }();
++    if (mode < 1 || mode > 5 || (rows != 4 && rows != 5) || ncols != features || stride < features ||
++        x->ne[1] != rows || ggml_nelements(mul) != features || mul->ne[0] != features ||
++        ggml_cuda_info().devices[ggml_cuda_get_device()].cc != GGML_CUDA_CC_RDNA3) {
++        return false;
++    }
++    const size_t out_bytes = size_t(rows) * features * sizeof(float);
++    const bool in_place = dst == x->data && stride == features;
++    // A single workgroup per row finishes all reduction reads before stores.
++    // Replicated reductions require distinct buffers for input and output.
++    if (overlaps(mul->data, ggml_nbytes(mul), dst, out_bytes) ||
++        (overlaps(x->data, ggml_nbytes(x), dst, out_bytes) && (!in_place || mode >= 4))) {
++        return false;
++    }
++    constexpr decltype(&launch<1024, 1>) kernels[] = {
++        launch<1024, 1>, launch<512, 1>, launch<256, 1>, launch<256, 4>, launch<128, 8>
++    };
++    kernels[mode-1](static_cast<const float *>(x->data), static_cast<const float *>(mul->data), dst,
++                    rows, stride, ncols, eps, stream);
++    return true;
++}
++}  // namespace rdna_rms
