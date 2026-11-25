@@ -1,0 +1,150 @@
+diff --git a/ggml/src/ggml-cuda/top-k.cu b/ggml/src/ggml-cuda/top-k.cu
+index 2639a664d..5435bffbb 100644
+--- a/ggml/src/ggml-cuda/top-k.cu
++++ b/ggml/src/ggml-cuda/top-k.cu
+@@ -88,6 +88,10 @@ static __device__ __forceinline__ uint32_t top_k_float_to_ordered(float value) {
+     return bits ^ mask;
+ }
+ 
++#ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/selector-top16.cuh"
++#endif
++
+ // one state per cache line, so the gather atomics of different rows do not compete
+ struct alignas(128) top_k_radix_state {
+     uint32_t prefix;
+@@ -334,6 +338,13 @@ void ggml_cuda_op_top_k(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+     ggml_cuda_pool & pool  = ctx.pool();
+ 
+     const int device = ggml_cuda_get_device();
++#ifdef GGML_USE_HIP
++    if (ggml_cuda_info().devices[device].cc == GGML_CUDA_CC_RDNA3 && k == 16 &&
++            nrows <= 8 && ncols >= 32768 && ncols <= (1 << 20)) {
++        gfx1100_selector_top16(pool, src0_d, dst_d, int(nrows), int(ncols), stream);
++        return;
++    }
++#endif
+ 
+ #ifdef CUB_TOP_K_AVAILABLE
+     // a single row always uses DeviceTopK if available
+diff --git a/ggml/src/ggml-hip/rdna3/selector-top16.cuh b/ggml/src/ggml-hip/rdna3/selector-top16.cuh
+new file mode 100644
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/selector-top16.cuh
+@@ -0,0 +1,116 @@
++// Only tiles containing one of the 16 largest tile maxima can contain a global
++// top-16 item. A unique ordered key makes this pruning exact even on ties.
++#include <rocprim/block/block_radix_sort.hpp>
++
++namespace gfx1100_selector {
++using score_t         = unsigned long long;
++constexpr int k       = 16;
++constexpr int threads = 256;
++constexpr int tile    = 1024;
++
++static __device__ __forceinline__ score_t score(float logit, int col) {
++    return (score_t(top_k_float_to_ordered(logit)) << 32) | ~uint32_t(col);
++}
++
++static __global__ __launch_bounds__(threads) void tile_maxima(const float * logits, score_t * winners, int cols) {
++    __shared__ score_t waves[threads / 32];
++    const int          lane  = threadIdx.x % 32;
++    const int          wave  = threadIdx.x / 32;
++    const int          start = blockIdx.x * tile + threadIdx.x;
++    score_t            best  = 0;
++#pragma unroll
++    for (int i = 0; i < tile; i += threads) {
++        const int col = start + i;
++        if (col < cols) {
++            best = max(best, score(logits[size_t(blockIdx.y) * cols + col], col));
++        }
++    }
++#pragma unroll
++    for (int i = 16; i; i /= 2) {
++        best = max(best, __shfl_xor(best, i, 32));
++    }
++    if (lane == 0) {
++        waves[wave] = best;
++    }
++    __syncthreads();
++    if (wave == 0) {
++        best = lane < threads / 32 ? waves[lane] : 0;
++#pragma unroll
++        for (int i = 4; i; i /= 2) {
++            best = max(best, __shfl_xor(best, i, 32));
++        }
++        if (lane == 0) {
++            winners[size_t(blockIdx.y) * gridDim.x + blockIdx.x] = best;
++        }
++    }
++}
++
++template <int groups_per_thread>
++static __global__ __launch_bounds__(threads) void select_tile(const float *   logits,
++                                                              const score_t * winners,
++                                                              score_t *       shortlist,
++                                                              int             cols,
++                                                              int             groups) {
++    using rank_tiles  = rocprim::block_radix_sort<score_t, threads, groups_per_thread>;
++    using rank_tokens = rocprim::block_radix_sort<score_t, threads, tile / threads>;
++
++    __shared__ union {
++        typename rank_tiles::storage_type  ranks;
++        typename rank_tokens::storage_type tokens;
++    } scratch;
++
++    __shared__ int chosen;
++    const int      row = blockIdx.y;
++    score_t        maxima[groups_per_thread];
++#pragma unroll
++    for (int i = 0; i < groups_per_thread; ++i) {
++        const int group = i * threads + threadIdx.x;
++        maxima[i]       = group < groups ? winners[size_t(row) * groups + group] : 0;
++    }
++    rank_tiles().sort_desc_to_striped(maxima, scratch.ranks);
++    if (threadIdx.x == blockIdx.x) {
++        chosen = int(~uint32_t(maxima[0])) / tile;
++    }
++    __syncthreads();
++    score_t keys[tile / threads];
++#pragma unroll
++    for (int i = 0; i < tile / threads; ++i) {
++        const int col = chosen * tile + i * threads + threadIdx.x;
++        keys[i]       = col < cols ? score(logits[size_t(row) * cols + col], col) : 0;
++    }
++    rank_tokens().sort_desc_to_striped(keys, scratch.tokens);
++    if (threadIdx.x < k) {
++        shortlist[(size_t(row) * k + blockIdx.x) * k + threadIdx.x] = keys[0];
++    }
++}
++
++static __global__ __launch_bounds__(threads) void finish(const score_t * shortlist, int * ids) {
++    static_assert(k * k == threads);
++    using sorter = rocprim::block_radix_sort<score_t, threads, 1>;
++    __shared__ typename sorter::storage_type scratch;
++    score_t                                  key[1] = { shortlist[size_t(blockIdx.x) * threads + threadIdx.x] };
++    sorter().sort_desc(key, scratch);
++    if (threadIdx.x < k) {
++        ids[blockIdx.x * k + threadIdx.x] = int(~uint32_t(key[0]));
++    }
++}
++}  // namespace gfx1100_selector
++
++static void gfx1100_selector_top16(ggml_cuda_pool & pool,
++                                   const float *    logits,
++                                   int *            output,
++                                   int              rows,
++                                   int              cols,
++                                   cudaStream_t     stream) {
++    using namespace gfx1100_selector;
++    const int                     groups = (cols + tile - 1) / tile;
++    ggml_cuda_pool_alloc<score_t> maxima(pool, size_t(rows) * groups);
++    ggml_cuda_pool_alloc<score_t> shortlist(pool, size_t(rows) * k * k);
++    tile_maxima<<<dim3(groups, rows), threads, 0, stream>>>(logits, maxima.get(), cols);
++    if (groups <= threads) {
++        select_tile<1><<<dim3(k, rows), threads, 0, stream>>>(logits, maxima.get(), shortlist.get(), cols, groups);
++    } else {
++        select_tile<4><<<dim3(k, rows), threads, 0, stream>>>(logits, maxima.get(), shortlist.get(), cols, groups);
++    }
++    finish<<<rows, threads, 0, stream>>>(shortlist.get(), output);
++}

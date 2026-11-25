@@ -1,0 +1,103 @@
+diff --git a/ggml/src/ggml-cuda/top-k.cu b/ggml/src/ggml-cuda/top-k.cu
+index 2639a664d..5435bffbb 100644
+--- a/ggml/src/ggml-cuda/top-k.cu
++++ b/ggml/src/ggml-cuda/top-k.cu
+@@ -88,6 +88,10 @@ static __device__ __forceinline__ uint32_t top_k_float_to_ordered(float value) {
+     return bits ^ mask;
+ }
+ 
++#ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/selector-top16.cuh"
++#endif
++
+ // one state per cache line, so the gather atomics of different rows do not compete
+ struct alignas(128) top_k_radix_state {
+     uint32_t prefix;
+@@ -334,6 +338,13 @@ void ggml_cuda_op_top_k(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+     ggml_cuda_pool & pool  = ctx.pool();
+ 
+     const int device = ggml_cuda_get_device();
++#ifdef GGML_USE_HIP
++    if (ggml_cuda_info().devices[device].cc == GGML_CUDA_CC_RDNA3 && k == 16 &&
++            nrows <= 8 && ncols >= 32768 && ncols <= (1 << 20)) {
++        gfx1100_selector_top16(pool, src0_d, dst_d, int(nrows), int(ncols), stream);
++        return;
++    }
++#endif
+ 
+ #ifdef CUB_TOP_K_AVAILABLE
+     // a single row always uses DeviceTopK if available
+diff --git a/ggml/src/ggml-hip/rdna3/selector-top16.cuh b/ggml/src/ggml-hip/rdna3/selector-top16.cuh
+new file mode 100644
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/selector-top16.cuh
+@@ -0,0 +1,69 @@
++// A 1024-element tile contributes at most 16 members to the global top 16.
++// An inverted token ID in the low bits breaks ties in column order.
++#include <rocprim/block/block_radix_sort.hpp>
++
++namespace gfx1100_selector {
++using key_t           = unsigned long long;
++constexpr int width   = 16;
++constexpr int threads = 256;
++constexpr int items   = 4;
++constexpr int tile    = threads * items;
++
++template <bool first, bool last>
++static __global__ __launch_bounds__(threads) void reduce_tiles(const float * logits,
++                                                               const key_t * input,
++                                                               key_t *       partials,
++                                                               int *         output,
++                                                               int           stride) {
++    using sorter = rocprim::block_radix_sort<key_t, threads, items>;
++    __shared__ typename sorter::storage_type scratch;
++    key_t                                    keys[items];
++    const int                                row   = blockIdx.y;
++    const int                                begin = blockIdx.x * tile;
++#pragma unroll
++    for (int i = 0; i < items; ++i) {
++        const int col = begin + threads * i + threadIdx.x;
++        keys[i]       = 0;
++        if (col < stride) {
++            const size_t offset = size_t(row) * stride + col;
++            if constexpr (first) {
++                keys[i] = (key_t(top_k_float_to_ordered(logits[offset])) << 32) | ~uint32_t(col);
++            } else {
++                keys[i] = input[offset];
++            }
++        }
++    }
++    sorter().sort_desc_to_striped(keys, scratch);
++    if (threadIdx.x < width) {
++        const size_t index = (size_t(row) * gridDim.x + blockIdx.x) * width + threadIdx.x;
++        if constexpr (last) {
++            output[index] = int(~uint32_t(keys[0]));
++        } else {
++            partials[index] = keys[0];
++        }
++    }
++}
++}  // namespace gfx1100_selector
++
++static void gfx1100_selector_top16(ggml_cuda_pool & pool,
++                                   const float *    logits,
++                                   int *            output,
++                                   int              rows,
++                                   int              cols,
++                                   cudaStream_t     stream) {
++    using namespace gfx1100_selector;
++    const int                                     groups = (cols + tile - 1) / tile;
++    const int                                     count  = groups * width;
++    ggml_cuda_pool_alloc<gfx1100_selector::key_t> first(pool, size_t(rows) * count);
++    reduce_tiles<true, false><<<dim3(groups, rows), threads, 0, stream>>>(logits, nullptr, first.get(), nullptr, cols);
++    if (count <= tile) {
++        reduce_tiles<false, true><<<dim3(1, rows), threads, 0, stream>>>(nullptr, first.get(), nullptr, output, count);
++    } else {
++        const int                                     groups2 = (count + tile - 1) / tile;
++        ggml_cuda_pool_alloc<gfx1100_selector::key_t> next(pool, size_t(rows) * groups2 * width);
++        reduce_tiles<false, false>
++            <<<dim3(groups2, rows), threads, 0, stream>>>(nullptr, first.get(), next.get(), nullptr, count);
++        reduce_tiles<false, true>
++            <<<dim3(1, rows), threads, 0, stream>>>(nullptr, next.get(), nullptr, output, groups2 * width);
++    }
++}

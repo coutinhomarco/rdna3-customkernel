@@ -21,3 +21,7 @@ tar --zstd -xf rdna3-decode-v2.tar.zst
 ```
 
 Use `65536` for the 64K window. The v1 archive and its checksum preserve the earlier kernel. [HIP v1 results](outputs/rdna3-decode/README.md) · [Original fast-128 profile](outputs/fast-128-results.md)
+
+## Further kernel experiments
+
+Eight packed IQ4_XS weight kernels were tested on six model tensors. The fastest reduced their combined operator time by 1.95%. A separate HIP kernel for the DFlash2 vocabulary selector reduced its five-row top-16 operation from 119.2 to 67.5 µs. [Weight layouts](outputs/iq4-layout/README.md) · [Vocabulary selection](outputs/draft-selection/README.md)

@@ -1,0 +1,113 @@
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index 6f10428e6..c0fca298f 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1372,6 +1372,9 @@ static void mul_mat_vec_q_switch_ncols_dst(
+             GGML_ABORT("fatal error");
+     }
+ }
++#ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/packed-iq4.cuh"
++#endif
+ static void mul_mat_vec_q_switch_type(
+         const void * vx, const ggml_type type_x, const void * vy, const int32_t * ids, const ggml_cuda_mm_fusion_args_device fusion, float * dst,
+         const int ncols_x, const int nrows_x, const int ncols_dst,
+@@ -1380,6 +1383,14 @@ static void mul_mat_vec_q_switch_type(
+         const int stride_channel_x, const int stride_channel_y, const int stride_channel_dst,
+         const int nsamples_x, const int nsamples_dst, const int stride_sample_x, const int stride_sample_y, const int stride_sample_dst,
+         const int ids_stride, cudaStream_t stream) {
++#ifdef GGML_USE_HIP
++    if (!packed_iq4::bindings.empty() && type_x==GGML_TYPE_IQ4_XS && ncols_dst==5 &&
++        !ids && !fusion.gate && !fusion.x_bias && !fusion.gate_bias && !fusion.x_scale &&
++        !fusion.gate_scale && !fusion.shared_up && !fusion.shared_gate && nchannels_x==1 &&
++        nchannels_y==1 && nchannels_dst==1 && nsamples_x==1 && nsamples_dst==1 &&
++        stride_row_x==ncols_x/256 && ggml_cuda_info().devices[ggml_cuda_get_device()].cc==GGML_CUDA_CC_RDNA3 &&
++        packed_iq4::launch(vx,vy,dst,ncols_x,nrows_x,stride_col_y,stride_col_dst,stream)) return;
++#endif
+     switch (type_x) {
+         case GGML_TYPE_Q1_0:
+             mul_mat_vec_q_switch_ncols_dst<GGML_TYPE_Q1_0>
+diff --git a/ggml/src/ggml-hip/rdna3/packed-iq4.cuh b/ggml/src/ggml-hip/rdna3/packed-iq4.cuh
+new file mode 100644
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/packed-iq4.cuh
+@@ -0,0 +1,79 @@
++// Operator experiment for five query columns on gfx1100. Registration is explicit
++// and scoped to a benchmark thread. The production model never registers weights.
++namespace packed_iq4 {
++struct Binding { const void *original; const unsigned *packed; int mode, k, rows; };
++static thread_local std::vector<Binding> bindings;
++
++// Each segment holds four IQ4_XS blocks (1024 weights) and 32 lane payloads.
++// The header region begins after all packed codes. No padding is required.
++template<int panel>
++__device__ inline size_t segment(int row, int kstep, int steps) {
++    return (size_t(row / panel) * steps + kstep) * panel + row % panel;
++}
++
++template<int panel, bool striped, int waves>
++__global__ __launch_bounds__(waves*32) void dot(const unsigned *__restrict__ bytes,
++        const block_q8_1 *__restrict__ act, float *__restrict__ dst, int kblocks, int rows, int sy, int sd) {
++    int lane = threadIdx.x % 32, row = blockIdx.x*waves + threadIdx.x/32;
++    const unsigned *meta = bytes + size_t(rows)*kblocks*32;
++    float result[5]{};
++    for (int step=0; step<kblocks/4; ++step) {
++        size_t s=segment<panel>(row,step,kblocks/4);
++        const unsigned *payload=bytes+s*128;
++        const unsigned *header=meta+s*8+2*(lane/8);
++        const unsigned a=header[0], b=header[1];
++        const int g=lane%8;
++        const int scale=int(((b>>(4*g))&15) | (((a>>(16+2*g))&3)<<4))-32;
++        const float d=float(__builtin_bit_cast(_Float16,static_cast<unsigned short>(a)));
++        uint4 q;
++        if constexpr (striped) q=make_uint4(payload[lane],payload[32+lane],payload[64+lane],payload[96+lane]);
++        else q=reinterpret_cast<const uint4*>(payload)[lane];
++        int2 lut[4]={get_int_from_table_16(q.x,kvalues_iq4nl),get_int_from_table_16(q.y,kvalues_iq4nl),
++                     get_int_from_table_16(q.z,kvalues_iq4nl),get_int_from_table_16(q.w,kvalues_iq4nl)};
++#pragma unroll
++        for (int c=0;c<5;++c) {
++            const block_q8_1 &y=act[c*sy+step*32+lane];
++            int acc=0;
++#pragma unroll
++            for (int i=0;i<4;++i) {
++                acc=ggml_cuda_dp4a(lut[i].x,get_int_b4(y.qs,i),acc);
++                acc=ggml_cuda_dp4a(lut[i].y,get_int_b4(y.qs,i+4),acc);
++            }
++            result[c]+=(d*__low2float(y.ds))*float(acc*scale);
++        }
++    }
++#pragma unroll
++    for (int c=0;c<5;++c) {
++        float sum=warp_reduce_sum<32>(result[c]);
++        if(lane==0)dst[c*sd+row]=sum;
++    }
++}
++
++static bool launch(const void *x,const void *y,float *dst,int k,int rows,int sy,int sd,cudaStream_t stream) {
++    for(const auto &b:bindings) {
++        if(b.original!=x || b.k!=k || b.rows!=rows)continue;
++        const auto *a=static_cast<const block_q8_1*>(y);
++#define PACK_RUN(P,S,W) dot<P,S,W><<<rows/W,W*32,0,stream>>>(b.packed,a,dst,k/256,rows,sy,sd)
++        switch(b.mode) {
++            case 1: PACK_RUN(1,false,4); break;
++            case 2: PACK_RUN(1,true,4); break;
++            case 3: PACK_RUN(8,false,4); break;
++            case 4: PACK_RUN(8,true,4); break;
++            case 5: PACK_RUN(1,false,8); break;
++            case 6: PACK_RUN(1,true,8); break;
++            case 7: PACK_RUN(8,false,8); break;
++            case 8: PACK_RUN(8,true,8); break;
++            default:return false;
++        }
++#undef PACK_RUN
++        return true;
++    }
++    return false;
++}
++}
++extern "C" __attribute__((visibility("default"))) bool rdna_bench_bind_iq4(
++        const void *x,const unsigned *packed,int mode,int k,int rows) {
++    if(!x && !packed) {packed_iq4::bindings.clear();return true;}
++    if(!x || !packed || mode<1 || mode>8 || k<=0 || k%1024 || rows<=0 || rows%8)return false;
++    packed_iq4::bindings.push_back({x,packed,mode,k,rows});return true;
++}

@@ -1,0 +1,101 @@
+{
+  "0": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 51.67,
+      "blk.0.attn_qkv.weight": 67.2805,
+      "blk.1.ffn_down.weight": 102.0255,
+      "blk.2.ffn_up.weight": 98.16,
+      "blk.7.attn_output.weight": 51.54,
+      "blk.11.attn_q.weight": 75.03999999999999
+    },
+    "sum_us": 445.716
+  },
+  "1": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 51.19,
+      "blk.0.attn_qkv.weight": 66.61,
+      "blk.1.ffn_down.weight": 99.97,
+      "blk.2.ffn_up.weight": 96.4,
+      "blk.7.attn_output.weight": 52.7,
+      "blk.11.attn_q.weight": 74.21
+    },
+    "sum_us": 441.08
+  },
+  "2": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 50.84,
+      "blk.0.attn_qkv.weight": 66.0,
+      "blk.1.ffn_down.weight": 99.62,
+      "blk.2.ffn_up.weight": 95.911,
+      "blk.7.attn_output.weight": 52.02,
+      "blk.11.attn_q.weight": 73.67
+    },
+    "sum_us": 438.06100000000004
+  },
+  "3": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 51.09,
+      "blk.0.attn_qkv.weight": 66.301,
+      "blk.1.ffn_down.weight": 99.301,
+      "blk.2.ffn_up.weight": 95.92,
+      "blk.7.attn_output.weight": 50.75,
+      "blk.11.attn_q.weight": 73.66
+    },
+    "sum_us": 437.022
+  },
+  "4": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 50.95,
+      "blk.0.attn_qkv.weight": 66.821,
+      "blk.1.ffn_down.weight": 102.431,
+      "blk.2.ffn_up.weight": 96.991,
+      "blk.7.attn_output.weight": 51.32,
+      "blk.11.attn_q.weight": 74.641
+    },
+    "sum_us": 443.154
+  },
+  "5": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 51.17,
+      "blk.0.attn_qkv.weight": 66.911,
+      "blk.1.ffn_down.weight": 101.39,
+      "blk.2.ffn_up.weight": 96.62,
+      "blk.7.attn_output.weight": 53.19,
+      "blk.11.attn_q.weight": 74.62
+    },
+    "sum_us": 443.901
+  },
+  "6": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 51.0,
+      "blk.0.attn_qkv.weight": 66.62,
+      "blk.1.ffn_down.weight": 100.691,
+      "blk.2.ffn_up.weight": 96.34,
+      "blk.7.attn_output.weight": 52.33,
+      "blk.11.attn_q.weight": 74.24
+    },
+    "sum_us": 441.221
+  },
+  "7": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 51.4,
+      "blk.0.attn_qkv.weight": 66.7,
+      "blk.1.ffn_down.weight": 100.48,
+      "blk.2.ffn_up.weight": 96.411,
+      "blk.7.attn_output.weight": 51.01,
+      "blk.11.attn_q.weight": 74.29
+    },
+    "sum_us": 440.291
+  },
+  "8": {
+    "tensor_us": {
+      "blk.0.attn_gate.weight": 50.76,
+      "blk.0.attn_qkv.weight": 66.61,
+      "blk.1.ffn_down.weight": 103.551,
+      "blk.2.ffn_up.weight": 96.51,
+      "blk.7.attn_output.weight": 51.36,
+      "blk.11.attn_q.weight": 74.32
+    },
+    "sum_us": 443.111
+  }
+}

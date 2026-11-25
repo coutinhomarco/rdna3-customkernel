@@ -1,0 +1,1082 @@
+[
+  {
+    "mode": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.391
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 67.17
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 101.87
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 98.12
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.31
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.93
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 1,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.2
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.61
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 100.05
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.75
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 52.7
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.3
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 2,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.55
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 65.951
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 99.12
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 95.79
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.85
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 73.54
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 3,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.93
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 65.83
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 99.13
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 95.711
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 50.75
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 73.66
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 4,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.55
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.37
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 101.79
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.47
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 50.69
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 73.91
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 5,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.17
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.83
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 101.801
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.53
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 53.19
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.46
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 6,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.08
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.511
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 100.86
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.461
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 52.38
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.27
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 7,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.41
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.7
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 100.38
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.37
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.01
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.29
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 8,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.76
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.31
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 103.601
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.51
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.36
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.031
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.96
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.94
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 101.47
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 97.95
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 50.77
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.94
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.92
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 67.561
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 102.011
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 98.21
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.831
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 75.18
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 8,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.52
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.61
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 102.931
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.501
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 50.85
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.32
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 7,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.001
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.85
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 100.48
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.63
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 50.76
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.31
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 6,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.81
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.73
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 100.38
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.33
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.98
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.22
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 5,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 67.02
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 101.33
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.62
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 53.17
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.62
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 4,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.95
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.821
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 102.431
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.991
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.32
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.641
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 3,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.24
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.391
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 99.88
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.03
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.07
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 73.75
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 2,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.09
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.3
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 99.761
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 95.991
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 52.4
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 73.69
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 1,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.19
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.78
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 99.97
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.311
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 52.8
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.21
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.77
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 67.391
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 102.27
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 98.2
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.69
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 75.35
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.57
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 67.16
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 102.04
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 97.931
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.47
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.94
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 3,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.09
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.301
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 99.301
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 95.92
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 50.45
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 73.6
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 6,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.0
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.62
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 100.691
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.34
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 52.33
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.24
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 1,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.9
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.391
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 99.691
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.4
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 52.53
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 73.921
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 8,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.07
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.66
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 103.551
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.99
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.43
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.41
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 5,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.4
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.911
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 101.39
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.89
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 53.26
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.77
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 2,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 50.84
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.0
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 99.62
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 95.911
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 52.02
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 73.67
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 7,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.4
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 66.7
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 100.73
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 96.411
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.231
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.171
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 4,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.08
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 67.22
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 102.821
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 97.27
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.54
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 74.7
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  },
+  {
+    "mode": 0,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "median_us": 51.821
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "median_us": 67.48
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "median_us": 102.65
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "median_us": 98.38
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "median_us": 51.61
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "median_us": 75.14
+      }
+    },
+    "output_sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd"
+  }
+]

@@ -1,0 +1,221 @@
+{
+  "per_process": {
+    "warmup": 10,
+    "measured_calls": 57,
+    "quality_rows": 72,
+    "k": 16
+  },
+  "variants": {
+    "stock": {
+      "screen": [
+        {
+          "columns": 32768,
+          "rows": 1,
+          "median_us": 132.34
+        },
+        {
+          "columns": 65539,
+          "rows": 3,
+          "median_us": 93.5
+        },
+        {
+          "columns": 248320,
+          "rows": 5,
+          "median_us": 116.471
+        },
+        {
+          "columns": 248321,
+          "rows": 8,
+          "median_us": 179.721
+        },
+        {
+          "columns": 1048576,
+          "rows": 1,
+          "median_us": 224.391
+        }
+      ],
+      "bracket": [
+        {
+          "process_order": 0,
+          "shapes": [
+            {
+              "columns": 32768,
+              "rows": 1,
+              "median_us": 132.7
+            },
+            {
+              "columns": 65539,
+              "rows": 3,
+              "median_us": 93.411
+            },
+            {
+              "columns": 248320,
+              "rows": 5,
+              "median_us": 119.52
+            },
+            {
+              "columns": 248321,
+              "rows": 8,
+              "median_us": 174.061
+            },
+            {
+              "columns": 1048576,
+              "rows": 1,
+              "median_us": 212.26
+            }
+          ]
+        },
+        {
+          "process_order": 3,
+          "shapes": [
+            {
+              "columns": 32768,
+              "rows": 1,
+              "median_us": 133.081
+            },
+            {
+              "columns": 65539,
+              "rows": 3,
+              "median_us": 94.1
+            },
+            {
+              "columns": 248320,
+              "rows": 5,
+              "median_us": 118.951
+            },
+            {
+              "columns": 248321,
+              "rows": 8,
+              "median_us": 165.91
+            },
+            {
+              "columns": 1048576,
+              "rows": 1,
+              "median_us": 202.62
+            }
+          ]
+        }
+      ]
+    },
+    "pruned": {
+      "screen": [
+        {
+          "columns": 32768,
+          "rows": 1,
+          "median_us": 87.56
+        },
+        {
+          "columns": 65539,
+          "rows": 3,
+          "median_us": 86.68
+        },
+        {
+          "columns": 248320,
+          "rows": 5,
+          "median_us": 66.0
+        },
+        {
+          "columns": 248321,
+          "rows": 8,
+          "median_us": 115.46
+        },
+        {
+          "columns": 1048576,
+          "rows": 1,
+          "median_us": 103.55
+        }
+      ],
+      "bracket": [
+        {
+          "process_order": 1,
+          "shapes": [
+            {
+              "columns": 32768,
+              "rows": 1,
+              "median_us": 88.6
+            },
+            {
+              "columns": 65539,
+              "rows": 3,
+              "median_us": 88.27
+            },
+            {
+              "columns": 248320,
+              "rows": 5,
+              "median_us": 66.601
+            },
+            {
+              "columns": 248321,
+              "rows": 8,
+              "median_us": 115.26
+            },
+            {
+              "columns": 1048576,
+              "rows": 1,
+              "median_us": 104.59
+            }
+          ]
+        },
+        {
+          "process_order": 2,
+          "shapes": [
+            {
+              "columns": 32768,
+              "rows": 1,
+              "median_us": 87.86
+            },
+            {
+              "columns": 65539,
+              "rows": 3,
+              "median_us": 73.57
+            },
+            {
+              "columns": 248320,
+              "rows": 5,
+              "median_us": 68.39
+            },
+            {
+              "columns": 248321,
+              "rows": 8,
+              "median_us": 125.051
+            },
+            {
+              "columns": 1048576,
+              "rows": 1,
+              "median_us": 104.22
+            }
+          ]
+        }
+      ]
+    },
+    "sort_every_tile": {
+      "screen": [
+        {
+          "columns": 32768,
+          "rows": 1,
+          "median_us": 76.58
+        },
+        {
+          "columns": 65539,
+          "rows": 3,
+          "median_us": 107.831
+        },
+        {
+          "columns": 248320,
+          "rows": 5,
+          "median_us": 169.891
+        },
+        {
+          "columns": 248321,
+          "rows": 8,
+          "median_us": 271.38
+        },
+        {
+          "columns": 1048576,
+          "rows": 1,
+          "median_us": 208.921
+        }
+      ]
+    }
+  }
+}
