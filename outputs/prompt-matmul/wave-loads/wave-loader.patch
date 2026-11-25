@@ -1,0 +1,47 @@
+--- a/ggml/src/ggml-cuda/mmq-load-tiles.cuh
++++ b/ggml/src/ggml-cuda/mmq-load-tiles.cuh
+@@ -1488,6 +1488,44 @@
+     float * x_df = (float *) (x_qs + txs.qs);
+ #endif // defined(AMD_MFMA_AVAILABLE) || defined(TURING_MMA_AVAILABLE) || defined(AMD_WMMA_AVAILABLE)
+
++#if defined(__gfx1100__) && defined(AMD_WMMA_AVAILABLE) && defined(IQ4_PROMPT_WORDS)
++    if constexpr (!fallback && J >= 64) {
++        // Adjacent lanes own adjacent groups within the original 136-byte IQ4_XS block.
++        // Each group contributes 32 signed weights and one FP32 scale to WMMA.
++        constexpr int words_per_lane = IQ4_PROMPT_WORDS;
++        static_assert(words_per_lane == 1 || words_per_lane == 2 || words_per_lane == 4);
++        constexpr int lanes_per_row = 32 / words_per_lane;
++        constexpr int rows_per_wave = 32 / lanes_per_row;
++        constexpr int lanes_per_group = 4 / words_per_lane;
++        const int lane_in_row = threadIdx.x % lanes_per_row;
++        const int group = lane_in_row / lanes_per_group;
++        const int word = (lane_in_row % lanes_per_group) * words_per_lane;
++#pragma unroll
++        for (int first = 0; first < I; first += nwarps * rows_per_wave) {
++            const int row = first + threadIdx.y * rows_per_wave + threadIdx.x / lanes_per_row;
++            const auto * block = ggml_cuda_mmq_x_row<block_iq4_xs, has_fusion>(x, x_gate, kbx0, row, stride);
++            int packed[words_per_lane];
++            int low[words_per_lane], high[words_per_lane];
++            __builtin_memcpy(packed, block->qs + 16 * group + 4 * word, sizeof(packed));
++#pragma unroll
++            for (int j = 0; j < words_per_lane; ++j) {
++                const int2 values = get_int_from_table_16(packed[j], kvalues_iq4nl);
++                low[j] = values.x;
++                high[j] = values.y;
++            }
++            int * dest = x_qs + row * sram_stride + 8 * group + word;
++            __builtin_memcpy(dest, low, sizeof(low));
++            __builtin_memcpy(dest + 4, high, sizeof(high));
++            if (word == 0) {
++                const int low_scale = (block->scales_l[group / 2] >> (4 * (group % 2))) & 15;
++                const int high_scale = (block->scales_h >> (2 * group)) & 3;
++                x_df[row * sram_stride + group] = __half2float(block->d) * ((low_scale | (high_scale << 4)) - 32);
++            }
++        }
++        return;
++    }
++#endif
++
+     constexpr int threads_per_row = MMQ_ITER_K / (4 * QR4_XS);
+     constexpr int nrows = warp_size / threads_per_row;
+     const int kqsx = threadIdx.x % threads_per_row;

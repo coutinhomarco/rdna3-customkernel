@@ -22,3 +22,5 @@ g++ -O3 -std=c++17 "$EXP/bench.cpp" -I"$LLAMA/ggml/include" -L"$CONTROL" \
 python3 "$EXP/screen.py" --bench /tmp/gfx1100-prompt-bench --control "$CONTROL" \
     --candidate "$CANDIDATE" --model "$TARGET_GGUF" --out /tmp/gfx1100-prompt-results
 ```
+
+A [custom wave32 loader](wave-loads/README.md) also tested one, two and four packed words per lane while combining weight and scale staging.

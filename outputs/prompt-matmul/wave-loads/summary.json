@@ -1,0 +1,149 @@
+[
+  {
+    "width": 183,
+    "modes": {
+      "0": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 273.086,
+          "blk.0.attn_qkv.weight": 403.7015,
+          "blk.1.ffn_down.weight": 719.713,
+          "blk.2.ffn_up.weight": 629.717,
+          "blk.7.attn_output.weight": 271.951,
+          "blk.11.attn_q.weight": 488.272
+        },
+        "weighted_ms": 116.04212
+      },
+      "1": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 460.722,
+          "blk.0.attn_qkv.weight": 687.4929999999999,
+          "blk.1.ffn_down.weight": 1377.4560000000001,
+          "blk.2.ffn_up.weight": 1092.495,
+          "blk.7.attn_output.weight": 503.772,
+          "blk.11.attn_q.weight": 847.2585
+        },
+        "weighted_ms": 207.034231
+      },
+      "2": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 363.812,
+          "blk.0.attn_qkv.weight": 531.2075,
+          "blk.1.ffn_down.weight": 1033.3645,
+          "blk.2.ffn_up.weight": 835.054,
+          "blk.7.attn_output.weight": 385.947,
+          "blk.11.attn_q.weight": 654.023
+        },
+        "weighted_ms": 158.116345
+      },
+      "4": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 274.4865,
+          "blk.0.attn_qkv.weight": 405.377,
+          "blk.1.ffn_down.weight": 720.9835,
+          "blk.2.ffn_up.weight": 632.7425000000001,
+          "blk.7.attn_output.weight": 273.7265,
+          "blk.11.attn_q.weight": 489.65250000000003
+        },
+        "weighted_ms": 116.50950150000001
+      }
+    }
+  },
+  {
+    "width": 256,
+    "modes": {
+      "0": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 343.8465,
+          "blk.0.attn_qkv.weight": 511.322,
+          "blk.1.ffn_down.weight": 915.849,
+          "blk.2.ffn_up.weight": 802.6785,
+          "blk.7.attn_output.weight": 342.7515,
+          "blk.11.attn_q.weight": 624.7429999999999
+        },
+        "weighted_ms": 147.4741885
+      },
+      "1": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 512.5024999999999,
+          "blk.0.attn_qkv.weight": 761.648,
+          "blk.1.ffn_down.weight": 1516.6815,
+          "blk.2.ffn_up.weight": 1206.54,
+          "blk.7.attn_output.weight": 553.793,
+          "blk.11.attn_q.weight": 943.454
+        },
+        "weighted_ms": 228.64366099999998
+      },
+      "2": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 421.382,
+          "blk.0.attn_qkv.weight": 627.123,
+          "blk.1.ffn_down.weight": 1186.825,
+          "blk.2.ffn_up.weight": 975.8445,
+          "blk.7.attn_output.weight": 439.4815,
+          "blk.11.attn_q.weight": 766.838
+        },
+        "weighted_ms": 183.5891975
+      },
+      "4": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 347.6865,
+          "blk.0.attn_qkv.weight": 518.032,
+          "blk.1.ffn_down.weight": 926.249,
+          "blk.2.ffn_up.weight": 815.9085,
+          "blk.7.attn_output.weight": 347.2915,
+          "blk.11.attn_q.weight": 634.108
+        },
+        "weighted_ms": 149.5367985
+      }
+    }
+  },
+  {
+    "width": 512,
+    "modes": {
+      "0": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 624.377,
+          "blk.0.attn_qkv.weight": 945.2139999999999,
+          "blk.1.ffn_down.weight": 1665.5320000000002,
+          "blk.2.ffn_up.weight": 1506.397,
+          "blk.7.attn_output.weight": 611.713,
+          "blk.11.attn_q.weight": 1106.1695
+        },
+        "weighted_ms": 271.499686
+      },
+      "1": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 930.299,
+          "blk.0.attn_qkv.weight": 1393.886,
+          "blk.1.ffn_down.weight": 2464.451,
+          "blk.2.ffn_up.weight": 2178.469,
+          "blk.7.attn_output.weight": 891.289,
+          "blk.11.attn_q.weight": 1627.7069999999999
+        },
+        "weighted_ms": 397.34763899999996
+      },
+      "2": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 756.0585000000001,
+          "blk.0.attn_qkv.weight": 1146.77,
+          "blk.1.ffn_down.weight": 2012.559,
+          "blk.2.ffn_up.weight": 1796.973,
+          "blk.7.attn_output.weight": 732.9680000000001,
+          "blk.11.attn_q.weight": 1335.6705
+        },
+        "weighted_ms": 326.27011600000003
+      },
+      "4": {
+        "median_us": {
+          "blk.0.attn_gate.weight": 626.723,
+          "blk.0.attn_qkv.weight": 950.879,
+          "blk.1.ffn_down.weight": 1681.9225000000001,
+          "blk.2.ffn_up.weight": 1510.0715,
+          "blk.7.attn_output.weight": 616.368,
+          "blk.11.attn_q.weight": 1112.48
+        },
+        "weighted_ms": 272.97506300000003
+      }
+    }
+  }
+]

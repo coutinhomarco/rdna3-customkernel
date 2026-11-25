@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <fstream>
 #include <random>
 #include <set>
@@ -48,7 +49,8 @@ int main(int argc, char ** argv) try {
         throw std::runtime_error("input, output or HIP initialization failed");
     }
     std::vector<Projection>    projections;
-    std::mt19937               rng(9241);
+    const char *seed = std::getenv("GGML_BENCH_SEED");
+    std::mt19937 rng(seed ? std::stoul(seed) : 9241);
     std::vector<ggml_tensor *> selected;
     if (argc > 4) {
         for (int arg = 4; arg < argc; ++arg) {
