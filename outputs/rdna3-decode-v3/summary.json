@@ -1,0 +1,129 @@
+{
+  "64": {
+    "v2_copy_tps": 89.74578649789132,
+    "v2_before_tps": 89.72008824874904,
+    "v2_after_tps": 89.77149947259245,
+    "prototype_copy_tps": 93.20526334317248,
+    "v3_copy_tps": 92.71485749694651,
+    "v2_coding_tps": 76.67084230155308,
+    "v3_coding_tps": 79.46124988281598,
+    "cold_v3_copy_tps": 92.94853911407765,
+    "cold_v3_coding_tps": 79.13733528256415,
+    "v3_prefill_tps": 560.2342552168247,
+    "fresh_n_tokens": 63200,
+    "fresh_cached": 0,
+    "v2_cases": 290,
+    "v3_cases": 290,
+    "v3_own_prefix_cases": 290,
+    "v3_reasoning": 2,
+    "common_prefix_code_byte_matches": 4,
+    "expanded_control": {
+      "json": {
+        "effective configuration": false,
+        "cross-file invoices": false,
+        "retry boundary reasoning": false,
+        "midnight handoffs": false,
+        "pager lookup": false,
+        "missing information": false,
+        "archive conflict": false,
+        "incident timeline": false
+      },
+      "prose": {
+        "incident handoff": true
+      }
+    },
+    "expanded_v3": {
+      "json": {
+        "effective configuration": false,
+        "cross-file invoices": false,
+        "retry boundary reasoning": false,
+        "midnight handoffs": false,
+        "pager lookup": false,
+        "missing information": false,
+        "archive conflict": false,
+        "incident timeline": false
+      },
+      "prose": {
+        "incident handoff": true
+      }
+    },
+    "expanded_nonthinking_identical_answers": 9,
+    "probabilities": {
+      "compared_positions": 192,
+      "identical_generated_token": 192,
+      "identical_top1": 192,
+      "identical_top5_values": 192,
+      "max_common_logprob_delta": 0
+    },
+    "copy_output_sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447"
+  },
+  "128": {
+    "v2_copy_tps": 77.87815258162742,
+    "v2_before_tps": 78.16822927277045,
+    "v2_after_tps": 77.59022083831907,
+    "prototype_copy_tps": 80.63349842161111,
+    "v3_copy_tps": 80.6204047799065,
+    "v2_coding_tps": 69.43055237859012,
+    "v3_coding_tps": 71.7825598843022,
+    "cold_v3_copy_tps": 80.6996676981932,
+    "cold_v3_coding_tps": 71.70484310861104,
+    "v3_prefill_tps": 403.6926269200158,
+    "fresh_n_tokens": 128000,
+    "fresh_cached": 0,
+    "v2_cases": 290,
+    "v3_cases": 290,
+    "v3_own_prefix_cases": 290,
+    "v3_reasoning": 2,
+    "common_prefix_code_byte_matches": 4,
+    "expanded_control": {
+      "json": {
+        "effective configuration": false,
+        "cross-file invoices": false,
+        "retry boundary reasoning": false,
+        "midnight handoffs": false,
+        "pager lookup": false,
+        "missing information": true,
+        "archive conflict": false,
+        "incident timeline": false
+      },
+      "prose": {
+        "incident handoff": true
+      }
+    },
+    "expanded_v3": {
+      "json": {
+        "effective configuration": false,
+        "cross-file invoices": false,
+        "retry boundary reasoning": false,
+        "midnight handoffs": false,
+        "pager lookup": false,
+        "missing information": true,
+        "archive conflict": false,
+        "incident timeline": false
+      },
+      "prose": {
+        "incident handoff": true
+      }
+    },
+    "expanded_nonthinking_identical_answers": 13,
+    "probabilities": {
+      "compared_positions": 192,
+      "identical_generated_token": 192,
+      "identical_top1": 192,
+      "identical_top5_values": 192,
+      "max_common_logprob_delta": 0
+    },
+    "copy_output_sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+    "observed_serving_kernels": [
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type13ELi4ELi4ELi2EEEvPKvPK10block_q8_1Pfiiii grid=640,1,1 block=128,1,1",
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type18ELi4ELi4ELi2EEEvPKvPK10block_q8_1Pfiiii grid=640,1,1 block=128,1,1",
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type12ELi4ELi4ELi2EEEvPKvPK10block_q8_1Pfiiii grid=1280,1,1 block=128,1,1",
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type21ELi4ELi4ELi2EEEvPKvPK10block_q8_1Pfiiii grid=2176,1,1 block=128,1,1",
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type12ELi5ELi4ELi2EEEvPKvPK10block_q8_1Pfiiii grid=512,1,1 block=128,1,1",
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type13ELi5ELi4ELi4EEEvPKvPK10block_q8_1Pfiiii grid=15520,1,1 block=128,1,1",
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type13ELi5ELi4ELi2EEEvPKvPK10block_q8_1Pfiiii grid=640,1,1 block=128,1,1",
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type18ELi5ELi4ELi2EEEvPKvPK10block_q8_1Pfiiii grid=640,1,1 block=128,1,1",
+      "weight projection dispatch _ZN7rowwaveL7projectIL9ggml_type21ELi5ELi4ELi2EEEvPKvPK10block_q8_1Pfiiii grid=2176,1,1 block=128,1,1"
+    ]
+  }
+}
