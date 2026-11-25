@@ -18,6 +18,8 @@ The table compares the original Vulkan fast-128 measurements with the combined H
 
 Direct and thinking-enabled requests each compute their own fresh prompt. The held-out code tasks restore the corresponding direct run’s saved state. All 13 direct answers at each window matched the standalone tiled-attention control at that window’s microbatch. The structured-answer suite scores the final JSON against the fixture. [Raw responses, timings, runtime hashes and test verdicts](qualification.json.gz)
 
+The integrated and v3.1 runtimes were also compared on continuous WikiText-2 passages at the two released microbatches. [Full-vocabulary likelihood and top-token agreement](likelihood/README.md)
+
 ## Thinking-enabled generation
 
 Counts include internal reasoning and the final answer reported by the server across all eight structured tasks. Generation throughput pools the timed steps after the first token of each response.
