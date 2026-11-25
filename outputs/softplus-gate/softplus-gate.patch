@@ -1,0 +1,96 @@
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -4510,6 +4510,19 @@
+     }
+ 
+     ggml_tensor * node = cgraph->nodes[i];
++#ifdef GGML_USE_HIP
++    if (node->op == GGML_OP_ADD && node->ne[0] == 48) {
++        static const int mode = [] {
++            const char * setting = std::getenv("GGML_RDNA3_SOFTPLUS_GATE");
++            return setting ? std::atoi(setting) : 0;
++        }();
++        if ((mode == 1 || mode == 2) && ggml_can_fuse(cgraph, i, {GGML_OP_ADD, GGML_OP_UNARY, GGML_OP_MUL}) &&
++            ggml_cuda_rdna3_softplus_gate(*cuda_ctx, node, cgraph->nodes[i+1], cgraph->nodes[i+2], mode)) {
++            return 2;
++        }
++    }
++#endif
++
+ 
+     if (node->op == GGML_OP_MUL_MAT_ID && cuda_ctx->stream_context().concurrent_events.empty() &&
+             ggml_cuda_match_shared_expert(cgraph, i, i + 3) &&
+--- a/ggml/src/ggml-cuda/unary.cu
++++ b/ggml/src/ggml-cuda/unary.cu
+@@ -778,3 +778,7 @@
+         unary_cuda<op_relu_sqr>((const float *)src->data, (float *)sqr_node->data, k, stream);
+     }
+ }
++
++#ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/softplus-gate.cuh"
++#endif
+--- a/ggml/src/ggml-cuda/unary.cuh
++++ b/ggml/src/ggml-cuda/unary.cuh
+@@ -136,3 +136,8 @@
+             return up * gate;
+     }
+ }
++
++#ifdef GGML_USE_HIP
++bool ggml_cuda_rdna3_softplus_gate(ggml_backend_cuda_context & ctx, const ggml_tensor * add,
++                                   const ggml_tensor * unary, ggml_tensor * out, int mode);
++#endif
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/softplus-gate.cuh
+@@ -0,0 +1,50 @@
++// Included after the existing device softplus implementation in unary.cu.
++namespace rdna_gate {
++template <bool per_token>
++static __global__ void softplus_gate(const float * x, const float * bias, const float * gain,
++                                     float * out, int stride, int tokens) {
++    const int token = per_token ? int(blockIdx.x) : int(threadIdx.x) / 48;
++    const int head  = per_token ? int(threadIdx.x) : int(threadIdx.x) % 48;
++    if (head < 48 && token < tokens) {
++        const float biased = x[token * stride + head] + bias[head];
++        out[token * 48 + head] = op_softplus(biased) * gain[head];
++    }
++}
++
++static bool overlaps(const ggml_tensor * a, const ggml_tensor * b) {
++    const auto x = reinterpret_cast<uintptr_t>(a->data), y = reinterpret_cast<uintptr_t>(b->data);
++    return x <= y ? y - x < ggml_nbytes(a) : x - y < ggml_nbytes(b);
++}
++}  // namespace rdna_gate
++
++bool ggml_cuda_rdna3_softplus_gate(ggml_backend_cuda_context & ctx, const ggml_tensor * add,
++                                    const ggml_tensor * unary, ggml_tensor * out, int mode) {
++    const ggml_tensor * x = add->src[0], * bias = add->src[1], * gain = out->src[1];
++    if (unary->src[0] != add || out->src[0] != unary || ggml_get_unary_op(unary) != GGML_UNARY_OP_SOFTPLUS ||
++        x->type != GGML_TYPE_F32 || bias->type != GGML_TYPE_F32 || gain->type != GGML_TYPE_F32 ||
++        add->type != GGML_TYPE_F32 || unary->type != GGML_TYPE_F32 || out->type != GGML_TYPE_F32 ||
++        x->ne[0] != 48 || (x->ne[1] != 4 && x->ne[1] != 5) || !ggml_is_matrix(x) ||
++        x->nb[0] != sizeof(float) || x->nb[1] % sizeof(float) || x->nb[1] < 48 * sizeof(float) ||
++        x->nb[1] > size_t(INT32_MAX / 5) * sizeof(float) || !ggml_are_same_shape(x, out) ||
++        !ggml_is_contiguous(out) || bias->ne[0] != 48 || gain->ne[0] != 48 ||
++        ggml_nelements(bias) != 48 || ggml_nelements(gain) != 48 ||
++        !ggml_is_contiguous(bias) || !ggml_is_contiguous(gain) ||
++        ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3) {
++        return false;
++    }
++    const bool same_element = x->data == out->data && x->nb[1] == 48 * sizeof(float);
++    if ((rdna_gate::overlaps(x,out) && !same_element) || rdna_gate::overlaps(bias,out) ||
++        rdna_gate::overlaps(gain,out)) {
++        return false;
++    }
++    const int tokens=x->ne[1], stride=x->nb[1]/sizeof(float);
++    const auto * a=static_cast<const float *>(x->data), * b=static_cast<const float *>(bias->data),
++               * g=static_cast<const float *>(gain->data);
++    auto * y=static_cast<float *>(out->data);
++    if (mode == 1) {
++        rdna_gate::softplus_gate<false><<<1,256,0,ctx.stream()>>>(a,b,g,y,stride,tokens);
++    } else {
++        rdna_gate::softplus_gate<true><<<tokens,64,0,ctx.stream()>>>(a,b,g,y,stride,tokens);
++    }
++    return true;
++}
