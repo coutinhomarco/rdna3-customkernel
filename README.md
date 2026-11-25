@@ -27,6 +27,8 @@ The [v3.2 decode-only option](outputs/rdna3-decode-v3.2/qualification.md) keeps 
 
 ## Further kernel experiments
 
+A specialized weighted RMSNorm passed the matched generation checks and reduced its kernel time at both windows. In full serving the coding gain was 0.60% at 64K and 0.15% at 128K. A separate kernel fuses the Qwen state-space gate into one launch. [Weighted RMSNorm serving results](outputs/weighted-rmsnorm/README.md#server-generation) · [Softplus gate experiment](outputs/softplus-gate/README.md)
+
 Five alternative wave assignments for IQ4_XS projections returned identical output. The integrated kernel had the lowest aggregate operator time at both four and five columns. [IQ4_XS column scheduling](outputs/iq4-columns/README.md)
 
 Multi-row HIP weight projections improved end-to-end generation at both window sizes. [Projection experiments](outputs/weight-projections/README.md)
