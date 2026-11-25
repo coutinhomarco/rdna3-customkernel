@@ -1,0 +1,19 @@
+{
+  "profile": {
+    "cap_w": 253.0,
+    "factory_w": 282.0,
+    "max_mem_mhz": 1275,
+    "offset_mv": -50,
+    "sclk_limits_mhz": [
+      500,
+      2850
+    ],
+    "performance_level": "auto"
+  },
+  "input_bytes": 874086400,
+  "median_GB_s": {
+    "4": 768.6435,
+    "8": 767.7090000000001
+  },
+  "binary_sha256": "3c3d94acf861509f7951bf974f9f83abfed09e4fb5fce8385be31be7b0c75e1a"
+}
