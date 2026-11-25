@@ -1,0 +1,3358 @@
+{
+  "64/HIP v3": {
+    "direct": {
+      "name": "kproj-64-fresh-final",
+      "window": 65536,
+      "tasks": [
+        {
+          "kind": "code",
+          "name": "billing implementation",
+          "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return 0\n\n    # Release 43 active manifest\n    # route cedar: rate D9, retry R2, pager tide\n    # route quartz: rate M4, retry R7, pager kiln\n\n    # Pricing tables (base)\n    # D9: free=5, step=4, price=7, setup=3, cap=41\n    # M4: free=2, step=3, price=5, setup=2, cap=30\n\n    # Retry tables (base)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=2, base=9, delay_cap=31\n\n    # Release 43 overrides:\n    # D9.price=9, M4.cap=24, R7.limit=4\n\n    if route == \"cedar\":\n        rate = \"D9\"\n        retry = \"R2\"\n    else:  # quartz\n        rate = \"M4\"\n        retry = \"R7\"\n\n    # Apply overrides\n    if rate == \"D9\":\n        free = 5\n        step = 4\n        price = 9  # overridden from 7\n        setup = 3\n        cap = 41\n    elif rate == \"M4\":\n        free = 2\n        step = 3\n        price = 5\n        setup = 2\n        cap = 24  # overridden from 30\n\n    # Retry limits (for checking if retries are valid)\n    if retry == \"R2\":\n        retry_limit = 3\n    elif retry == \"R7\":\n        retry_limit = 4  # overridden from 2\n\n    # For a known route, charge zero for negative retries or retries above its inclusive limit.\n    if retries < 0 or retries > retry_limit:\n        return 0\n\n    # Subtract free units from units.\n    diff = units - free\n\n    # If the difference is zero or negative, charge zero.\n    if diff <= 0:\n        return 0\n\n    # Otherwise round the difference UP to a whole number of steps.\n    import math\n    steps = math.ceil(diff / step)\n\n    # The charge is setup plus the number of steps times price, capped at the plan cap.\n    charge_val = setup + steps * price\n    if charge_val > cap:\n        charge_val = cap\n\n    return charge_val\n```",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 50,
+            "prompt_ms": 315.629,
+            "prompt_per_token_ms": 6.3125800000000005,
+            "prompt_per_second": 158.41383396329235,
+            "predicted_n": 574,
+            "predicted_ms": 7062.423,
+            "predicted_per_token_ms": 12.32534554973822,
+            "predicted_per_second": 81.13362793477538,
+            "draft_n": 532,
+            "draft_n_accepted": 440
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 154,
+            "total_cases": 154,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "retry implementation",
+          "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"cedar\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},   # R2\n        \"quartz\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},  # R7 with override\n    }\n\n    cfg = retry_config[route]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 48,
+            "prompt_ms": 276.465,
+            "prompt_per_token_ms": 5.759687499999999,
+            "prompt_per_second": 173.62053062774675,
+            "predicted_n": 244,
+            "predicted_ms": 3142.955,
+            "predicted_per_token_ms": 12.933971193415637,
+            "predicted_per_second": 77.31577448611259,
+            "draft_n": 236,
+            "draft_n_accepted": 184
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 24,
+            "total_cases": 24,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "reader implementation",
+          "answer": "```python\ndef reader(minute: int) -> str:\n    \"\"\"\n    Determine the active reader for a given minute (UTC minutes since midnight, normalized modulo 1440).\n    Reader windows include their start and exclude their end.\n    If no window applies, return 'gray'.\n    \"\"\"\n    minute = minute % 1440\n\n    # Reader teal opens at minute 1380, duration 120.\n    # Window: [1380, 1500) -> normalized: [1380, 1440) and [0, 60)\n    # Reader amber opens at minute 60, duration 90.\n    # Window: [60, 150)\n\n    # Check teal\n    if (1380 <= minute < 1440) or (0 <= minute < 60):\n        return \"teal\"\n\n    # Check amber\n    if 60 <= minute < 150:\n        return \"amber\"\n\n    return \"gray\"\n```",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 47,
+            "prompt_ms": 276.476,
+            "prompt_per_token_ms": 5.882468085106383,
+            "prompt_per_second": 169.9966724055614,
+            "predicted_n": 241,
+            "predicted_ms": 3130.769,
+            "predicted_per_token_ms": 13.044870833333333,
+            "predicted_per_second": 76.65848230897905,
+            "draft_n": 236,
+            "draft_n_accepted": 181
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 56,
+            "total_cases": 56,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "pager implementation",
+          "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at minute 1350, ends at minute 375 the next day.\n    # Start inclusive, end exclusive.\n    # Nighttime is [1350, 1440) U [0, 375)\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    # tide: daytime=Ora, nighttime=Teo\n    # kiln: daytime=Ivo, nighttime=Uma\n    if route == \"cedar\":\n        # cedar uses pager tide\n        return \"Teo\" if is_night else \"Ora\"\n    elif route == \"quartz\":\n        # quartz uses pager kiln\n        return \"Uma\" if is_night else \"Ivo\"\n```",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 48,
+            "prompt_ms": 276.281,
+            "prompt_per_token_ms": 5.7558541666666665,
+            "prompt_per_second": 173.7361599241352,
+            "predicted_n": 253,
+            "predicted_ms": 3192.082,
+            "predicted_per_token_ms": 12.666992063492064,
+            "predicted_per_second": 78.94534037659433,
+            "draft_n": 240,
+            "draft_n_accepted": 192
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 56,
+            "total_cases": 56,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "json",
+          "name": "effective configuration",
+          "answer": "{\"cedar_unit_price\": 9, \"quartz_cap\": 24, \"quartz_retry_limit\": 4, \"cedar_retry_limit\": 3}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 39,
+            "prompt_ms": 275.098,
+            "prompt_per_token_ms": 7.053794871794872,
+            "prompt_per_second": 141.76766097899656,
+            "predicted_n": 37,
+            "predicted_ms": 432.511,
+            "predicted_per_token_ms": 12.014194444444446,
+            "predicted_per_second": 83.23487726323722,
+            "draft_n": 32,
+            "draft_n_accepted": 28
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              9,
+              24,
+              4,
+              3
+            ],
+            "actual": {
+              "cedar_unit_price": 9,
+              "quartz_cap": 24,
+              "quartz_retry_limit": 4,
+              "cedar_retry_limit": 3
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "cross-file invoices",
+          "answer": "[3, 12, 41, 24, 0]",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 88,
+            "prompt_ms": 364.375,
+            "prompt_per_token_ms": 4.140625,
+            "prompt_per_second": 241.50943396226415,
+            "predicted_n": 19,
+            "predicted_ms": 322.537,
+            "predicted_per_token_ms": 17.91872222222222,
+            "predicted_per_second": 55.807550761618046,
+            "draft_n": 24,
+            "draft_n_accepted": 12
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ],
+            "actual": [
+              3,
+              12,
+              41,
+              24,
+              0
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "retry boundary reasoning",
+          "answer": "[\n  -1,\n  9,\n  31,\n  31,\n  -1,\n  20,\n  18\n]",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 78,
+            "prompt_ms": 360.445,
+            "prompt_per_token_ms": 4.621089743589743,
+            "prompt_per_second": 216.39917324418428,
+            "predicted_n": 42,
+            "predicted_ms": 532.316,
+            "predicted_per_token_ms": 12.983317073170733,
+            "predicted_per_second": 77.0219193110859,
+            "draft_n": 40,
+            "draft_n_accepted": 31
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ],
+            "actual": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              20,
+              18
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "midnight handoffs",
+          "answer": "{\"-1\":\"gray\",\"59\":\"gray\",\"60\":\"amber\",\"149\":\"gray\",\"150\":\"gray\",\"1379\":\"gray\",\"1380\":\"teal\",\"1500\":\"teal\"}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 64,
+            "prompt_ms": 289.695,
+            "prompt_per_token_ms": 4.526484375,
+            "prompt_per_second": 220.92200417680664,
+            "predicted_n": 52,
+            "predicted_ms": 588.146,
+            "predicted_per_token_ms": 11.532274509803921,
+            "predicted_per_second": 86.71316305815223,
+            "draft_n": 44,
+            "draft_n_accepted": 40
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ],
+            "actual": {
+              "-1": "gray",
+              "59": "gray",
+              "60": "amber",
+              "149": "gray",
+              "150": "gray",
+              "1379": "gray",
+              "1380": "teal",
+              "1500": "teal"
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "pager lookup",
+          "answer": "[\n  \"Teo\",\n  \"Uma\",\n  \"Ivo\",\n  \"Uma\",\n  \"Uma\"\n]",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 76,
+            "prompt_ms": 360.112,
+            "prompt_per_token_ms": 4.738315789473685,
+            "prompt_per_second": 211.04545252588082,
+            "predicted_n": 31,
+            "predicted_ms": 428.971,
+            "predicted_per_token_ms": 14.299033333333334,
+            "predicted_per_second": 69.93479745717076,
+            "draft_n": 32,
+            "draft_n_accepted": 23
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ],
+            "actual": [
+              "Teo",
+              "Uma",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "missing information",
+          "answer": "{\"financial_impact_cents\": null}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 37,
+            "prompt_ms": 274.783,
+            "prompt_per_token_ms": 7.426567567567568,
+            "prompt_per_second": 134.65170698332867,
+            "predicted_n": 10,
+            "predicted_ms": 162.696,
+            "predicted_per_token_ms": 18.077333333333332,
+            "predicted_per_second": 55.31789349461573,
+            "draft_n": 12,
+            "draft_n_accepted": 6
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": null,
+            "actual": {
+              "financial_impact_cents": null
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "archive conflict",
+          "answer": "{\n  \"archived_D9_unit_price\": 4,\n  \"current_D9_unit_price\": 9,\n  \"actual_production_release\": 43,\n  \"release_captain\": \"Lia\"\n}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 44,
+            "prompt_ms": 275.332,
+            "prompt_per_token_ms": 6.257545454545454,
+            "prompt_per_second": 159.8070692836285,
+            "predicted_n": 52,
+            "predicted_ms": 591.27,
+            "predicted_per_token_ms": 11.593529411764706,
+            "predicted_per_second": 86.25501040133949,
+            "draft_n": 44,
+            "draft_n_accepted": 40
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              4,
+              9,
+              43,
+              "Lia"
+            ],
+            "actual": {
+              "archived_D9_unit_price": 4,
+              "current_D9_unit_price": 9,
+              "actual_production_release": 43,
+              "release_captain": "Lia"
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "incident timeline",
+          "answer": "{\n  \"minutes\": 48\n}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 35,
+            "prompt_ms": 249.121,
+            "prompt_per_token_ms": 7.117742857142858,
+            "prompt_per_second": 140.49397682250793,
+            "predicted_n": 12,
+            "predicted_ms": 162.581,
+            "predicted_per_token_ms": 14.780090909090909,
+            "predicted_per_second": 67.65858249118901,
+            "draft_n": 12,
+            "draft_n_accepted": 8
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": 48,
+            "actual": {
+              "minutes": 48
+            }
+          }
+        },
+        {
+          "kind": "prose",
+          "name": "incident handoff",
+          "answer": "IR-63 affected the settler worker, causing duplicate ledger entries. The root cause was replay messages losing their request_tag at the durable write boundary, allowing the retry path to skip the persisted tag check. The permanent fix ensures retries validate the persisted request_tag before posting. No financial impact estimate was recorded.",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 58,
+            "prompt_ms": 290.169,
+            "prompt_per_token_ms": 5.002913793103448,
+            "prompt_per_second": 199.88351615782528,
+            "predicted_n": 63,
+            "predicted_ms": 953.049,
+            "predicted_per_token_ms": 15.37175806451613,
+            "predicted_per_second": 65.05436761383727,
+            "draft_n": 72,
+            "draft_n_accepted": 44
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "criteria": {
+              "worker": true,
+              "duplicate": true,
+              "identifier": true,
+              "cause": true,
+              "permanent_check": true,
+              "unknown_impact": true,
+              "word_limit": true
+            },
+            "words": 50
+          }
+        }
+      ],
+      "prompt_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+      "prefix": {
+        "cache_n": 0,
+        "prompt_n": 63200,
+        "prompt_ms": 112809.953,
+        "prompt_per_token_ms": 1.7849676107594936,
+        "prompt_per_second": 560.2342552168247,
+        "predicted_n": 2,
+        "predicted_ms": 136.555,
+        "predicted_per_token_ms": 136.555,
+        "predicted_per_second": 7.32305664384314,
+        "draft_n": 4,
+        "draft_n_accepted": 0
+      },
+      "fresh_answer": "READY",
+      "saved": {
+        "id_slot": 0,
+        "filename": "kproj-64-fresh-final-own.bin",
+        "n_saved": 63201,
+        "n_written": 1807796104,
+        "timings": {
+          "save_ms": 307.883
+        }
+      },
+      "restored": {
+        "id_slot": 0,
+        "filename": "kproj-64-fresh-final-own.bin",
+        "n_restored": 63201,
+        "n_read": 1807796104,
+        "timings": {
+          "restore_ms": 304.592
+        }
+      },
+      "copy": {
+        "question_sha256": "9dfe1e313adc631a7e6081df58ea58c2a1215c4e108a69f59e3d0ac9b3c30279",
+        "expected_source_sha256": "3bb71fc4cc9495b72b2cd6d94c0125df196d198758da245ff65b3793f989ab60",
+        "output_cap": 512,
+        "runs": [
+          {
+            "timings": {
+              "cache_n": 63201,
+              "prompt_n": 1173,
+              "prompt_ms": 3096.65,
+              "prompt_per_token_ms": 2.639940323955669,
+              "prompt_per_second": 378.79644131561525,
+              "predicted_n": 512,
+              "predicted_ms": 5497.355,
+              "predicted_per_token_ms": 10.75803326810176,
+              "predicted_per_second": 92.9537932332913,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 64374,
+              "total_tokens": 64886,
+              "prompt_tokens_details": {
+                "cached_tokens": 63201
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          },
+          {
+            "timings": {
+              "cache_n": 64370,
+              "prompt_n": 4,
+              "prompt_ms": 88.742,
+              "prompt_per_token_ms": 22.1855,
+              "prompt_per_second": 45.07448558743323,
+              "predicted_n": 512,
+              "predicted_ms": 5499.093,
+              "predicted_per_token_ms": 10.761434442270058,
+              "predicted_per_second": 92.92441498989015,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 64374,
+              "total_tokens": 64886,
+              "prompt_tokens_details": {
+                "cached_tokens": 64370
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          },
+          {
+            "timings": {
+              "cache_n": 64370,
+              "prompt_n": 4,
+              "prompt_ms": 88.437,
+              "prompt_per_token_ms": 22.10925,
+              "prompt_per_second": 45.229937695760825,
+              "predicted_n": 512,
+              "predicted_ms": 5493.176,
+              "predicted_per_token_ms": 10.749855185909981,
+              "predicted_per_second": 93.02450895438267,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 64374,
+              "total_tokens": 64886,
+              "prompt_tokens_details": {
+                "cached_tokens": 64370
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          },
+          {
+            "timings": {
+              "cache_n": 64370,
+              "prompt_n": 4,
+              "prompt_ms": 87.464,
+              "prompt_per_token_ms": 21.866,
+              "prompt_per_second": 45.7331016189518,
+              "predicted_n": 512,
+              "predicted_ms": 5501.039,
+              "predicted_per_token_ms": 10.76524266144814,
+              "predicted_per_second": 92.89154285217757,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 64374,
+              "total_tokens": 64886,
+              "prompt_tokens_details": {
+                "cached_tokens": 64370
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          }
+        ]
+      }
+    },
+    "thinking": {
+      "name": "thinking-expanded-64-v3",
+      "window": 65536,
+      "tasks": [
+        {
+          "kind": "json",
+          "name": "effective configuration",
+          "answer": "[9, 24, 4, 3]",
+          "timings": {
+            "cache_n": 63236,
+            "prompt_n": 46,
+            "prompt_ms": 521.376,
+            "prompt_per_token_ms": 11.334260869565217,
+            "prompt_per_second": 88.22807340575707,
+            "predicted_n": 526,
+            "predicted_ms": 7012.255,
+            "predicted_per_token_ms": 13.356676190476191,
+            "predicted_per_second": 74.86892590186751,
+            "draft_n": 512,
+            "draft_n_accepted": 397
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              9,
+              24,
+              4,
+              3
+            ],
+            "actual": [
+              9,
+              24,
+              4,
+              3
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "cross-file invoices",
+          "answer": "[0, 21, 41, 24, 0]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 86,
+            "prompt_ms": 365.178,
+            "prompt_per_token_ms": 4.246255813953488,
+            "prompt_per_second": 235.5015910049346,
+            "predicted_n": 1305,
+            "predicted_ms": 18408.001,
+            "predicted_per_token_ms": 14.11656518404908,
+            "predicted_per_second": 70.83876190576044,
+            "draft_n": 1384,
+            "draft_n_accepted": 958
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ],
+            "actual": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "retry boundary reasoning",
+          "answer": "[-1, 9, 31, 31, -1, 18, 18]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 76,
+            "prompt_ms": 365.021,
+            "prompt_per_token_ms": 4.802907894736842,
+            "prompt_per_second": 208.20719903786355,
+            "predicted_n": 614,
+            "predicted_ms": 8715.826,
+            "predicted_per_token_ms": 14.218313213703098,
+            "predicted_per_second": 70.33183085573302,
+            "draft_n": 656,
+            "draft_n_accepted": 449
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ],
+            "actual": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "midnight handoffs",
+          "answer": "[\"teal\",\"teal\",\"amber\",\"amber\",\"gray\",\"gray\",\"teal\",\"amber\"]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 62,
+            "prompt_ms": 291.151,
+            "prompt_per_token_ms": 4.695983870967742,
+            "prompt_per_second": 212.94792049486347,
+            "predicted_n": 1595,
+            "predicted_ms": 24490.7,
+            "predicted_per_token_ms": 15.36430363864492,
+            "predicted_per_second": 65.08593057772951,
+            "draft_n": 1840,
+            "draft_n_accepted": 1135
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ],
+            "actual": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "pager lookup",
+          "answer": "[\"Teo\", \"Ora\", \"Ivo\", \"Uma\", \"Uma\"]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 74,
+            "prompt_ms": 363.818,
+            "prompt_per_token_ms": 4.9164594594594595,
+            "prompt_per_second": 203.39840249795228,
+            "predicted_n": 950,
+            "predicted_ms": 12937.806,
+            "predicted_per_token_ms": 13.6330937829294,
+            "predicted_per_second": 73.3509220960648,
+            "draft_n": 972,
+            "draft_n_accepted": 706
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ],
+            "actual": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "missing information",
+          "answer": "null",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 35,
+            "prompt_ms": 249.415,
+            "prompt_per_token_ms": 7.126142857142857,
+            "prompt_per_second": 140.3283683820139,
+            "predicted_n": 231,
+            "predicted_ms": 3031.781,
+            "predicted_per_token_ms": 13.18165652173913,
+            "predicted_per_second": 75.86299933933223,
+            "draft_n": 228,
+            "draft_n_accepted": 173
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": null,
+            "actual": null
+          }
+        },
+        {
+          "kind": "json",
+          "name": "archive conflict",
+          "answer": "[4, 9, 43, \"Lia\"]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 42,
+            "prompt_ms": 275.606,
+            "prompt_per_token_ms": 6.562047619047619,
+            "prompt_per_second": 152.39145737030398,
+            "predicted_n": 446,
+            "predicted_ms": 6340.794,
+            "predicted_per_token_ms": 14.248975280898875,
+            "predicted_per_second": 70.18048528307338,
+            "draft_n": 472,
+            "draft_n_accepted": 328
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              4,
+              9,
+              43,
+              "Lia"
+            ],
+            "actual": [
+              4,
+              9,
+              43,
+              "Lia"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "incident timeline",
+          "answer": "48",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 33,
+            "prompt_ms": 250.965,
+            "prompt_per_token_ms": 7.605,
+            "prompt_per_second": 131.49243918474687,
+            "predicted_n": 92,
+            "predicted_ms": 1191.031,
+            "predicted_per_token_ms": 13.088252747252747,
+            "predicted_per_second": 76.40439249692074,
+            "draft_n": 88,
+            "draft_n_accepted": 70
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": 48,
+            "actual": 48
+          }
+        }
+      ],
+      "prompt_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+      "restored": {
+        "id_slot": 0,
+        "filename": "63200-think.bin",
+        "n_restored": 63247,
+        "n_read": 1965904940,
+        "timings": {
+          "restore_ms": 284.482
+        }
+      }
+    }
+  },
+  "64/Fused HIP": {
+    "direct": {
+      "name": "hip-bulk-64-fresh",
+      "window": 65536,
+      "tasks": [
+        {
+          "kind": "code",
+          "name": "billing implementation",
+          "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return 0\n\n    # Release 43 overrides applied to base tables\n    # Base pricing:\n    # D9: free=5, step=4, price=7, setup=3, cap=41\n    # M4: free=2, step=3, price=5, setup=2, cap=30\n    # Release 43 overrides: D9.price=9, M4.cap=24\n    # Base retries:\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=2, base=9, delay_cap=31\n    # Release 43 overrides: R7.limit=4\n\n    # Route configuration from manifest.prod\n    if route == \"cedar\":\n        rate = \"D9\"\n        retry = \"R2\"\n    elif route == \"quartz\":\n        rate = \"M4\"\n        retry = \"R7\"\n\n    # Apply release-43 overrides to pricing\n    if rate == \"D9\":\n        free = 5\n        step = 4\n        price = 9  # overridden from 7\n        setup = 3\n        cap = 41\n    elif rate == \"M4\":\n        free = 2\n        step = 3\n        price = 5\n        setup = 2\n        cap = 24  # overridden from 30\n\n    # Apply release-43 overrides to retries\n    if retry == \"R2\":\n        limit = 3\n        base = 5\n        delay_cap = 18\n    elif retry == \"R7\":\n        limit = 4  # overridden from 2\n        base = 9\n        delay_cap = 31\n\n    # Billing rules:\n    # For a known route, charge zero for negative retries or retries above its inclusive limit.\n    if retries < 0 or retries > limit:\n        return 0\n\n    # Subtract free units from units.\n    diff = units - free\n\n    # If the difference is zero or negative, charge zero.\n    if diff <= 0:\n        return 0\n\n    # Otherwise round the difference UP to a whole number of steps.\n    steps = (diff + step - 1) // step\n\n    # The charge is setup plus the number of steps times price, capped at the plan cap.\n    charge_val = setup + steps * price\n    if charge_val > cap:\n        charge_val = cap\n\n    return charge_val\n```",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 50,
+            "prompt_ms": 331.553,
+            "prompt_per_token_ms": 6.63106,
+            "prompt_per_second": 150.80545191869777,
+            "predicted_n": 590,
+            "predicted_ms": 7121.654,
+            "predicted_per_token_ms": 12.09109337860781,
+            "predicted_per_second": 82.70550633321979,
+            "draft_n": 536,
+            "draft_n_accepted": 455
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 154,
+            "total_cases": 154,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "retry implementation",
+          "answer": "```python\ndef delay(route: str, attempt: int) -> int:\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"R2\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},\n        \"R7\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},\n    }\n\n    # Route to retry mapping\n    route_retry = {\n        \"cedar\": \"R2\",\n        \"quartz\": \"R7\",\n    }\n\n    retry_id = route_retry[route]\n    cfg = retry_config[retry_id]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 48,
+            "prompt_ms": 276.894,
+            "prompt_per_token_ms": 5.768625,
+            "prompt_per_second": 173.351535244534,
+            "predicted_n": 288,
+            "predicted_ms": 3872.479,
+            "predicted_per_token_ms": 13.49295818815331,
+            "predicted_per_second": 74.11273243831666,
+            "draft_n": 292,
+            "draft_n_accepted": 214
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 24,
+            "total_cases": 24,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "reader implementation",
+          "answer": "```python\ndef reader(minute: int) -> str:\n    minute = minute % 1440\n    # Reader teal opens at minute 1380, duration 120.\n    # Window: [1380, 1500) -> normalized: [1380, 1440) and [0, 60)\n    if (1380 <= minute < 1440) or (0 <= minute < 60):\n        return \"teal\"\n    # Reader amber opens at minute 60, duration 90.\n    # Window: [60, 150)\n    if 60 <= minute < 150:\n        return \"amber\"\n    return \"gray\"\n```",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 47,
+            "prompt_ms": 276.519,
+            "prompt_per_token_ms": 5.883382978723405,
+            "prompt_per_second": 169.97023712656275,
+            "predicted_n": 178,
+            "predicted_ms": 2341.195,
+            "predicted_per_token_ms": 13.227090395480227,
+            "predicted_per_second": 75.60241671454108,
+            "draft_n": 176,
+            "draft_n_accepted": 133
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 56,
+            "total_cases": 56,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "pager implementation",
+          "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at 1350, ends at 375 (next day)\n    # Start inclusive, end exclusive\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    if route == \"cedar\":\n        # tide: daytime=Ora, nighttime=Teo\n        return \"Teo\" if is_night else \"Ora\"\n    else:  # quartz\n        # kiln: daytime=Ivo, nighttime=Uma\n        return \"Uma\" if is_night else \"Ivo\"\n```",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 48,
+            "prompt_ms": 276.793,
+            "prompt_per_token_ms": 5.766520833333334,
+            "prompt_per_second": 173.41479011391183,
+            "predicted_n": 206,
+            "predicted_ms": 2344.937,
+            "predicted_per_token_ms": 11.43871707317073,
+            "predicted_per_second": 87.42239130518219,
+            "draft_n": 176,
+            "draft_n_accepted": 161
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 56,
+            "total_cases": 56,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "json",
+          "name": "effective configuration",
+          "answer": "{\"cedar_unit_price\": 9, \"quartz_cap\": 24, \"quartz_retry_limit\": 4, \"cedar_retry_limit\": 3}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 39,
+            "prompt_ms": 273.352,
+            "prompt_per_token_ms": 7.00902564102564,
+            "prompt_per_second": 142.6731832947994,
+            "predicted_n": 37,
+            "predicted_ms": 433.899,
+            "predicted_per_token_ms": 12.05275,
+            "predicted_per_second": 82.96861712057414,
+            "draft_n": 32,
+            "draft_n_accepted": 28
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              9,
+              24,
+              4,
+              3
+            ],
+            "actual": {
+              "cedar_unit_price": 9,
+              "quartz_cap": 24,
+              "quartz_retry_limit": 4,
+              "cedar_retry_limit": 3
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "cross-file invoices",
+          "answer": "[3, 12, 41, 24, 0]",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 88,
+            "prompt_ms": 363.662,
+            "prompt_per_token_ms": 4.132522727272727,
+            "prompt_per_second": 241.98294020271575,
+            "predicted_n": 19,
+            "predicted_ms": 377.57,
+            "predicted_per_token_ms": 20.97611111111111,
+            "predicted_per_second": 47.673279127049284,
+            "draft_n": 28,
+            "draft_n_accepted": 11
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ],
+            "actual": [
+              3,
+              12,
+              41,
+              24,
+              0
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "retry boundary reasoning",
+          "answer": "[\n  -1,\n  9,\n  31,\n  31,\n  -1,\n  20,\n  18\n]",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 78,
+            "prompt_ms": 361.288,
+            "prompt_per_token_ms": 4.631897435897436,
+            "prompt_per_second": 215.89424503443237,
+            "predicted_n": 42,
+            "predicted_ms": 538.079,
+            "predicted_per_token_ms": 13.123878048780487,
+            "predicted_per_second": 76.19698966136943,
+            "draft_n": 40,
+            "draft_n_accepted": 31
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ],
+            "actual": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              20,
+              18
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "midnight handoffs",
+          "answer": "{\"-1\":\"gray\",\"59\":\"gray\",\"60\":\"amber\",\"149\":\"gray\",\"150\":\"gray\",\"1379\":\"gray\",\"1380\":\"teal\",\"1500\":\"teal\"}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 64,
+            "prompt_ms": 290.685,
+            "prompt_per_token_ms": 4.541953125,
+            "prompt_per_second": 220.1695993945336,
+            "predicted_n": 52,
+            "predicted_ms": 591.644,
+            "predicted_per_token_ms": 11.60086274509804,
+            "predicted_per_second": 86.20048542704734,
+            "draft_n": 44,
+            "draft_n_accepted": 40
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ],
+            "actual": {
+              "-1": "gray",
+              "59": "gray",
+              "60": "amber",
+              "149": "gray",
+              "150": "gray",
+              "1379": "gray",
+              "1380": "teal",
+              "1500": "teal"
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "pager lookup",
+          "answer": "[\n  \"Teo\",\n  \"Uma\",\n  \"Ivo\",\n  \"Uma\",\n  \"Uma\"\n]",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 76,
+            "prompt_ms": 361.495,
+            "prompt_per_token_ms": 4.756513157894737,
+            "prompt_per_second": 210.23803925365496,
+            "predicted_n": 31,
+            "predicted_ms": 432.308,
+            "predicted_per_token_ms": 14.410266666666667,
+            "predicted_per_second": 69.39496840215772,
+            "draft_n": 32,
+            "draft_n_accepted": 23
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ],
+            "actual": [
+              "Teo",
+              "Uma",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "missing information",
+          "answer": "null",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 37,
+            "prompt_ms": 272.674,
+            "prompt_per_token_ms": 7.369567567567567,
+            "prompt_per_second": 135.69317206627696,
+            "predicted_n": 2,
+            "predicted_ms": 55.965,
+            "predicted_per_token_ms": 55.965,
+            "predicted_per_second": 17.86831055123738,
+            "draft_n": 4,
+            "draft_n_accepted": 0
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": null,
+            "actual": null
+          }
+        },
+        {
+          "kind": "json",
+          "name": "archive conflict",
+          "answer": "{\n  \"archived_D9_unit_price\": 4,\n  \"current_D9_unit_price\": 9,\n  \"actual_production_release\": 43,\n  \"release_captain\": \"Lia\"\n}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 44,
+            "prompt_ms": 273.719,
+            "prompt_per_token_ms": 6.220886363636364,
+            "prompt_per_second": 160.7487971240579,
+            "predicted_n": 52,
+            "predicted_ms": 589.061,
+            "predicted_per_token_ms": 11.55021568627451,
+            "predicted_per_second": 86.57846980193902,
+            "draft_n": 44,
+            "draft_n_accepted": 40
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              4,
+              9,
+              43,
+              "Lia"
+            ],
+            "actual": {
+              "archived_D9_unit_price": 4,
+              "current_D9_unit_price": 9,
+              "actual_production_release": 43,
+              "release_captain": "Lia"
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "incident timeline",
+          "answer": "{\n  \"minutes\": 48\n}",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 35,
+            "prompt_ms": 248.532,
+            "prompt_per_token_ms": 7.100914285714286,
+            "prompt_per_second": 140.82693576682277,
+            "predicted_n": 12,
+            "predicted_ms": 164.206,
+            "predicted_per_token_ms": 14.92781818181818,
+            "predicted_per_second": 66.98902597956226,
+            "draft_n": 12,
+            "draft_n_accepted": 8
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": 48,
+            "actual": {
+              "minutes": 48
+            }
+          }
+        },
+        {
+          "kind": "prose",
+          "name": "incident handoff",
+          "answer": "IR-63 affected the settler worker, causing duplicate ledger entries. The root cause was replay messages losing their request_tag at the durable write boundary, allowing the retry path to skip the persisted tag check. The permanent fix ensures retries validate the persisted request_tag before posting. No financial impact estimate was recorded.",
+          "timings": {
+            "cache_n": 63203,
+            "prompt_n": 58,
+            "prompt_ms": 286.858,
+            "prompt_per_token_ms": 4.945827586206897,
+            "prompt_per_second": 202.19063090448932,
+            "predicted_n": 63,
+            "predicted_ms": 1007.687,
+            "predicted_per_token_ms": 16.253016129032257,
+            "predicted_per_second": 61.52704163098263,
+            "draft_n": 76,
+            "draft_n_accepted": 43
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "criteria": {
+              "worker": true,
+              "duplicate": true,
+              "identifier": true,
+              "cause": true,
+              "permanent_check": true,
+              "unknown_impact": true,
+              "word_limit": true
+            },
+            "words": 50
+          }
+        }
+      ],
+      "prompt_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+      "prefix": {
+        "cache_n": 0,
+        "prompt_n": 63200,
+        "prompt_ms": 100352.775,
+        "prompt_per_token_ms": 1.5878603639240505,
+        "prompt_per_second": 629.7782996035735,
+        "predicted_n": 2,
+        "predicted_ms": 142.679,
+        "predicted_per_token_ms": 142.679,
+        "predicted_per_second": 7.008739898653621,
+        "draft_n": 4,
+        "draft_n_accepted": 0
+      },
+      "fresh_answer": "READY",
+      "saved": {
+        "id_slot": 0,
+        "filename": "hip-bulk-64-fresh-own.bin",
+        "n_saved": 63201,
+        "n_written": 1807796104,
+        "timings": {
+          "save_ms": 318.465
+        }
+      },
+      "restored": {
+        "id_slot": 0,
+        "filename": "hip-bulk-64-fresh-own.bin",
+        "n_restored": 63201,
+        "n_read": 1807796104,
+        "timings": {
+          "restore_ms": 285.046
+        }
+      },
+      "copy": {
+        "question_sha256": "9dfe1e313adc631a7e6081df58ea58c2a1215c4e108a69f59e3d0ac9b3c30279",
+        "expected_source_sha256": "3bb71fc4cc9495b72b2cd6d94c0125df196d198758da245ff65b3793f989ab60",
+        "output_cap": 512,
+        "runs": [
+          {
+            "timings": {
+              "cache_n": 63201,
+              "prompt_n": 1173,
+              "prompt_ms": 2674.103,
+              "prompt_per_token_ms": 2.279712702472293,
+              "prompt_per_second": 438.65176472260043,
+              "predicted_n": 512,
+              "predicted_ms": 5495.322,
+              "predicted_per_token_ms": 10.754054794520549,
+              "predicted_per_second": 92.98818158426384,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 64374,
+              "total_tokens": 64886,
+              "prompt_tokens_details": {
+                "cached_tokens": 63201
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          },
+          {
+            "timings": {
+              "cache_n": 64370,
+              "prompt_n": 4,
+              "prompt_ms": 95.863,
+              "prompt_per_token_ms": 23.96575,
+              "prompt_per_second": 41.72621345044491,
+              "predicted_n": 512,
+              "predicted_ms": 5482.443,
+              "predicted_per_token_ms": 10.728851272015657,
+              "predicted_per_second": 93.20662339763496,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 64374,
+              "total_tokens": 64886,
+              "prompt_tokens_details": {
+                "cached_tokens": 64370
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          }
+        ]
+      }
+    },
+    "thinking": {
+      "name": "hip-bulk-64-think",
+      "window": 65536,
+      "tasks": [
+        {
+          "kind": "json",
+          "name": "effective configuration",
+          "answer": "[9, 24, 4, 3]",
+          "timings": {
+            "cache_n": 63236,
+            "prompt_n": 46,
+            "prompt_ms": 437.939,
+            "prompt_per_token_ms": 9.52041304347826,
+            "prompt_per_second": 105.0374595548695,
+            "predicted_n": 580,
+            "predicted_ms": 7740.874,
+            "predicted_per_token_ms": 13.369385146804836,
+            "predicted_per_second": 74.79775539557936,
+            "draft_n": 584,
+            "draft_n_accepted": 433
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              9,
+              24,
+              4,
+              3
+            ],
+            "actual": [
+              9,
+              24,
+              4,
+              3
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "cross-file invoices",
+          "answer": "[0, 21, 41, 24, 0]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 86,
+            "prompt_ms": 370.479,
+            "prompt_per_token_ms": 4.307895348837209,
+            "prompt_per_second": 232.13191570912252,
+            "predicted_n": 1288,
+            "predicted_ms": 17683.202,
+            "predicted_per_token_ms": 13.739861693861695,
+            "predicted_per_second": 72.78093639375945,
+            "draft_n": 1332,
+            "draft_n_accepted": 954
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ],
+            "actual": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "retry boundary reasoning",
+          "answer": "[-1, 9, 31, 31, -1, 18, 18]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 76,
+            "prompt_ms": 365.549,
+            "prompt_per_token_ms": 4.809855263157894,
+            "prompt_per_second": 207.90646397610172,
+            "predicted_n": 572,
+            "predicted_ms": 7723.948,
+            "predicted_per_token_ms": 13.52705429071804,
+            "predicted_per_second": 73.9259249285469,
+            "draft_n": 580,
+            "draft_n_accepted": 426
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ],
+            "actual": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "midnight handoffs",
+          "answer": "",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 62,
+            "prompt_ms": 293.828,
+            "prompt_per_token_ms": 4.73916129032258,
+            "prompt_per_second": 211.0078004819146,
+            "predicted_n": 2048,
+            "predicted_ms": 31364.621,
+            "predicted_per_token_ms": 15.32223790913532,
+            "predicted_per_second": 65.26461773601537,
+            "draft_n": 2347,
+            "draft_n_accepted": 1459
+          },
+          "finish": "length",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ],
+            "actual": ""
+          }
+        },
+        {
+          "kind": "json",
+          "name": "pager lookup",
+          "answer": "[\"Teo\", \"Ora\", \"Ivo\", \"Uma\", \"Uma\"]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 74,
+            "prompt_ms": 364.977,
+            "prompt_per_token_ms": 4.932121621621621,
+            "prompt_per_second": 202.7525022124682,
+            "predicted_n": 1090,
+            "predicted_ms": 14692.862,
+            "predicted_per_token_ms": 13.49206795224977,
+            "predicted_per_second": 74.11762255713013,
+            "draft_n": 1096,
+            "draft_n_accepted": 815
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ],
+            "actual": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "missing information",
+          "answer": "null",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 35,
+            "prompt_ms": 254.816,
+            "prompt_per_token_ms": 7.280457142857143,
+            "prompt_per_second": 137.35401230691951,
+            "predicted_n": 231,
+            "predicted_ms": 3051.259,
+            "predicted_per_token_ms": 13.26634347826087,
+            "predicted_per_second": 75.37872071823466,
+            "draft_n": 228,
+            "draft_n_accepted": 173
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": null,
+            "actual": null
+          }
+        },
+        {
+          "kind": "json",
+          "name": "archive conflict",
+          "answer": "[4, 9, 43, \"Lia\"]",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 42,
+            "prompt_ms": 276.669,
+            "prompt_per_token_ms": 6.587357142857142,
+            "prompt_per_second": 151.8059486245297,
+            "predicted_n": 511,
+            "predicted_ms": 6718.139,
+            "predicted_per_token_ms": 13.172821568627452,
+            "predicted_per_second": 75.9138803171533,
+            "draft_n": 504,
+            "draft_n_accepted": 385
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              4,
+              9,
+              43,
+              "Lia"
+            ],
+            "actual": [
+              4,
+              9,
+              43,
+              "Lia"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "incident timeline",
+          "answer": "48",
+          "timings": {
+            "cache_n": 63245,
+            "prompt_n": 33,
+            "prompt_ms": 251.294,
+            "prompt_per_token_ms": 7.614969696969697,
+            "prompt_per_second": 131.32028619863584,
+            "predicted_n": 98,
+            "predicted_ms": 1276.198,
+            "predicted_per_token_ms": 13.156680412371134,
+            "predicted_per_second": 76.00701458551103,
+            "draft_n": 96,
+            "draft_n_accepted": 74
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": 48,
+            "actual": 48
+          }
+        }
+      ],
+      "prompt_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+      "prefix": {
+        "cache_n": 0,
+        "prompt_n": 63240,
+        "prompt_ms": 100814.39,
+        "prompt_per_token_ms": 1.594155439595193,
+        "prompt_per_second": 627.2914015548772,
+        "predicted_n": 8,
+        "predicted_ms": 185.906,
+        "predicted_per_token_ms": 26.558,
+        "predicted_per_second": 37.65343775886738,
+        "draft_n": 5,
+        "draft_n_accepted": 5
+      },
+      "fresh_answer": "",
+      "saved": {
+        "id_slot": 0,
+        "filename": "hip-bulk-64-think-own.bin",
+        "n_saved": 63247,
+        "n_written": 1965904940,
+        "timings": {
+          "save_ms": 321.754
+        }
+      },
+      "restored": {
+        "id_slot": 0,
+        "filename": "hip-bulk-64-think-own.bin",
+        "n_restored": 63247,
+        "n_read": 1965904940,
+        "timings": {
+          "restore_ms": 873.045
+        }
+      }
+    }
+  },
+  "128/HIP v3": {
+    "direct": {
+      "name": "kproj-128-fresh-final",
+      "window": 131072,
+      "tasks": [
+        {
+          "kind": "code",
+          "name": "billing implementation",
+          "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return 0\n\n    # Rate and retry tables\n    if route == \"cedar\":\n        rate = \"D9\"\n        retry = \"R2\"\n    else:  # quartz\n        rate = \"M4\"\n        retry = \"R7\"\n\n    # Pricing tables\n    pricing = {\n        \"D9\": {\"free\": 5, \"step\": 4, \"price\": 7, \"setup\": 3, \"cap\": 41},\n        \"M4\": {\"free\": 2, \"step\": 3, \"price\": 5, \"setup\": 2, \"cap\": 30},\n    }\n\n    # Retry tables\n    retries_table = {\n        \"R2\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},\n        \"R7\": {\"limit\": 2, \"base\": 9, \"delay_cap\": 31},\n    }\n\n    # Release-43 overrides\n    overrides = {\n        \"D9\": {\"price\": 9},\n        \"M4\": {\"cap\": 24},\n        \"R7\": {\"limit\": 4},\n    }\n\n    # Apply overrides\n    p = dict(pricing[rate])\n    r = dict(retries_table[retry])\n\n    if rate in overrides:\n        p.update(overrides[rate])\n    if retry in overrides:\n        r.update(overrides[retry])\n\n    # Check retry validity\n    if retries < 0 or retries > r[\"limit\"]:\n        return 0\n\n    # Subtract free units\n    diff = units - p[\"free\"]\n    if diff <= 0:\n        return 0\n\n    # Round up to whole number of steps\n    steps = (diff + p[\"step\"] - 1) // p[\"step\"]\n\n    # Calculate charge\n    charge_val = p[\"setup\"] + steps * p[\"price\"]\n\n    # Cap at plan cap\n    if charge_val > p[\"cap\"]:\n        charge_val = p[\"cap\"]\n\n    return charge_val\n```",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 50,
+            "prompt_ms": 426.002,
+            "prompt_per_token_ms": 8.52004,
+            "prompt_per_second": 117.37034098431462,
+            "predicted_n": 494,
+            "predicted_ms": 6669.103,
+            "predicted_per_token_ms": 13.527592292089249,
+            "predicted_per_second": 73.92298484518834,
+            "draft_n": 436,
+            "draft_n_accepted": 384
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 154,
+            "total_cases": 154,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "retry implementation",
+          "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"cedar\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},   # R2\n        \"quartz\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},  # R7 with release-43 override\n    }\n\n    cfg = retry_config[route]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 48,
+            "prompt_ms": 379.854,
+            "prompt_per_token_ms": 7.913625,
+            "prompt_per_second": 126.36433998325674,
+            "predicted_n": 248,
+            "predicted_ms": 3544.602,
+            "predicted_per_token_ms": 14.350615384615384,
+            "predicted_per_second": 69.68342284973038,
+            "draft_n": 232,
+            "draft_n_accepted": 189
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 24,
+            "total_cases": 24,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "reader implementation",
+          "answer": "```python\ndef reader(minute):\n    minute = minute % 1440\n    # Reader teal opens at minute 1380, duration 120.\n    # Reader amber opens at minute 60, duration 90.\n    # Each reader window includes its start and excludes its end.\n    # If no window applies, return gray.\n    \n    # Check teal: [1380, 1380+120) = [1380, 1500)\n    # Since minute is normalized to [0, 1440), 1500 wraps around.\n    # Window is [1380, 1440) U [0, 60)\n    if (minute >= 1380) or (minute < 60):\n        return \"teal\"\n    \n    # Check amber: [60, 60+90) = [60, 150)\n    if 60 <= minute < 150:\n        return \"amber\"\n    \n    return \"gray\"\n```",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 47,
+            "prompt_ms": 379.538,
+            "prompt_per_token_ms": 8.07527659574468,
+            "prompt_per_second": 123.83476753315873,
+            "predicted_n": 252,
+            "predicted_ms": 3611.953,
+            "predicted_per_token_ms": 14.390250996015936,
+            "predicted_per_second": 69.4914911683513,
+            "draft_n": 236,
+            "draft_n_accepted": 192
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 56,
+            "total_cases": 56,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "pager implementation",
+          "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at minute 1350, ends at minute 375 the next day.\n    # Start inclusive, end exclusive.\n    # Nighttime is [1350, 1440) U [0, 375)\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    # tide: daytime=Ora, nighttime=Teo\n    # kiln: daytime=Ivo, nighttime=Uma\n\n    if route == \"cedar\":\n        # route cedar: pager tide\n        if is_night:\n            return \"Teo\"\n        else:\n            return \"Ora\"\n    elif route == \"quartz\":\n        # route quartz: pager kiln\n        if is_night:\n            return \"Uma\"\n        else:\n            return \"Ivo\"\n```",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 48,
+            "prompt_ms": 379.152,
+            "prompt_per_token_ms": 7.899,
+            "prompt_per_second": 126.598303582732,
+            "predicted_n": 273,
+            "predicted_ms": 3788.215,
+            "predicted_per_token_ms": 13.927261029411765,
+            "predicted_per_second": 71.80162688759745,
+            "draft_n": 248,
+            "draft_n_accepted": 210
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 56,
+            "total_cases": 56,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "json",
+          "name": "effective configuration",
+          "answer": "{\"cedar_unit_price\": 9, \"quartz_cap\": 24, \"quartz_retry_limit\": 4, \"cedar_retry_limit\": 3}",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 39,
+            "prompt_ms": 378.027,
+            "prompt_per_token_ms": 9.693,
+            "prompt_per_second": 103.16723408645414,
+            "predicted_n": 37,
+            "predicted_ms": 493.091,
+            "predicted_per_token_ms": 13.696972222222222,
+            "predicted_per_second": 73.008836097191,
+            "draft_n": 32,
+            "draft_n_accepted": 28
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              9,
+              24,
+              4,
+              3
+            ],
+            "actual": {
+              "cedar_unit_price": 9,
+              "quartz_cap": 24,
+              "quartz_retry_limit": 4,
+              "cedar_retry_limit": 3
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "cross-file invoices",
+          "answer": "[3, 12, 41, 24, 0]",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 88,
+            "prompt_ms": 508.033,
+            "prompt_per_token_ms": 5.7731022727272725,
+            "prompt_per_second": 173.2170941651428,
+            "predicted_n": 19,
+            "predicted_ms": 369.946,
+            "predicted_per_token_ms": 20.552555555555557,
+            "predicted_per_second": 48.6557497580728,
+            "draft_n": 24,
+            "draft_n_accepted": 12
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ],
+            "actual": [
+              3,
+              12,
+              41,
+              24,
+              0
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "retry boundary reasoning",
+          "answer": "[\n  -1,\n  9,\n  31,\n  31,\n  -1,\n  20,\n  18\n]",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 78,
+            "prompt_ms": 506.096,
+            "prompt_per_token_ms": 6.488410256410257,
+            "prompt_per_second": 154.12095728873572,
+            "predicted_n": 42,
+            "predicted_ms": 553.054,
+            "predicted_per_token_ms": 13.489121951219511,
+            "predicted_per_second": 74.13380971840002,
+            "draft_n": 36,
+            "draft_n_accepted": 32
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ],
+            "actual": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              20,
+              18
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "midnight handoffs",
+          "answer": "{\"-1\":\"gray\",\"59\":\"gray\",\"60\":\"amber\",\"149\":\"gray\",\"150\":\"gray\",\"1379\":\"gray\",\"1380\":\"teal\",\"1500\":\"gray\"}",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 64,
+            "prompt_ms": 396.126,
+            "prompt_per_token_ms": 6.18946875,
+            "prompt_per_second": 161.56475464877337,
+            "predicted_n": 51,
+            "predicted_ms": 674.696,
+            "predicted_per_token_ms": 13.493920000000001,
+            "predicted_per_second": 74.1074498737209,
+            "draft_n": 44,
+            "draft_n_accepted": 39
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ],
+            "actual": {
+              "-1": "gray",
+              "59": "gray",
+              "60": "amber",
+              "149": "gray",
+              "150": "gray",
+              "1379": "gray",
+              "1380": "teal",
+              "1500": "gray"
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "pager lookup",
+          "answer": "[\n  \"Teo\",\n  \"Uma\",\n  \"Ivo\",\n  \"Uma\",\n  \"Uma\"\n]",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 76,
+            "prompt_ms": 503.341,
+            "prompt_per_token_ms": 6.6229078947368425,
+            "prompt_per_second": 150.99107761934752,
+            "predicted_n": 31,
+            "predicted_ms": 492.569,
+            "predicted_per_token_ms": 16.418966666666666,
+            "predicted_per_second": 60.905172676315395,
+            "draft_n": 32,
+            "draft_n_accepted": 23
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ],
+            "actual": [
+              "Teo",
+              "Uma",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "missing information",
+          "answer": "null",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 37,
+            "prompt_ms": 378.687,
+            "prompt_per_token_ms": 10.234783783783785,
+            "prompt_per_second": 97.7060210675307,
+            "predicted_n": 2,
+            "predicted_ms": 62.022,
+            "predicted_per_token_ms": 62.022,
+            "predicted_per_second": 16.12331108316404,
+            "draft_n": 4,
+            "draft_n_accepted": 0
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": null,
+            "actual": null
+          }
+        },
+        {
+          "kind": "json",
+          "name": "archive conflict",
+          "answer": "{\"archived D9 unit price\": 4, \"current D9 unit price\": 9, \"actual production release\": 43, \"release captain\": \"Lia\"}",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 44,
+            "prompt_ms": 380.145,
+            "prompt_per_token_ms": 8.63965909090909,
+            "prompt_per_second": 115.74530771153113,
+            "predicted_n": 39,
+            "predicted_ms": 555.29,
+            "predicted_per_token_ms": 14.612894736842104,
+            "predicted_per_second": 68.4327108357795,
+            "draft_n": 36,
+            "draft_n_accepted": 29
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              4,
+              9,
+              43,
+              "Lia"
+            ],
+            "actual": {
+              "archived D9 unit price": 4,
+              "current D9 unit price": 9,
+              "actual production release": 43,
+              "release captain": "Lia"
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "incident timeline",
+          "answer": "{\n  \"minutes\": 48\n}",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 35,
+            "prompt_ms": 313.413,
+            "prompt_per_token_ms": 8.954657142857144,
+            "prompt_per_second": 111.673734018691,
+            "predicted_n": 12,
+            "predicted_ms": 185.899,
+            "predicted_per_token_ms": 16.89990909090909,
+            "predicted_per_second": 59.17191593284525,
+            "draft_n": 12,
+            "draft_n_accepted": 8
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": 48,
+            "actual": {
+              "minutes": 48
+            }
+          }
+        },
+        {
+          "kind": "prose",
+          "name": "incident handoff",
+          "answer": "IR-63 affected the settler worker, causing duplicate ledger entries. The root cause was replay messages losing their request_tag at the durable write boundary, allowing the retry path to skip the persisted tag check. The permanent fix enforces a persisted request_tag check before posting. No financial impact estimate was recorded.",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 58,
+            "prompt_ms": 393.706,
+            "prompt_per_token_ms": 6.788034482758621,
+            "prompt_per_second": 147.3180495090245,
+            "predicted_n": 63,
+            "predicted_ms": 1216.942,
+            "predicted_per_token_ms": 19.628096774193548,
+            "predicted_per_second": 50.947374648915066,
+            "draft_n": 80,
+            "draft_n_accepted": 42
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "criteria": {
+              "worker": true,
+              "duplicate": true,
+              "identifier": true,
+              "cause": true,
+              "permanent_check": true,
+              "unknown_impact": true,
+              "word_limit": true
+            },
+            "words": 49
+          }
+        }
+      ],
+      "prompt_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "prefix": {
+        "cache_n": 0,
+        "prompt_n": 128000,
+        "prompt_ms": 317072.92,
+        "prompt_per_token_ms": 2.4771321875,
+        "prompt_per_second": 403.6926269200158,
+        "predicted_n": 2,
+        "predicted_ms": 150.256,
+        "predicted_per_token_ms": 150.256,
+        "predicted_per_second": 6.655308273879246,
+        "draft_n": 4,
+        "draft_n_accepted": 0
+      },
+      "fresh_answer": "READY",
+      "saved": {
+        "id_slot": 0,
+        "filename": "kproj-128-fresh-final-own.bin",
+        "n_saved": 128001,
+        "n_written": 3138269704,
+        "timings": {
+          "save_ms": 630.828
+        }
+      },
+      "restored": {
+        "id_slot": 0,
+        "filename": "kproj-128-fresh-final-own.bin",
+        "n_restored": 128001,
+        "n_read": 3138269704,
+        "timings": {
+          "restore_ms": 885.031
+        }
+      },
+      "copy": {
+        "question_sha256": "9dfe1e313adc631a7e6081df58ea58c2a1215c4e108a69f59e3d0ac9b3c30279",
+        "expected_source_sha256": "3bb71fc4cc9495b72b2cd6d94c0125df196d198758da245ff65b3793f989ab60",
+        "output_cap": 512,
+        "runs": [
+          {
+            "timings": {
+              "cache_n": 128001,
+              "prompt_n": 1173,
+              "prompt_ms": 4798.169,
+              "prompt_per_token_ms": 4.0905106564364875,
+              "prompt_per_second": 244.46825445289653,
+              "predicted_n": 512,
+              "predicted_ms": 6361.641,
+              "predicted_per_token_ms": 12.44939530332681,
+              "predicted_per_second": 80.3251865359897,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 129174,
+              "total_tokens": 129686,
+              "prompt_tokens_details": {
+                "cached_tokens": 128001
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          },
+          {
+            "timings": {
+              "cache_n": 129170,
+              "prompt_n": 4,
+              "prompt_ms": 103.932,
+              "prompt_per_token_ms": 25.983,
+              "prompt_per_second": 38.48670284416734,
+              "predicted_n": 512,
+              "predicted_ms": 6318.238,
+              "predicted_per_token_ms": 12.364457925636009,
+              "predicted_per_second": 80.87697867665003,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 129174,
+              "total_tokens": 129686,
+              "prompt_tokens_details": {
+                "cached_tokens": 129170
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          },
+          {
+            "timings": {
+              "cache_n": 129170,
+              "prompt_n": 4,
+              "prompt_ms": 102.365,
+              "prompt_per_token_ms": 25.59125,
+              "prompt_per_second": 39.07585600547062,
+              "predicted_n": 512,
+              "predicted_ms": 6325.728,
+              "predicted_per_token_ms": 12.379115459882584,
+              "predicted_per_second": 80.78121601181714,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 129174,
+              "total_tokens": 129686,
+              "prompt_tokens_details": {
+                "cached_tokens": 129170
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          },
+          {
+            "timings": {
+              "cache_n": 129170,
+              "prompt_n": 4,
+              "prompt_ms": 102.132,
+              "prompt_per_token_ms": 25.533,
+              "prompt_per_second": 39.16500215407512,
+              "predicted_n": 512,
+              "predicted_ms": 6322.874,
+              "predicted_per_token_ms": 12.373530332681018,
+              "predicted_per_second": 80.81767879606647,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 129174,
+              "total_tokens": 129686,
+              "prompt_tokens_details": {
+                "cached_tokens": 129170
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          }
+        ]
+      }
+    },
+    "thinking": {
+      "name": "thinking-expanded-128-v3",
+      "window": 131072,
+      "tasks": [
+        {
+          "kind": "json",
+          "name": "effective configuration",
+          "answer": "[9, 24, 4, 3]",
+          "timings": {
+            "cache_n": 128036,
+            "prompt_n": 46,
+            "prompt_ms": 676.169,
+            "prompt_per_token_ms": 14.699326086956521,
+            "prompt_per_second": 68.03032969568258,
+            "predicted_n": 523,
+            "predicted_ms": 8551.153,
+            "predicted_per_token_ms": 16.381519157088125,
+            "predicted_per_second": 61.04439950963338,
+            "draft_n": 548,
+            "draft_n_accepted": 385
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              9,
+              24,
+              4,
+              3
+            ],
+            "actual": [
+              9,
+              24,
+              4,
+              3
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "cross-file invoices",
+          "answer": "[0, 21, 41, 24, 0]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 86,
+            "prompt_ms": 524.629,
+            "prompt_per_token_ms": 6.100337209302325,
+            "prompt_per_second": 163.92536440036673,
+            "predicted_n": 1713,
+            "predicted_ms": 27969.125,
+            "predicted_per_token_ms": 16.337105724299064,
+            "predicted_per_second": 61.210352486894024,
+            "draft_n": 1828,
+            "draft_n_accepted": 1255
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ],
+            "actual": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "retry boundary reasoning",
+          "answer": "[-1, 9, 31, 31, -1, 18, 18]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 76,
+            "prompt_ms": 507.409,
+            "prompt_per_token_ms": 6.676434210526316,
+            "prompt_per_second": 149.78055178366958,
+            "predicted_n": 617,
+            "predicted_ms": 9678.951,
+            "predicted_per_token_ms": 15.71258279220779,
+            "predicted_per_second": 63.64326051449171,
+            "draft_n": 632,
+            "draft_n_accepted": 458
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ],
+            "actual": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "midnight handoffs",
+          "answer": "[\"teal\",\"teal\",\"amber\",\"amber\",\"gray\",\"gray\",\"teal\",\"amber\"]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 62,
+            "prompt_ms": 397.906,
+            "prompt_per_token_ms": 6.41783870967742,
+            "prompt_per_second": 155.8156951641845,
+            "predicted_n": 1211,
+            "predicted_ms": 21761.132,
+            "predicted_per_token_ms": 17.98440661157025,
+            "predicted_per_second": 55.60372502680467,
+            "draft_n": 1424,
+            "draft_n_accepted": 854
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ],
+            "actual": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "pager lookup",
+          "answer": "[\"Teo\", \"Ora\", \"Ivo\", \"Uma\", \"Uma\"]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 74,
+            "prompt_ms": 507.449,
+            "prompt_per_token_ms": 6.857418918918919,
+            "prompt_per_second": 145.82746246420822,
+            "predicted_n": 887,
+            "predicted_ms": 14047.215,
+            "predicted_per_token_ms": 15.85464446952596,
+            "predicted_per_second": 63.07300059122039,
+            "draft_n": 920,
+            "draft_n_accepted": 656
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ],
+            "actual": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "missing information",
+          "answer": "null",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 35,
+            "prompt_ms": 318.593,
+            "prompt_per_token_ms": 9.102657142857144,
+            "prompt_per_second": 109.85803203460213,
+            "predicted_n": 235,
+            "predicted_ms": 3423.29,
+            "predicted_per_token_ms": 14.629444444444445,
+            "predicted_per_second": 68.35529563665362,
+            "draft_n": 224,
+            "draft_n_accepted": 178
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": null,
+            "actual": null
+          }
+        },
+        {
+          "kind": "json",
+          "name": "archive conflict",
+          "answer": "[4, 9, 43, \"Lia\"]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 42,
+            "prompt_ms": 379.975,
+            "prompt_per_token_ms": 9.047023809523811,
+            "prompt_per_second": 110.53358773603526,
+            "predicted_n": 514,
+            "predicted_ms": 8069.205,
+            "predicted_per_token_ms": 15.729444444444445,
+            "predicted_per_second": 63.57503620245117,
+            "draft_n": 528,
+            "draft_n_accepted": 382
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              4,
+              9,
+              43,
+              "Lia"
+            ],
+            "actual": [
+              4,
+              9,
+              43,
+              "Lia"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "incident timeline",
+          "answer": "48",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 33,
+            "prompt_ms": 315.885,
+            "prompt_per_token_ms": 9.572272727272727,
+            "prompt_per_second": 104.46839830951137,
+            "predicted_n": 90,
+            "predicted_ms": 1404.764,
+            "predicted_per_token_ms": 15.783865168539325,
+            "predicted_per_second": 63.355837706547156,
+            "draft_n": 92,
+            "draft_n_accepted": 66
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": 48,
+            "actual": 48
+          }
+        }
+      ],
+      "prompt_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "restored": {
+        "id_slot": 0,
+        "filename": "128000-think.bin",
+        "n_restored": 128047,
+        "n_read": 3296378540,
+        "timings": {
+          "restore_ms": 1183.294
+        }
+      }
+    }
+  },
+  "128/Fused HIP": {
+    "direct": {
+      "name": "hip-bulk-128-fresh",
+      "window": 131072,
+      "tasks": [
+        {
+          "kind": "code",
+          "name": "billing implementation",
+          "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return 0\n\n    # Determine rate and retry table for the route\n    if route == \"cedar\":\n        rate = \"D9\"\n        retry = \"R2\"\n    else:  # quartz\n        rate = \"M4\"\n        retry = \"R7\"\n\n    # Base pricing configuration\n    pricing = {\n        \"D9\": {\"free\": 5, \"step\": 4, \"price\": 7, \"setup\": 3, \"cap\": 41},\n        \"M4\": {\"free\": 2, \"step\": 3, \"price\": 5, \"setup\": 2, \"cap\": 30},\n    }\n\n    # Base retry configuration\n    retries_cfg = {\n        \"R2\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},\n        \"R7\": {\"limit\": 2, \"base\": 9, \"delay_cap\": 31},\n    }\n\n    # Apply release-43 overrides\n    # D9.price=9, M4.cap=24, R7.limit=4\n    if rate == \"D9\":\n        pricing[rate][\"price\"] = 9\n    if rate == \"M4\":\n        pricing[rate][\"cap\"] = 24\n    if retry == \"R7\":\n        retries_cfg[retry][\"limit\"] = 4\n\n    # Check retry validity\n    r_cfg = retries_cfg[retry]\n    if retries < 0 or retries > r_cfg[\"limit\"]:\n        return 0\n\n    # Calculate charge\n    p = pricing[rate]\n    diff = units - p[\"free\"]\n    if diff <= 0:\n        return 0\n\n    # Round up to whole number of steps\n    steps = (diff + p[\"step\"] - 1) // p[\"step\"]\n    total = p[\"setup\"] + steps * p[\"price\"]\n\n    # Cap at plan cap\n    if total > p[\"cap\"]:\n        total = p[\"cap\"]\n\n    return total\n```",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 50,
+            "prompt_ms": 439.788,
+            "prompt_per_token_ms": 8.79576,
+            "prompt_per_second": 113.69114209573704,
+            "predicted_n": 490,
+            "predicted_ms": 6666.114,
+            "predicted_per_token_ms": 13.632134969325152,
+            "predicted_per_second": 73.35608121913306,
+            "draft_n": 436,
+            "draft_n_accepted": 380
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 154,
+            "total_cases": 154,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "retry implementation",
+          "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"cedar\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},   # R2\n        \"quartz\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},  # R7 with release-43 override\n    }\n\n    cfg = retry_config[route]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 48,
+            "prompt_ms": 383.431,
+            "prompt_per_token_ms": 7.988145833333333,
+            "prompt_per_second": 125.18549621705078,
+            "predicted_n": 248,
+            "predicted_ms": 3541.184,
+            "predicted_per_token_ms": 14.336777327935224,
+            "predicted_per_second": 69.75068225768555,
+            "draft_n": 232,
+            "draft_n_accepted": 189
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 24,
+            "total_cases": 24,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "reader implementation",
+          "answer": "```python\ndef reader(minute):\n    minute = minute % 1440\n    # Reader teal opens at minute 1380, duration 120.\n    # Reader amber opens at minute 60, duration 90.\n    # Each reader window includes its start and excludes its end.\n    # If no window applies, return gray.\n    if 1380 <= minute < 1500:\n        return \"teal\"\n    if 60 <= minute < 150:\n        return \"amber\"\n    return \"gray\"\n```",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 47,
+            "prompt_ms": 384.518,
+            "prompt_per_token_ms": 8.181234042553191,
+            "prompt_per_second": 122.23094887625548,
+            "predicted_n": 134,
+            "predicted_ms": 1893.791,
+            "predicted_per_token_ms": 14.23903007518797,
+            "predicted_per_second": 70.22950262198944,
+            "draft_n": 124,
+            "draft_n_accepted": 102
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "passed_cases": 52,
+            "total_cases": 56,
+            "failures": [
+              [
+                [
+                  0
+                ],
+                "teal"
+              ],
+              [
+                [
+                  59
+                ],
+                "teal"
+              ],
+              [
+                [
+                  1440
+                ],
+                "teal"
+              ],
+              [
+                [
+                  1499
+                ],
+                "teal"
+              ]
+            ],
+            "error": ""
+          }
+        },
+        {
+          "kind": "code",
+          "name": "pager implementation",
+          "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at 1350, ends at 375 (next day)\n    # Start inclusive, end exclusive\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    if route == \"cedar\":\n        # tide: daytime=Ora, nighttime=Teo\n        return \"Teo\" if is_night else \"Ora\"\n    else:  # route == \"quartz\"\n        # kiln: daytime=Ivo, nighttime=Uma\n        return \"Uma\" if is_night else \"Ivo\"\n```",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 48,
+            "prompt_ms": 384.329,
+            "prompt_per_token_ms": 8.006854166666667,
+            "prompt_per_second": 124.89299532431849,
+            "predicted_n": 211,
+            "predicted_ms": 2821.564,
+            "predicted_per_token_ms": 13.436019047619046,
+            "predicted_per_second": 74.42680726008696,
+            "draft_n": 184,
+            "draft_n_accepted": 164
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "passed_cases": 56,
+            "total_cases": 56,
+            "failures": [],
+            "error": ""
+          }
+        },
+        {
+          "kind": "json",
+          "name": "effective configuration",
+          "answer": "{\"cedar_unit_price\": 9, \"quartz_cap\": 24, \"quartz_retry_limit\": 4, \"cedar_retry_limit\": 3}",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 39,
+            "prompt_ms": 381.064,
+            "prompt_per_token_ms": 9.770871794871795,
+            "prompt_per_second": 102.34501291121701,
+            "predicted_n": 37,
+            "predicted_ms": 491.09,
+            "predicted_per_token_ms": 13.641388888888889,
+            "predicted_per_second": 73.30631859740578,
+            "draft_n": 32,
+            "draft_n_accepted": 28
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              9,
+              24,
+              4,
+              3
+            ],
+            "actual": {
+              "cedar_unit_price": 9,
+              "quartz_cap": 24,
+              "quartz_retry_limit": 4,
+              "cedar_retry_limit": 3
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "cross-file invoices",
+          "answer": "[3, 12, 41, 24, 0]",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 88,
+            "prompt_ms": 522.529,
+            "prompt_per_token_ms": 5.937829545454545,
+            "prompt_per_second": 168.4117053790316,
+            "predicted_n": 19,
+            "predicted_ms": 427.854,
+            "predicted_per_token_ms": 23.769666666666666,
+            "predicted_per_second": 42.07042589294479,
+            "draft_n": 28,
+            "draft_n_accepted": 11
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ],
+            "actual": [
+              3,
+              12,
+              41,
+              24,
+              0
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "retry boundary reasoning",
+          "answer": "[\n  -1,\n  9,\n  31,\n  31,\n  -1,\n  20,\n  18\n]",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 78,
+            "prompt_ms": 510.631,
+            "prompt_per_token_ms": 6.546551282051282,
+            "prompt_per_second": 152.75218308328326,
+            "predicted_n": 42,
+            "predicted_ms": 613.686,
+            "predicted_per_token_ms": 14.967951219512196,
+            "predicted_per_second": 66.80941067581792,
+            "draft_n": 40,
+            "draft_n_accepted": 31
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ],
+            "actual": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              20,
+              18
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "midnight handoffs",
+          "answer": "{\"-1\":\"gray\",\"59\":\"gray\",\"60\":\"amber\",\"149\":\"gray\",\"150\":\"gray\",\"1379\":\"gray\",\"1380\":\"teal\",\"1500\":\"gray\"}",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 64,
+            "prompt_ms": 399.762,
+            "prompt_per_token_ms": 6.24628125,
+            "prompt_per_second": 160.09525667772326,
+            "predicted_n": 51,
+            "predicted_ms": 678.253,
+            "predicted_per_token_ms": 13.56506,
+            "predicted_per_second": 73.71880404509821,
+            "draft_n": 44,
+            "draft_n_accepted": 39
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ],
+            "actual": {
+              "-1": "gray",
+              "59": "gray",
+              "60": "amber",
+              "149": "gray",
+              "150": "gray",
+              "1379": "gray",
+              "1380": "teal",
+              "1500": "gray"
+            }
+          }
+        },
+        {
+          "kind": "json",
+          "name": "pager lookup",
+          "answer": "[\n  \"Teo\",\n  \"Uma\",\n  \"Ivo\",\n  \"Uma\",\n  \"Uma\"\n]",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 76,
+            "prompt_ms": 507.611,
+            "prompt_per_token_ms": 6.679092105263158,
+            "prompt_per_second": 149.72094773359916,
+            "predicted_n": 31,
+            "predicted_ms": 492.036,
+            "predicted_per_token_ms": 16.4012,
+            "predicted_per_second": 60.97114845255226,
+            "draft_n": 32,
+            "draft_n_accepted": 23
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ],
+            "actual": [
+              "Teo",
+              "Uma",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "missing information",
+          "answer": "null",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 37,
+            "prompt_ms": 381.763,
+            "prompt_per_token_ms": 10.317918918918918,
+            "prompt_per_second": 96.91876897446846,
+            "predicted_n": 2,
+            "predicted_ms": 62.266,
+            "predicted_per_token_ms": 62.266,
+            "predicted_per_second": 16.060129123438152,
+            "draft_n": 4,
+            "draft_n_accepted": 0
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": null,
+            "actual": null
+          }
+        },
+        {
+          "kind": "json",
+          "name": "archive conflict",
+          "answer": "[4, 9, 43, \"Lia\"]",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 44,
+            "prompt_ms": 381.658,
+            "prompt_per_token_ms": 8.674045454545455,
+            "prompt_per_second": 115.286460653255,
+            "predicted_n": 15,
+            "predicted_ms": 308.0,
+            "predicted_per_token_ms": 22.0,
+            "predicted_per_second": 45.45454545454545,
+            "draft_n": 20,
+            "draft_n_accepted": 10
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              4,
+              9,
+              43,
+              "Lia"
+            ],
+            "actual": [
+              4,
+              9,
+              43,
+              "Lia"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "incident timeline",
+          "answer": "{\n  \"minutes\": 48\n}",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 35,
+            "prompt_ms": 318.879,
+            "prompt_per_token_ms": 9.110828571428572,
+            "prompt_per_second": 109.7595012528263,
+            "predicted_n": 12,
+            "predicted_ms": 186.736,
+            "predicted_per_token_ms": 16.976,
+            "predicted_per_second": 58.906691800188504,
+            "draft_n": 12,
+            "draft_n_accepted": 8
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": false,
+            "expected": 48,
+            "actual": {
+              "minutes": 48
+            }
+          }
+        },
+        {
+          "kind": "prose",
+          "name": "incident handoff",
+          "answer": "IR-63 affected the settler worker, causing duplicate ledger entries. The root cause was replay messages losing their request_tag at the durable write boundary, allowing the retry path to skip the persisted tag check. The permanent fix ensures retries validate the persisted request_tag before posting. No financial impact estimate was recorded.",
+          "timings": {
+            "cache_n": 128003,
+            "prompt_n": 58,
+            "prompt_ms": 397.235,
+            "prompt_per_token_ms": 6.848879310344828,
+            "prompt_per_second": 146.0092892116757,
+            "predicted_n": 63,
+            "predicted_ms": 1038.825,
+            "predicted_per_token_ms": 16.755241935483873,
+            "predicted_per_second": 59.68281471855221,
+            "draft_n": 68,
+            "draft_n_accepted": 45
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "criteria": {
+              "worker": true,
+              "duplicate": true,
+              "identifier": true,
+              "cause": true,
+              "permanent_check": true,
+              "unknown_impact": true,
+              "word_limit": true
+            },
+            "words": 50
+          }
+        }
+      ],
+      "prompt_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "prefix": {
+        "cache_n": 0,
+        "prompt_n": 128000,
+        "prompt_ms": 261895.354,
+        "prompt_per_token_ms": 2.046057453125,
+        "prompt_per_second": 488.7448289747057,
+        "predicted_n": 2,
+        "predicted_ms": 147.786,
+        "predicted_per_token_ms": 147.786,
+        "predicted_per_second": 6.766540809007619,
+        "draft_n": 4,
+        "draft_n_accepted": 0
+      },
+      "fresh_answer": "READY",
+      "saved": {
+        "id_slot": 0,
+        "filename": "hip-bulk-128-fresh-own.bin",
+        "n_saved": 128001,
+        "n_written": 3138269704,
+        "timings": {
+          "save_ms": 566.028
+        }
+      },
+      "restored": {
+        "id_slot": 0,
+        "filename": "hip-bulk-128-fresh-own.bin",
+        "n_restored": 128001,
+        "n_read": 3138269704,
+        "timings": {
+          "restore_ms": 1231.764
+        }
+      },
+      "copy": {
+        "question_sha256": "9dfe1e313adc631a7e6081df58ea58c2a1215c4e108a69f59e3d0ac9b3c30279",
+        "expected_source_sha256": "3bb71fc4cc9495b72b2cd6d94c0125df196d198758da245ff65b3793f989ab60",
+        "output_cap": 512,
+        "runs": [
+          {
+            "timings": {
+              "cache_n": 128001,
+              "prompt_n": 1173,
+              "prompt_ms": 3803.814,
+              "prompt_per_token_ms": 3.2428081841432226,
+              "prompt_per_second": 308.3746997092918,
+              "predicted_n": 512,
+              "predicted_ms": 6327.104,
+              "predicted_per_token_ms": 12.381808219178083,
+              "predicted_per_second": 80.76364795015223,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 129174,
+              "total_tokens": 129686,
+              "prompt_tokens_details": {
+                "cached_tokens": 128001
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          },
+          {
+            "timings": {
+              "cache_n": 129170,
+              "prompt_n": 4,
+              "prompt_ms": 102.968,
+              "prompt_per_token_ms": 25.742,
+              "prompt_per_second": 38.84702043353275,
+              "predicted_n": 512,
+              "predicted_ms": 6318.775,
+              "predicted_per_token_ms": 12.36550880626223,
+              "predicted_per_second": 80.87010536061183,
+              "draft_n": 408,
+              "draft_n_accepted": 408
+            },
+            "usage": {
+              "completion_tokens": 512,
+              "prompt_tokens": 129174,
+              "total_tokens": 129686,
+              "prompt_tokens_details": {
+                "cached_tokens": 129170
+              }
+            },
+            "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+            "exact_source_prefix": true,
+            "answer_characters": 1365,
+            "finish": "length"
+          }
+        ]
+      }
+    },
+    "thinking": {
+      "name": "hip-bulk-128-think",
+      "window": 131072,
+      "tasks": [
+        {
+          "kind": "json",
+          "name": "effective configuration",
+          "answer": "[9, 24, 4, 3]",
+          "timings": {
+            "cache_n": 128036,
+            "prompt_n": 46,
+            "prompt_ms": 573.733,
+            "prompt_per_token_ms": 12.47245652173913,
+            "prompt_per_second": 80.1766675439621,
+            "predicted_n": 483,
+            "predicted_ms": 6695.703,
+            "predicted_per_token_ms": 13.8915,
+            "predicted_per_second": 71.98646654428967,
+            "draft_n": 444,
+            "draft_n_accepted": 371
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              9,
+              24,
+              4,
+              3
+            ],
+            "actual": [
+              9,
+              24,
+              4,
+              3
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "cross-file invoices",
+          "answer": "[0, 21, 41, 24, 0]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 86,
+            "prompt_ms": 519.977,
+            "prompt_per_token_ms": 6.046244186046511,
+            "prompt_per_second": 165.3919307969391,
+            "predicted_n": 1654,
+            "predicted_ms": 26734.661,
+            "predicted_per_token_ms": 16.17341863278887,
+            "predicted_per_second": 61.82984702891875,
+            "draft_n": 1768,
+            "draft_n_accepted": 1211
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ],
+            "actual": [
+              0,
+              21,
+              41,
+              24,
+              0
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "retry boundary reasoning",
+          "answer": "[-1, 9, 31, 31, -1, 18, 18]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 76,
+            "prompt_ms": 510.493,
+            "prompt_per_token_ms": 6.717013157894737,
+            "prompt_per_second": 148.87569467162135,
+            "predicted_n": 644,
+            "predicted_ms": 10146.888,
+            "predicted_per_token_ms": 15.780541213063765,
+            "predicted_per_second": 63.369182748444636,
+            "draft_n": 672,
+            "draft_n_accepted": 475
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ],
+            "actual": [
+              -1,
+              9,
+              31,
+              31,
+              -1,
+              18,
+              18
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "midnight handoffs",
+          "answer": "[\"teal\", \"teal\", \"amber\", \"amber\", \"gray\", \"gray\", \"teal\", \"amber\"]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 62,
+            "prompt_ms": 402.685,
+            "prompt_per_token_ms": 6.49491935483871,
+            "prompt_per_second": 153.96649986962515,
+            "predicted_n": 869,
+            "predicted_ms": 15135.93,
+            "predicted_per_token_ms": 17.43770737327189,
+            "predicted_per_second": 57.34698825906303,
+            "draft_n": 1004,
+            "draft_n_accepted": 618
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ],
+            "actual": [
+              "teal",
+              "teal",
+              "amber",
+              "amber",
+              "gray",
+              "gray",
+              "teal",
+              "amber"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "pager lookup",
+          "answer": "[\"Teo\", \"Ora\", \"Ivo\", \"Uma\", \"Uma\"]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 74,
+            "prompt_ms": 509.774,
+            "prompt_per_token_ms": 6.888837837837838,
+            "prompt_per_second": 145.16236606810077,
+            "predicted_n": 841,
+            "predicted_ms": 13761.864,
+            "predicted_per_token_ms": 16.38317142857143,
+            "predicted_per_second": 61.03824307521133,
+            "draft_n": 912,
+            "draft_n_accepted": 612
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ],
+            "actual": [
+              "Teo",
+              "Ora",
+              "Ivo",
+              "Uma",
+              "Uma"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "missing information",
+          "answer": "null",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 35,
+            "prompt_ms": 320.921,
+            "prompt_per_token_ms": 9.169171428571428,
+            "prompt_per_second": 109.06110849710677,
+            "predicted_n": 231,
+            "predicted_ms": 3326.713,
+            "predicted_per_token_ms": 14.463969565217392,
+            "predicted_per_second": 69.13731361857785,
+            "draft_n": 220,
+            "draft_n_accepted": 176
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": null,
+            "actual": null
+          }
+        },
+        {
+          "kind": "json",
+          "name": "archive conflict",
+          "answer": "[4, 9, 43, \"Lia\"]",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 42,
+            "prompt_ms": 381.595,
+            "prompt_per_token_ms": 9.08559523809524,
+            "prompt_per_second": 110.06433522451815,
+            "predicted_n": 526,
+            "predicted_ms": 7923.174,
+            "predicted_per_token_ms": 15.09176,
+            "predicted_per_second": 66.26132406028191,
+            "draft_n": 524,
+            "draft_n_accepted": 394
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": [
+              4,
+              9,
+              43,
+              "Lia"
+            ],
+            "actual": [
+              4,
+              9,
+              43,
+              "Lia"
+            ]
+          }
+        },
+        {
+          "kind": "json",
+          "name": "incident timeline",
+          "answer": "48",
+          "timings": {
+            "cache_n": 128045,
+            "prompt_n": 33,
+            "prompt_ms": 319.426,
+            "prompt_per_token_ms": 9.679575757575757,
+            "prompt_per_second": 103.31031287371722,
+            "predicted_n": 90,
+            "predicted_ms": 1389.398,
+            "predicted_per_token_ms": 15.611213483146066,
+            "predicted_per_second": 64.05651944223325,
+            "draft_n": 92,
+            "draft_n_accepted": 66
+          },
+          "finish": "stop",
+          "verdict": {
+            "passed": true,
+            "expected": 48,
+            "actual": 48
+          }
+        }
+      ],
+      "prompt_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+      "prefix": {
+        "cache_n": 0,
+        "prompt_n": 128040,
+        "prompt_ms": 261451.48,
+        "prompt_per_token_ms": 2.04195157763199,
+        "prompt_per_second": 489.72757775171135,
+        "predicted_n": 8,
+        "predicted_ms": 199.07,
+        "predicted_per_token_ms": 28.43857142857143,
+        "predicted_per_second": 35.16351032300196,
+        "draft_n": 5,
+        "draft_n_accepted": 5
+      },
+      "fresh_answer": "",
+      "saved": {
+        "id_slot": 0,
+        "filename": "hip-bulk-128-think-own.bin",
+        "n_saved": 128047,
+        "n_written": 3296378540,
+        "timings": {
+          "save_ms": 663.891
+        }
+      },
+      "restored": {
+        "id_slot": 0,
+        "filename": "hip-bulk-128-think-own.bin",
+        "n_restored": 128047,
+        "n_read": 3296378540,
+        "timings": {
+          "restore_ms": 1209.463
+        }
+      }
+    }
+  }
+}

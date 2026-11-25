@@ -1,0 +1,222 @@
+diff --git a/ggml/src/ggml-hip/rdna3/native.hpp b/ggml/src/ggml-hip/rdna3/native.hpp
+--- a/ggml/src/ggml-hip/rdna3/native.hpp
++++ b/ggml/src/ggml-hip/rdna3/native.hpp
+@@ -20,6 +20,9 @@
+         const char *value = std::getenv("GGML_RDNA3_PREFILL");
+         if (value && std::strcmp(value, "3") == 0) return 3;
+         if (value && std::strcmp(value, "5") == 0) return 5;
++        if (value && std::strcmp(value, "12") == 0) return 12;
++        if (value && std::strcmp(value, "17") == 0) return 17;
++        if (value && std::strcmp(value, "18") == 0) return 18;
+         return 0;
+     }();
+     return mode;
+diff --git a/ggml/src/ggml-hip/rdna3/decode.hip b/ggml/src/ggml-hip/rdna3/decode.hip
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -225,6 +225,7 @@
+ }
+ 
+ #include "prefill.cuh"
++#include "tile-prefill.cuh"
+ 
+ template <int waves, int G>
+ void launch(RdnaAttention in, float *partial, float *stats, int splits, int repeats, hipStream_t stream) {
+@@ -240,6 +241,12 @@
+         const int splits = rdna_split_count(in.n, in.nq);
+         if (rdna_prefill_mode() == 3)
+             dispatch_prefill<16, false>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 12)
++            run_bulk_tile<false,false>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 17)
++            run_bulk_tile<true,false>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 18)
++            run_bulk_tile<false,true>(in, partial, stats, splits, stream);
+         else if (rdna_prefill_mode() == 5)
+             dispatch_coop<8, 2>(in, partial, stats, splits, stream);
+         else
+diff --git a/ggml/src/ggml-hip/rdna3/tile-prefill.cuh b/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
+new file mode 100644
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
+@@ -0,0 +1,180 @@
++// Score several consecutive WMMA key tiles before updating the online softmax.
++// A configurable fraction of each query resides in LDS to bound register spills.
++template <bool precise, bool reg_probability>
++__global__ __launch_bounds__(256) void bulk_tile(RdnaAttention in, float * partial, float * stats) {
++    constexpr int    W = 8, T = 32, shared_d = 128;
++    constexpr int    queries   = W * 16;
++    constexpr int    fragments = T / 16;
++    __shared__ H     data[T * stride], query[shared_d ? queries : 1][shared_d ? shared_d + 8 : 1];
++    __shared__ H     probability[reg_probability ? 1 : W][reg_probability ? 1 : 16][reg_probability ? 1 : T + 8];
++    __shared__ float factors[W][16];
++    const int        lane = threadIdx.x % 32, wave = threadIdx.x / 32, col = lane % 16;
++    const int        kvh = blockIdx.x % kv_heads, group = blockIdx.x / kv_heads, split = blockIdx.y, splits = gridDim.y;
++    const int        h = group * queries + wave * 16 + col, qi = h / sharing;
++    if constexpr (shared_d) {
++        for (int i = threadIdx.x; i < queries * shared_d; i += W * 32) {
++            const int l = i / shared_d, gh = group * queries + l;
++            const int d = i % shared_d;
++            query[l][d] =
++                gh < in.nq * sharing ?
++                    H(in.q[size_t(gh / sharing) * in.q_token + (kvh * sharing + gh % sharing) * in.q_head + d]) :
++                    H(0);
++        }
++    }
++    H16 qr[(D - shared_d) / 16];
++#pragma unroll
++    for (int d = shared_d; d < D; d += 16) {
++#pragma unroll
++        for (int j = 0; j < 16; ++j) {
++            qr[(d - shared_d) / 16][j] =
++                qi < in.nq ? H(in.q[size_t(qi) * in.q_token + (kvh * sharing + h % sharing) * in.q_head + d + j]) :
++                             H(0);
++        }
++    }
++    F8        acc[D / 16]{};
++    float     mx = -INFINITY, denom = 0;
++    const int tiles = (in.n + T - 1) / T;
++    for (int start = (split * tiles / splits) * T; start < ((split + 1) * tiles / splits) * T; start += T) {
++        expand<true, T, W * 32>(in.k, data, start, in.n, kvh, in.k_token, in.k_head);
++        __syncthreads();
++        F8 scores[fragments]{};
++#pragma unroll
++        for (int f = 0; f < D / 16; ++f) {
++            H16 q;
++            if (f < shared_d / 16) {
++                q = load<H16>(&query[wave * 16 + col][f * 16]);
++            } else {
++                q = qr[f - shared_d / 16];
++            }
++#pragma unroll
++            for (int s = 0; s < fragments; ++s) {
++                scores[s] = mma(load<H16>(data + (s * 16 + col) * stride + f * 16), q, scores[s]);
++            }
++        }
++        float next = mx;
++#pragma unroll
++        for (int s = 0; s < fragments; ++s) {
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                const int   t    = start + 16 * s + 2 * j + lane / 16;
++                const float bias = (t < in.n && qi < in.nq) ?
++                                       (in.mask ? float(in.mask[size_t(qi) * in.mask_stride + t]) :
++                                                  (t <= in.n - in.nq + qi ? 0.f : -INFINITY)) :
++                                       -INFINITY;
++                scores[s][j]     = scores[s][j] * in.scale + bias;
++                next             = fmaxf(next, scores[s][j]);
++            }
++        }
++        next                    = fmaxf(next, __shfl_xor(next, 16));
++        const float factor      = isfinite(next) ? expf(mx - next) : 0.f;
++        const bool  needs_scale = !__all(factor == 1.f);
++        H16         prob_frag[reg_probability ? fragments : 1];
++        float       sum = 0;
++#pragma unroll
++        for (int s = 0; s < fragments; ++s) {
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                const float p    = isfinite(next) ? expf(scores[s][j] - next) : 0.f;
++                const H     high = H(p);
++                if constexpr (reg_probability) {
++                    const unsigned own      = __builtin_bit_cast(unsigned short, high);
++                    const unsigned peer     = __shfl_xor(own, 16);
++                    const unsigned pair     = lane < 16 ? own | (peer << 16) : peer | (own << 16);
++                    using Pair              = H __attribute__((ext_vector_type(2)));
++                    Pair halves             = __builtin_bit_cast(Pair, pair);
++                    prob_frag[s][2 * j]     = halves[0];
++                    prob_frag[s][2 * j + 1] = halves[1];
++                } else {
++                    probability[wave][col][s * 16 + j * 2 + lane / 16] = high;
++                }
++                if constexpr (precise) {
++                    scores[s][j] = p - float(high);
++                }
++                sum += p;
++            }
++        }
++        denom = denom * factor + (sum + __shfl_xor(sum, 16));
++        mx    = next;
++        if (lane < 16) {
++            factors[wave][col] = factor;
++        }
++        __syncthreads();
++        expand<false, T, W * 32>(in.v, data, start, in.n, kvh, in.v_token, in.v_head);
++        __syncthreads();
++#pragma unroll
++        for (int d = 0; d < D; d += 16) {
++            F8 a = acc[d / 16];
++            if (needs_scale) {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    a[j] *= factors[wave][2 * j + lane / 16];
++                }
++            }
++#pragma unroll
++            for (int s = 0; s < fragments; ++s) {
++                H16 v;
++#pragma unroll
++                for (int j = 0; j < 16; ++j) {
++                    v[j] = data[(s * 16 + j) * stride + d + col];
++                }
++                H16 weights;
++                if constexpr (reg_probability) {
++                    weights = prob_frag[s];
++                } else {
++                    weights = load<H16>(&probability[wave][col][16 * s]);
++                }
++                a = mma(weights, v, a);
++            }
++            acc[d / 16] = a;
++        }
++        if constexpr (precise) {
++            __syncthreads();
++#pragma unroll
++            for (int s = 0; s < fragments; ++s) {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    probability[wave][col][s * 16 + j * 2 + lane / 16] = H(scores[s][j]);
++                }
++            }
++            __syncthreads();
++#pragma unroll
++            for (int d = 0; d < D; d += 16) {
++                F8 a = acc[d / 16];
++#pragma unroll
++                for (int s = 0; s < fragments; ++s) {
++                    H16 v;
++#pragma unroll
++                    for (int j = 0; j < 16; ++j) {
++                        v[j] = data[(s * 16 + j) * stride + d + col];
++                    }
++                    a = mma(load<H16>(&probability[wave][col][16 * s]), v, a);
++                }
++                acc[d / 16] = a;
++            }
++        }
++        __syncthreads();
++    }
++    if (lane < 16 && qi < in.nq) {
++        size_t idx     = (size_t(qi * heads + kvh * sharing + h % sharing) * splits + split) * 2;
++        stats[idx]     = mx;
++        stats[idx + 1] = denom;
++    }
++#pragma unroll
++    for (int j = 0; j < 8; ++j) {
++        const int z = group * queries + wave * 16 + 2 * j + lane / 16;
++        if (z < in.nq * sharing) {
++            size_t idx = (size_t(z / sharing * heads + kvh * sharing + z % sharing) * splits + split) * D;
++#pragma unroll
++            for (int d = 0; d < D; d += 16) {
++                partial[idx + d + col] = acc[d / 16][j];
++            }
++        }
++    }
++}
++
++template <bool precise, bool reg_probability>
++void run_bulk_tile(RdnaAttention in, float * partial, float * stats, int splits, hipStream_t stream) {
++    constexpr int waves  = 8;
++    const int     groups = (in.nq * sharing + waves * 16 - 1) / (waves * 16);
++    bulk_tile<precise, reg_probability><<<dim3(groups * kv_heads, splits), waves * 32, 0, stream>>>(in, partial, stats);
++}

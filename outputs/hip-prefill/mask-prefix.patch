@@ -1,0 +1,170 @@
+diff --git a/ggml/src/ggml-hip/rdna3/prefill.cuh b/ggml/src/ggml-hip/rdna3/prefill.cuh
+--- a/ggml/src/ggml-hip/rdna3/prefill.cuh
++++ b/ggml/src/ggml-hip/rdna3/prefill.cuh
+@@ -1,6 +1,47 @@
++// A row can use one integer when all mask entries up to a boundary are zero
++// and the remaining entries are negative infinity. Keep the full mask for
++// other rows, including finite bias, holes, and noncausal patterns.
++static __global__ __launch_bounds__(256) void compress_mask(RdnaAttention in) {
++    const int row = blockIdx.x;
++    const _Float16 *mask = in.mask + size_t(row) * in.mask_stride;
++    int last_zero = -1, first_hidden = in.n;
++    for (int key = threadIdx.x; key < in.n; key += 256) {
++        unsigned short bits = __builtin_bit_cast(unsigned short, mask[key]);
++        if ((bits & 0x7fff) == 0) {
++            last_zero = key;
++        } else if (bits == 0xfc00) {
++            first_hidden = min(first_hidden, key);
++        } else {
++            first_hidden = -1;
++        }
++    }
++#pragma unroll
++    for (int step = 16; step; step /= 2) {
++        last_zero = max(last_zero, __shfl_xor(last_zero, step));
++        first_hidden = min(first_hidden, __shfl_xor(first_hidden, step));
++    }
++    __shared__ int last[8], first[8];
++    const int lane = threadIdx.x % 32;
++    if (lane == 0) {
++        last[threadIdx.x / 32] = last_zero;
++        first[threadIdx.x / 32] = first_hidden;
++    }
++    __syncthreads();
++    if (threadIdx.x < 32) {
++        last_zero = lane < 8 ? last[lane] : -1;
++        first_hidden = lane < 8 ? first[lane] : in.n;
++#pragma unroll
++        for (int step = 4; step; step /= 2) {
++            last_zero = max(last_zero, __shfl_xor(last_zero, step));
++            first_hidden = min(first_hidden, __shfl_xor(first_hidden, step));
++        }
++        if (lane == 0) in.mask_prefix[row] = last_zero < first_hidden ? last_zero + 1 : -1;
++    }
++}
++
+ // Each wave computes a 16-query by 16-key score tile. Its 16 output
+ // fragments stay in registers across the KV split.
+-template <int waves, bool lds_q>
++template <int waves, bool lds_q, bool compressed = false>
+ __global__ __launch_bounds__(waves * 32) void prefill(RdnaAttention in, float * partial, float * stats) {
+     constexpr int    tile = 16, threads = waves * 32, Q = waves * 16;
+     __shared__ H     data[tile * stride], queries[lds_q ? Q : 1][lds_q ? D + 8 : 1];
+@@ -9,6 +50,7 @@
+     const int        tid = threadIdx.x, lane = tid % 32, wave = tid / 32, col = lane % 16;
+     const int        kvh = blockIdx.x % kv_heads, group = blockIdx.x / kv_heads, split = blockIdx.y, splits = gridDim.y;
+     const int        h = group * Q + wave * 16 + col, qi = h / sharing;
++    const int visible = compressed && qi < in.nq ? in.mask_prefix[qi] : 0;
+     H16              qreg[lds_q ? 1 : D / 16];
+     if constexpr (lds_q) {
+         for (int i = tid; i < Q * D; i += threads) {
+@@ -48,6 +90,24 @@
+             dot = mma(a, b, dot);
+         }
+         float m = maxlog;
++        if constexpr (compressed) {
++            if (__all(visible >= start + tile)) {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    dot[j] *= in.scale;
++                    m = fmaxf(m, dot[j]);
++                }
++            } else {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    const int t = start + 2*j + lane/16;
++                    const float bias = visible >= 0 ? (t < visible ? 0.f : -INFINITY) :
++                        (t < in.n ? float(in.mask[size_t(qi)*in.mask_stride+t]) : -INFINITY);
++                    dot[j] = dot[j]*in.scale + bias;
++                    m = fmaxf(m,dot[j]);
++                }
++            }
++        } else {
+ #pragma unroll
+         for (int j = 0; j < 8; ++j) {
+             const int   t    = start + 2 * j + lane / 16;
+@@ -56,6 +116,7 @@
+                                                           -INFINITY;
+             dot[j]           = dot[j] * in.scale + bias;
+             m                = fmaxf(m, dot[j]);
++        }
+         }
+         m                  = fmaxf(m, __shfl_xor(m, 16));
+         const float factor = isfinite(m) ? expf(maxlog - m) : 0.f;
+@@ -226,8 +287,8 @@
+     cooperative<W, P><<<dim3(groups * kv_heads, splits), W * 32, 0, stream>>>(in, partial, stats);
+ }
+ 
+-template <int W, bool S>
++template <int W, bool S, bool compressed = false>
+ void dispatch_prefill(RdnaAttention in, float * partial, float * stats, int splits, hipStream_t stream) {
+     int groups = (in.nq * sharing + W * 16 - 1) / (W * 16);
+-    prefill<W, S><<<dim3(groups * kv_heads, splits), W * 32, 0, stream>>>(in, partial, stats);
+-}
++    prefill<W, S, compressed><<<dim3(groups * kv_heads, splits), W * 32, 0, stream>>>(in, partial, stats);
++}
+diff --git a/ggml/src/ggml-hip/rdna3/native.hpp b/ggml/src/ggml-hip/rdna3/native.hpp
+--- a/ggml/src/ggml-hip/rdna3/native.hpp
++++ b/ggml/src/ggml-hip/rdna3/native.hpp
+@@ -14,7 +14,15 @@
+     int n, nq;
+     size_t q_token, q_head, k_token, k_head, v_token, v_head, mask_stride;
+     float scale;
++    int *mask_prefix = nullptr;
+ };
++inline bool rdna_mask_prefix() {
++    static const bool enabled = [] {
++        const char *value = std::getenv("GGML_RDNA3_MASK_PREFIX");
++        return value && std::strcmp(value, "1") == 0;
++    }();
++    return enabled;
++}
+ inline int rdna_prefill_mode() {
+     static const int mode = [] {
+         const char *value = std::getenv("GGML_RDNA3_PREFILL");
+diff --git a/ggml/src/ggml-hip/rdna3/decode.hip b/ggml/src/ggml-hip/rdna3/decode.hip
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -238,7 +238,11 @@
+                        float *midstats, hipStream_t stream) {
+     if (in.n >= 4096 && in.n <= 131072 && in.nq >= 128 && in.nq <= 512 && in.nq <= in.n) {
+         const int splits = rdna_split_count(in.n, in.nq);
+-        if (rdna_prefill_mode() == 3)
++        if (rdna_prefill_mode() == 3 && in.mask_prefix) {
++            compress_mask<<<in.nq,256,0,stream>>>(in);
++            if (auto err = hipGetLastError(); err != hipSuccess) return err;
++            dispatch_prefill<16, false, true>(in, partial, stats, splits, stream);
++        } else if (rdna_prefill_mode() == 3)
+             dispatch_prefill<16, false>(in, partial, stats, splits, stream);
+         else if (rdna_prefill_mode() == 5)
+             dispatch_coop<8, 2>(in, partial, stats, splits, stream);
+diff --git a/ggml/src/ggml-cuda/fattn.cu b/ggml/src/ggml-cuda/fattn.cu
+--- a/ggml/src/ggml-cuda/fattn.cu
++++ b/ggml/src/ggml-cuda/fattn.cu
+@@ -813,15 +813,16 @@
+ }
+ 
+ struct rdna_buffers {
+-    size_t elements, splits, groups, rows;
++    size_t elements, splits, groups, rows, prefix_bytes;
+     explicit rdna_buffers(const ggml_tensor *dst) {
+         rows=dst->src[0]->ne[1]*24;
+         elements=rows*256;
++        prefix_bytes = dst->src[0]->ne[1] >= 128 && rdna_prefill_mode() == 3 && rdna_mask_prefix() ? sizeof(int)*dst->src[0]->ne[1] : 0;
+         splits=rdna_split_count(dst->src[1]->ne[1],dst->src[0]->ne[1]);
+         groups=(splits+63)/64;
+     }
+     size_t total_bytes() const {
+-        return sizeof(float)*(elements+(elements+2*rows)*(splits+(groups>1 ? groups : 0)));
++        return prefix_bytes + sizeof(float)*(elements+(elements+2*rows)*(splits+(groups>1 ? groups : 0)));
+     }
+ };
+ 
+@@ -837,6 +838,7 @@
+     auto *out=static_cast<float*>(dst->data), *p=out+layout.elements, *s=p+layout.splits*layout.elements;
+     auto *mid=s+2*layout.rows*layout.splits;
+     auto *midstats=layout.groups>1 ? mid+layout.groups*layout.elements : nullptr;
++    if (layout.prefix_bytes) args.mask_prefix = reinterpret_cast<int*>(mid);
+     CUDA_CHECK(rdna_decode(args,out,p,s,mid,midstats,ctx.stream()));
+     static std::atomic<unsigned> observed{0};
+     const unsigned bit=args.nq >= 128 ? (1u << 16) : (1u << args.nq);

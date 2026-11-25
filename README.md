@@ -31,3 +31,5 @@ Eight packed IQ4_XS weight kernels were tested on six model tensors. The fastest
 The [HIP GPU profile](outputs/gpu-profile/README.md) breaks the 64K generation trace down by kernel family and weight format. [Adaptive draft width](outputs/draft-width/README.md) improved exact-copy throughput by 10.7–11.8% across the two windows, with smaller and mixed effects on coding speed.
 
 With thinking enabled, both v2 and v3 passed all eight structured-answer tasks at each context size. [Matched answer-quality evaluation](outputs/answer-quality/README.md)
+
+[Fused HIP prompt attention](outputs/hip-prefill/README.md) reached 629.8 input tok/s at 64K and 488.7 at 128K. Its 64K reasoning and 128K coding regressions keep it experimental. [IQ4_XS activation packing](outputs/iq4-activations/README.md) explores the largest remaining generation kernel family.
