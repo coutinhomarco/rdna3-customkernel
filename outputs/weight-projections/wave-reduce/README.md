@@ -4,7 +4,39 @@ This experimental HIP backend changes the final sum across the 32 lanes of a wav
 
 In a four-process control/candidate/candidate/control screen on a Radeon RX 7900 XT, all 74 target and draft model/column/shape combinations produced byte-identical outputs in every process. Each process took the median of 89 synchronized ggml measurements per matrix after 16 warmups. For the 248,320-row Q5_K output matrix, the five-column operator averaged 1.683 ms in the two controls and 1.675 ms with native reductions. The four-column operator clocked 1.440 ms and 1.444 ms respectively. The screen includes unchanged fallback kernels. [Timings by shape and output hashes](projections.json.gz)
 
-The two-window GPU event traces contain five complete speculative cycles per mode. At 128K, enabling native reductions moved the IQ4_XS projection from 9.355 to 9.301 ms per cycle, the multi-row projections from 14.339 to 14.163 ms, and split-wave SwiGLU from 5.209 to 5.226 ms. [Cycle times by family](cycles.json)
+
+## Serving and answer quality
+
+The fresh runs use 63,200 and 128,000 input tokens with zero cached tokens. The paired runs restore one identical prompt state per window. Each window has two independent server sessions per setting, with the same HIP binary and launcher settings. Each session grades four complete code answers, copies 512 tokens three times, and samples the top five tokens and their log probabilities at 192 positions. Generation rates pool timed steps after the first token. [Results and per-session throughput](serving.json) · [Raw paired sessions](paired-runs.json.gz) · [Fresh prompts, answers, scores and held-out tests](qualification.json.gz)
+
+| Window | Fresh input tok/s, native | Coding tok/s, control → native | Exact-copy tok/s, control → native |
+|---|---:|---:|---:|
+| 64K | 721.4 | 83.78 → 83.95 (+0.20%) | 95.67 → 95.83 (+0.16%) |
+| 128K | 555.1 | 73.85 → 73.68 (-0.23%) | 84.00 → 84.00 (+0.01%) |
+
+At both windows, the fresh direct, thinking and held-out answers matched the earlier context-tuned release. The code passed 290/290 primary and 189/189 held-out cases. All three copies and the incident handoff passed. With thinking enabled, structured answers scored 8/8 at both windows. With thinking disabled they scored 1/8 at 64K and 2/8 at 128K. The four coding answers, copy hashes, and sampled top-five IDs and log probabilities matched the controls in every paired session.
+
+## IQ4_XS alone
+
+A separate eight-session comparison enabled only the IQ4_XS reduction, which saved about 0.05 ms per profiled cycle at both windows. 64K changed by +0.07% on coding and +0.23% on copying. 128K changed by +0.12% on coding and +0.20% on copying. Every coding answer, copy hash and sampled top-five distribution matched. With all three reductions enabled, the 64K gains were at most 0.20%, and the 128K results were mixed. Session-to-session changes exceeded these differences. We kept the release configuration as the serving default. [IQ4-only session rates](iq4-only.json) · [Generated answers and timings](iq4-only-runs.json.gz)
+
+## GPU time by kernel family
+
+Each entry is the mean milliseconds per complete speculative decode cycle for the 512-token copy. The profiler recorded 16,384 launches per trace with HIP graphs disabled. Its five complete cycles had identical launch order and dimensions in both modes after normalizing the symbol names. Normal serving throughput above was measured with profiling disabled. [Per-cycle times and counts](cycles.json) · [Trace comparison script](trace.py)
+
+| Kernel family | Calls/cycle | 64K control → native, ms | 128K control → native, ms |
+|---|---:|---:|---:|
+| IQ4_XS projection | 171 | 9.311 → 9.264 | 9.355 → 9.301 |
+| Multi-row projection | 148 | 14.100 → 14.167 | 14.339 → 14.163 |
+| Split-wave SwiGLU | 31 | 5.165 → 5.193 | 5.209 → 5.226 |
+| Other kernels | 2,203 | 28.823 → 28.811 | 35.798 → 35.350 |
+| All | 2,553 | 57.399 → 57.436 | 64.701 → 64.041 |
+
+Raw HIP event captures are available for [64K control](64-mode-0-events.txt.gz), [64K native](64-mode-7-events.txt.gz), [128K control](128-mode-0-events.txt.gz), and [128K native](128-mode-7-events.txt.gz).
+
+## Speculative decoding
+
+Both sides use the Qwen3.8-27B-DFlash2 Q4_K_M draft with llama.cpp `--spec-type draft-dflash --spec-draft-n-max 4`. The target verifies the draft. The generation rates count delivered tokens and include drafting and verification. The input rate measures the fresh prompt separately. 64K accepted 933/1,128 (82.7%) proposed tokens on coding and 1,224/1,224 (100.0%) on copying. 128K accepted 840/1,016 (82.7%) proposed tokens on coding and 1,224/1,224 (100.0%) on copying. [Draft-width experiment](../../draft-width/README.md)
 
 ## Machine code
 

@@ -1,0 +1,202 @@
+{
+  "64": {
+    "paired_checks": [
+      {
+        "coding": true,
+        "copies": true,
+        "top_five": true
+      },
+      {
+        "coding": true,
+        "copies": true,
+        "top_five": true
+      },
+      {
+        "coding": true,
+        "copies": true,
+        "top_five": true
+      },
+      {
+        "coding": true,
+        "copies": true,
+        "top_five": true
+      }
+    ],
+    "paired": {
+      "coding": {
+        "0": {
+          "sessions": [
+            83.72899013948148,
+            83.83256256824333
+          ],
+          "pooled_tok_s": 83.78074434398954
+        },
+        "7": {
+          "sessions": [
+            83.89374701581656,
+            84.0067703234157
+          ],
+          "pooled_tok_s": 83.95022062843478
+        },
+        "delta_percent": 0.20228548429863658
+      },
+      "copy": {
+        "0": {
+          "sessions": [
+            95.62626784337503,
+            95.71975354130306
+          ],
+          "pooled_tok_s": 95.67298785524096
+        },
+        "7": {
+          "sessions": [
+            95.7958674425153,
+            95.8563902446833
+          ],
+          "pooled_tok_s": 95.8261192872037
+        },
+        "delta_percent": 0.16005712311863984
+      }
+    },
+    "fresh": {
+      "coding_tok_s": 84.03035882000627,
+      "copy_tok_s": 96.43133604515276,
+      "input_tok_s": 721.3841572213853,
+      "input_tokens": 63200,
+      "direct": {
+        "scores": {
+          "code": 290,
+          "prose": 1,
+          "json": 1
+        },
+        "checks": {
+          "answers_and_scores": true,
+          "first_answer": true,
+          "copies": true
+        }
+      },
+      "thinking_tok_s": 75.28070324119663,
+      "thinking": {
+        "scores": {
+          "code": 0,
+          "prose": 0,
+          "json": 8
+        },
+        "checks": {
+          "answers_and_scores": true,
+          "first_answer": true
+        }
+      },
+      "holdout": {
+        "scores": {
+          "code": 189,
+          "prose": 0,
+          "json": 0
+        },
+        "checks": {
+          "answers_and_scores": true
+        }
+      }
+    }
+  },
+  "128": {
+    "paired_checks": [
+      {
+        "coding": true,
+        "copies": true,
+        "top_five": true
+      },
+      {
+        "coding": true,
+        "copies": true,
+        "top_five": true
+      },
+      {
+        "coding": true,
+        "copies": true,
+        "top_five": true
+      },
+      {
+        "coding": true,
+        "copies": true,
+        "top_five": true
+      }
+    ],
+    "paired": {
+      "coding": {
+        "0": {
+          "sessions": [
+            73.34204409774202,
+            74.36671710098688
+          ],
+          "pooled_tok_s": 73.85082646095364
+        },
+        "7": {
+          "sessions": [
+            73.08154758393673,
+            74.2945582292089
+          ],
+          "pooled_tok_s": 73.68306093444333
+        },
+        "delta_percent": -0.22716810975569324
+      },
+      "copy": {
+        "0": {
+          "sessions": [
+            83.48776482177404,
+            84.51318256799011
+          ],
+          "pooled_tok_s": 83.99734430314176
+        },
+        "7": {
+          "sessions": [
+            83.25631807106896,
+            84.76354068533838
+          ],
+          "pooled_tok_s": 84.00316910585914
+        },
+        "delta_percent": 0.006934508186784427
+      }
+    },
+    "fresh": {
+      "coding_tok_s": 73.1010466279102,
+      "copy_tok_s": 83.76875234284752,
+      "input_tok_s": 555.0886498690654,
+      "input_tokens": 128000,
+      "direct": {
+        "scores": {
+          "code": 290,
+          "prose": 1,
+          "json": 2
+        },
+        "checks": {
+          "answers_and_scores": true,
+          "first_answer": true,
+          "copies": true
+        }
+      },
+      "thinking_tok_s": 64.60318940926601,
+      "thinking": {
+        "scores": {
+          "code": 0,
+          "prose": 0,
+          "json": 8
+        },
+        "checks": {
+          "answers_and_scores": true,
+          "first_answer": true
+        }
+      },
+      "holdout": {
+        "scores": {
+          "code": 189,
+          "prose": 0,
+          "json": 0
+        },
+        "checks": {
+          "answers_and_scores": true
+        }
+      }
+    }
+  }
+}
