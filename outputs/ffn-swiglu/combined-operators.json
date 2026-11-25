@@ -1,0 +1,66 @@
+[
+  {
+    "test": "ffn-swiglu",
+    "columns": 4,
+    "seed": 9241,
+    "sha256": "5b04f25ff5f28656b88985f94fa136b99ee8530d0710ad0843b80557f7603a39",
+    "reference_sha256": "5b04f25ff5f28656b88985f94fa136b99ee8530d0710ad0843b80557f7603a39",
+    "equal": true
+  },
+  {
+    "test": "ffn-swiglu",
+    "columns": 4,
+    "seed": 40381,
+    "sha256": "67e661e4fc91f5c8b9f8541e5099bd0d44fe0c95418ac6357cf0f95a6463dc5a",
+    "reference_sha256": "67e661e4fc91f5c8b9f8541e5099bd0d44fe0c95418ac6357cf0f95a6463dc5a",
+    "equal": true
+  },
+  {
+    "test": "ffn-swiglu",
+    "columns": 5,
+    "seed": 9241,
+    "sha256": "66778ae15b241f2ca6c7d461d3927471d594cb69b31862ce25cfd4b533a19e96",
+    "reference_sha256": "66778ae15b241f2ca6c7d461d3927471d594cb69b31862ce25cfd4b533a19e96",
+    "equal": true
+  },
+  {
+    "test": "ffn-swiglu",
+    "columns": 5,
+    "seed": 40381,
+    "sha256": "f325acba59b2510f995c1d375b78b262b6149aadd6969631ceac766a919d48e6",
+    "reference_sha256": "f325acba59b2510f995c1d375b78b262b6149aadd6969631ceac766a919d48e6",
+    "equal": true
+  },
+  {
+    "test": "projection-reuse",
+    "columns": 4,
+    "seed": 9241,
+    "sha256": "7bd0f9e09a89de63d951dcbfccfbd9edbbfe12fc0cf8a2500e26d69316b18a56",
+    "reference_sha256": "7bd0f9e09a89de63d951dcbfccfbd9edbbfe12fc0cf8a2500e26d69316b18a56",
+    "equal": true
+  },
+  {
+    "test": "projection-reuse",
+    "columns": 4,
+    "seed": 40381,
+    "sha256": "0c1ab0e1785b99768b8bf0f7bb80761980a7d5fb3c45dd07a68676a3cd7c8279",
+    "reference_sha256": "0c1ab0e1785b99768b8bf0f7bb80761980a7d5fb3c45dd07a68676a3cd7c8279",
+    "equal": true
+  },
+  {
+    "test": "projection-reuse",
+    "columns": 5,
+    "seed": 9241,
+    "sha256": "6986cac970fef5425c8ee046852d288341f34a2582b0acd4ff2132090e0a1363",
+    "reference_sha256": "6986cac970fef5425c8ee046852d288341f34a2582b0acd4ff2132090e0a1363",
+    "equal": true
+  },
+  {
+    "test": "projection-reuse",
+    "columns": 5,
+    "seed": 40381,
+    "sha256": "b956b0ba3701f50e8a46d54f6d1c8ffcc47430edb8180333de9252692a47babc",
+    "reference_sha256": "b956b0ba3701f50e8a46d54f6d1c8ffcc47430edb8180333de9252692a47babc",
+    "equal": true
+  }
+]

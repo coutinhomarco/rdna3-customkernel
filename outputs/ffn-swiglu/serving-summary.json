@@ -1,0 +1,206 @@
+{
+  "64": {
+    "control": {
+      "copy": {
+        "pooled_tok_s": 93.70836075408273,
+        "by_session_tok_s": [
+          93.76751833222266,
+          93.64927777347101
+        ]
+      },
+      "coding": {
+        "pooled_tok_s": 80.4209424910056,
+        "by_session_tok_s": [
+          80.40690785958105,
+          80.43498202263763
+        ]
+      },
+      "sessions": [
+        0,
+        7
+      ],
+      "all_checks_passed": true,
+      "positions_checked_per_session": [
+        192,
+        192
+      ]
+    },
+    "reuse": {
+      "copy": {
+        "pooled_tok_s": 93.90115662887497,
+        "by_session_tok_s": [
+          93.91042648320584,
+          93.89188860440946
+        ]
+      },
+      "coding": {
+        "pooled_tok_s": 80.6728083351896,
+        "by_session_tok_s": [
+          80.69409043541174,
+          80.65153745780583
+        ]
+      },
+      "sessions": [
+        1,
+        6
+      ],
+      "all_checks_passed": true,
+      "positions_checked_per_session": [
+        192,
+        192
+      ]
+    },
+    "fused": {
+      "copy": {
+        "pooled_tok_s": 94.24397108314633,
+        "by_session_tok_s": [
+          94.19333424556883,
+          94.2946623931235
+        ]
+      },
+      "coding": {
+        "pooled_tok_s": 80.85120554173544,
+        "by_session_tok_s": [
+          80.77182025799155,
+          80.93074702409392
+        ]
+      },
+      "sessions": [
+        2,
+        5
+      ],
+      "all_checks_passed": true,
+      "positions_checked_per_session": [
+        192,
+        192
+      ]
+    },
+    "combined": {
+      "copy": {
+        "pooled_tok_s": 94.33724821631526,
+        "by_session_tok_s": [
+          94.36382653503416,
+          94.31068486536827
+        ]
+      },
+      "coding": {
+        "pooled_tok_s": 80.9527721310162,
+        "by_session_tok_s": [
+          80.90551068564237,
+          81.00008882478434
+        ]
+      },
+      "sessions": [
+        3,
+        4
+      ],
+      "all_checks_passed": true,
+      "positions_checked_per_session": [
+        192,
+        192
+      ]
+    }
+  },
+  "128": {
+    "control": {
+      "copy": {
+        "pooled_tok_s": 81.30497615889358,
+        "by_session_tok_s": [
+          81.32267484653595,
+          81.28728517329463
+        ]
+      },
+      "coding": {
+        "pooled_tok_s": 72.79243959164074,
+        "by_session_tok_s": [
+          72.54931515284642,
+          73.03719900780439
+        ]
+      },
+      "sessions": [
+        3,
+        4
+      ],
+      "all_checks_passed": true,
+      "positions_checked_per_session": [
+        192,
+        192
+      ]
+    },
+    "reuse": {
+      "copy": {
+        "pooled_tok_s": 81.55867838338038,
+        "by_session_tok_s": [
+          81.60598882556899,
+          81.51142276513544
+        ]
+      },
+      "coding": {
+        "pooled_tok_s": 72.78923657547908,
+        "by_session_tok_s": [
+          72.82303661914757,
+          72.75546789312146
+        ]
+      },
+      "sessions": [
+        2,
+        5
+      ],
+      "all_checks_passed": true,
+      "positions_checked_per_session": [
+        192,
+        192
+      ]
+    },
+    "fused": {
+      "copy": {
+        "pooled_tok_s": 81.73308039264188,
+        "by_session_tok_s": [
+          81.73982878998339,
+          81.72633310949665
+        ]
+      },
+      "coding": {
+        "pooled_tok_s": 72.97752791946586,
+        "by_session_tok_s": [
+          72.96223496670339,
+          72.99282728440676
+        ]
+      },
+      "sessions": [
+        1,
+        6
+      ],
+      "all_checks_passed": true,
+      "positions_checked_per_session": [
+        192,
+        192
+      ]
+    },
+    "combined": {
+      "copy": {
+        "pooled_tok_s": 81.88272145583954,
+        "by_session_tok_s": [
+          81.8887465792218,
+          81.87669721901233
+        ]
+      },
+      "coding": {
+        "pooled_tok_s": 73.0155509248781,
+        "by_session_tok_s": [
+          73.0227824143101,
+          73.00832086758163
+        ]
+      },
+      "sessions": [
+        0,
+        7
+      ],
+      "all_checks_passed": true,
+      "positions_checked_per_session": [
+        192,
+        192
+      ]
+    }
+  }
+}

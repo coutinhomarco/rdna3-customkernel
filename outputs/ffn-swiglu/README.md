@@ -13,6 +13,28 @@ The matching pack, projection and activation launches together took 10.7% of the
 
 The compiled five-column kernel contains 40 signed packed-byte dot-product instructions (`v_dot4_i32_i8`) in its unrolled five-column loop and a single workgroup barrier. Its vector loads include 128-bit global reads. These are static instruction counts from the gfx1100 code object. [Five-column kernel disassembly](gfx1100-five-column.asm)
 
+## Answer generation
+
+Each build ran in two separate server sessions per window, with reversed order between windows. Each session restored a common v3.1-compatible long prompt state, generated three 512-token exact copies and answered four coding questions. The table pools generated token steps after the first token over server generation time. Speed differences around 1% should be read with the individual session results. [Session rates and quality flags](serving-summary.json) · [Raw generations and timings](serving-runs.json.gz)
+
+| Decoder | 64K copy tok/s | 64K coding tok/s | 128K copy tok/s | 128K coding tok/s |
+|---|---:|---:|---:|---:|
+| v3.1 | 93.71 | 80.42 | 81.30 | 72.79 |
+| Shared input | 93.90 | 80.67 | 81.56 | 72.79 |
+| Fused SwiGLU | 94.24 | 80.85 | 81.73 | 72.98 |
+| Both changes | 94.34 | 80.95 | 81.88 | 73.02 |
+
+Every session passed 290/290 coding cases and matched the four complete v3.1 coding answers, all three source copies and all 192 sampled top-five token distributions. The server dispatched the fused kernel at both speculative widths. The combined build prioritizes the fused gate/up/SwiGLU block and shares packed activations across other eligible pairs. It passed both standalone operator suites at both widths and seeds. [Server dispatches](server-dispatch.txt) · [Combined source patch relative to v3.1](combined.patch) · [Combined operator checks](combined-operators.json) · [Both native paths in one server](combined-server-dispatch.txt)
+
+## GPU time in the running server
+
+HIP events measured all five v3.1 launches for each complete block and both launches for the fused kernel. The table reports mean microseconds per block. Each trace covered 16,384 successive kernel launches with graphs disabled. Normalizing by complete blocks avoids comparing different amounts of model work after fusion removed launches. [Counts, means and medians](profile.json) · [Analysis script](profile_report.py) · [64K fused trace](64-fused-events.txt.gz) · [128K fused trace](128-fused-events.txt.gz)
+
+| Window | Four columns, v3.1 → fused | Five columns, v3.1 → fused |
+|---|---:|---:|
+| 64K | 201.8 → 169.6 µs | 204.0 → 176.3 µs |
+| 128K | 199.3 → 172.0 µs | 207.1 → 177.3 µs |
+
 ## Reproduce
 
 Prepare three builds from the pinned [v3.1 release](../rdna3-decode-v3.1/README.md). Use the v3.1 source for the control. Apply the [pack-sharing patch](../projection-reuse/share-input.patch) to the second tree, and this directory’s `fused-iq4-swiglu.patch` to the third tree. The build, model profile and device settings should match across all three. On the test machine the ROCm runtime requires jemalloc preloaded.
