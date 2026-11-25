@@ -23,7 +23,10 @@ parser.add_argument("--out", type=Path, required=True)
 parser.add_argument("--state", type=Path, help="Existing direct-run slot state to restore for a paired or held-out run")
 parser.add_argument("--profile-library", type=Path, help="Compiled HIP event collector for the profile phase")
 parser.add_argument("--port", type=int, default=18758)
+parser.add_argument("--request-trace", type=Path, help="Write monotonic request intervals for external power sampling")
 args = parser.parse_args()
+if args.request_trace is not None and args.request_trace.exists():
+    parser.error("--request-trace must refer to a new file")
 if args.phase == "holdout":
     sys.path.insert(0, str(here.parent / "draft-width"))
     from holdout import tasks
@@ -66,8 +69,15 @@ target, rows, pad, digest = {
 def api(path, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
     req = Request(f"http://127.0.0.1:{args.port}/{path}", data, {"Content-Type": "application/json"})
+    start = time.monotonic()
     with urlopen(req, timeout=1800) as response:
-        return json.load(response)
+        result = json.load(response)
+    if args.request_trace is not None and path == "v1/chat/completions":
+        sample = {"start": start, "end": time.monotonic(), "output_limit": payload["max_tokens"],
+                  "timings": result["timings"]}
+        with args.request_trace.open("a") as trace_file:
+            trace_file.write(json.dumps(sample) + "\n")
+    return result
 
 
 def user(text):

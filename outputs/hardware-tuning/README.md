@@ -1,0 +1,24 @@
+# RX 7900 XT inference at different LACT settings
+
+The user selects the GPU profile in LACT. The benchmark reads AMDGPU’s effective settings and sensors throughout each run. The reference configuration on this card is 253 W, a maximum memory clock of 1,250 MHz in the driver’s units, and a −40 mV core-voltage offset. The driver reports a 282 W factory PPT cap. [AMDGPU clock and thermal interfaces](https://docs.kernel.org/gpu/amdgpu/thermal.html)
+
+Every 64K comparison uses the released context-tuned v2 HIP binary with the same target model, DFlash2 draft, four-token draft cap and zero-cached 63,200-token project prompt. Each run grades 13 direct answers and checks three 512-token copies. The script compares complete answers and verdicts with the released reference. The hardware settings must match at the start and remain steady through completion. [Serving configuration](../context-tuned-v2/README.md) · [Measurement script](measure.py)
+
+The program samples GPU power, clocks, voltage, utilization and temperatures twice per second. It integrates interpolated power readings within the measured HTTP request intervals. The initial request includes the fresh prompt and its short acknowledgment. Coding and copying use separate sets of requests. Generation tok/s uses server decode timing and excludes the first token; tokens per joule uses delivered tokens over the full requests. The energy estimate covers the GPU power sensor. The host CPU and the rest of the system also consume power.
+
+To repeat the baseline from the repository root, use a new run directory and a shared lock for this GPU. Use the matching AMDGPU device path on the workstation.
+
+```sh
+python3 outputs/hardware-tuning/measure.py \
+  --launcher outputs/context-tuned-v2/fast-128 --device /sys/class/drm/card1/device \
+  --gpu-lock /tmp/rdna3-gpu.lock --out /tmp/rdna3-baseline-64 \
+  --window 64 --cap 253 --mem 1250 --offset -40
+```
+
+## Measurements
+
+| Run | PPT cap W | Memory MHz | Offset mV | Fresh input tok/s | Coding tok/s | Copy tok/s | Fresh request W | Coding requests W | Coding tokens/J |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| [baseline-64](baseline-64/summary.json) | 253 | 1250 | -40 | 736.6 | 84.85 | 97.46 | 252.4 | 245.6 | 0.317 |
+
+Each run directory includes complete answers, request timings, and sampled telemetry. The direct suite also records the known thinking-disabled structured-answer misses.
