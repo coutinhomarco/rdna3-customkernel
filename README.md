@@ -29,3 +29,5 @@ Multi-row HIP weight projections improved end-to-end generation at both window s
 Eight packed IQ4_XS weight kernels were tested on six model tensors. The fastest reduced their combined operator time by 1.95%. A separate HIP kernel for the DFlash2 vocabulary selector reduced its five-row top-16 operation from 119.2 to 67.5 µs. The 64K and 128K serving tests found no meaningful improvement in answer speed. HIP v3 retains the v2 vocabulary selector. [Weight layouts](outputs/iq4-layout/README.md) · [Vocabulary selection](outputs/draft-selection/README.md)
 
 The [HIP GPU profile](outputs/gpu-profile/README.md) breaks the 64K generation trace down by kernel family and weight format. [Adaptive draft width](outputs/draft-width/README.md) improved exact-copy throughput by 10.7–11.8% across the two windows, with smaller and mixed effects on coding speed.
+
+With thinking enabled, both v2 and v3 passed all eight structured-answer tasks at each context size. [Matched answer-quality evaluation](outputs/answer-quality/README.md)
