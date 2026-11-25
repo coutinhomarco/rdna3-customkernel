@@ -11,6 +11,8 @@ The table averages synchronized ggml operator times from target layers 21, 39 an
 
 The matching pack, projection and activation launches together took 10.7% of the 64K v3.1 GPU sample and 9.6% at 128K. The operator timing above includes CPU submission and synchronization. Full-model throughput requires a separate serving measurement. [Sampled GPU breakdown](../gpu-profile/v3.1/README.md#the-feed-forward-gate-and-up-projections)
 
+The compiled five-column kernel contains 40 signed packed-byte dot-product instructions (`v_dot4_i32_i8`) in its unrolled five-column loop and a single workgroup barrier. Its vector loads include 128-bit global reads. These are static instruction counts from the gfx1100 code object. [Five-column kernel disassembly](gfx1100-five-column.asm)
+
 ## Reproduce
 
 Prepare three builds from the pinned [v3.1 release](../rdna3-decode-v3.1/README.md). Use the v3.1 source for the control. Apply the [pack-sharing patch](../projection-reuse/share-input.patch) to the second tree, and this directory’s `fused-iq4-swiglu.patch` to the third tree. The build, model profile and device settings should match across all three. On the test machine the ROCm runtime requires jemalloc preloaded.
