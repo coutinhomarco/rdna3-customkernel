@@ -1,0 +1,161 @@
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -4465,6 +4465,43 @@
+     return false;
+ }
+
++#ifdef GGML_USE_HIP
++static bool ggml_cuda_gfx1100_can_share_input(ggml_backend_cuda_context & ctx, ggml_tensor * a, ggml_tensor * b) {
++    if (a->op != GGML_OP_MUL_MAT || b->op != GGML_OP_MUL_MAT || a->src[1] != b->src[1] ||
++            !(b->flags & GGML_TENSOR_FLAG_COMPUTE)) return false;
++    static const int mode = [] {
++        const char * value = std::getenv("GGML_RDNA3_REUSE");
++        return value ? std::atoi(value) : 0;
++    }();
++    if (mode < 1 || mode > 3 || !ctx.stream_context().concurrent_events.empty() ||
++            ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3) return false;
++    const ggml_tensor * x = a->src[1];
++    if (x->type != GGML_TYPE_F32 || !ggml_is_matrix(x) || !ggml_is_contiguous(x) ||
++            (x->ne[1] != 4 && x->ne[1] != 5) || x->ne[0] % 1024 != 0 || x->ne[0] > 65536) return false;
++    const bool panel = a->src[0]->type == GGML_TYPE_IQ4_XS;
++    if (panel != (b->src[0]->type == GGML_TYPE_IQ4_XS) || !(mode & (panel ? 2 : 1))) return false;
++    auto buft = ggml_backend_cuda_buffer_type(ctx.device);
++    if (!x->buffer || x->buffer->buft != buft) return false;
++    for (const ggml_tensor * dst : {a, b}) {
++        const ggml_tensor * w = dst->src[0];
++        if (!w->buffer || w->buffer->buft != buft || !dst->buffer || dst->buffer->buft != buft ||
++                !ggml_is_matrix(w) || !ggml_is_contiguous(w) || !ggml_is_quantized(w->type) ||
++                w->op != GGML_OP_NONE || w->ne[0] != x->ne[0] || w->ne[1] % 16 != 0 || w->ne[1] > 262144 ||
++                ggml_backend_buffer_get_usage(w->buffer) == GGML_BACKEND_BUFFER_USAGE_COMPUTE ||
++                dst->type != GGML_TYPE_F32 || !ggml_is_matrix(dst) || !ggml_is_contiguous(dst) ||
++                !ggml_cuda_should_use_mmvq(w->type, GGML_CUDA_CC_RDNA3, x->ne[1]) ||
++                ggml_cuda_should_use_mmq_few(w, x, nullptr, GGML_CUDA_CC_RDNA3)) return false;
++    }
++    // A leaf tensor can be a mutable input. Never reuse a pack after any overlapping write.
++    auto overlaps = [](const ggml_tensor * first, const ggml_tensor * second) {
++        const auto lo = reinterpret_cast<uintptr_t>(first->data);
++        const auto hi = reinterpret_cast<uintptr_t>(second->data);
++        return lo < hi + ggml_nbytes(second) && hi < lo + ggml_nbytes(first);
++    };
++    return !overlaps(a, x) && !overlaps(a, b->src[0]);
++}
++#endif
++
+ // try and fuse nodes and return the number of nodes to skip
+ static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, int i) {
+
+@@ -5307,6 +5344,15 @@
+         return 2;
+     }
+
++#ifdef GGML_USE_HIP
++    if (i + 1 < cgraph->n_nodes && ggml_cuda_gfx1100_can_share_input(*cuda_ctx, node, cgraph->nodes[i + 1])) {
++        const int outputs[] = {i, i + 1};
++        if (ggml_cuda_check_fusion_memory_ranges(cgraph, i, 2, outputs, 2)) {
++            ggml_cuda_gfx1100_project_pair(*cuda_ctx, node, cgraph->nodes[i + 1]);
++            return 1;
++        }
++    }
++#endif
+     return 0;
+ }
+
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1541,9 +1541,9 @@
+     }
+ }
+
+-void ggml_cuda_mul_mat_vec_q(
++static void ggml_cuda_mul_mat_vec_q_impl(
+         ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * ids, ggml_tensor * dst,
+-        const ggml_cuda_mm_fusion_args_host * fusion) {
++        const ggml_cuda_mm_fusion_args_host * fusion, char * packed, bool write_packed) {
+     GGML_ASSERT(        src1->type == GGML_TYPE_F32);
+     GGML_ASSERT(        dst->type  == GGML_TYPE_F32);
+     GGML_ASSERT(!ids || ids->type  == GGML_TYPE_I32); // Optional, used for batched GGML_MUL_MAT_ID.
+@@ -1638,7 +1638,10 @@
+     }
+
+     const int64_t ne10_padded = GGML_PAD(ne10, MATRIX_ROW_PADDING);
+-    ggml_cuda_pool_alloc<char> src1_q8_1(ctx.pool(), ne13*ne12 * ne11*ne10_padded * sizeof(block_q8_1)/QK8_1);
++    ggml_cuda_pool_alloc<char> owned(ctx.pool());
++    if (!packed) {
++        packed = owned.alloc(ne13*ne12 * ne11*ne10_padded * sizeof(block_q8_1)/QK8_1);
++    }
+ #ifdef GGML_USE_HIP
+     static const bool use_panel = [] {
+         const char * projection = std::getenv("GGML_RDNA3_PROJECTION");
+@@ -1652,15 +1655,15 @@
+             ggml_is_contiguous(src0) && ggml_is_contiguous(dst) && ne00 <= 65536 && ne01 <= 262144 &&
+             ggml_cuda_info().devices[ctx.device].cc == GGML_CUDA_CC_RDNA3) {
+         const auto run = ne11 == 4 ? act_panel::run<4> : act_panel::run<5>;
+-        run(src0, src1, dst, reinterpret_cast<unsigned *>(src1_q8_1.get()), stream);
++        run(src0, src1, dst, reinterpret_cast<unsigned *>(packed), stream, write_packed);
+         return;
+     }
+ #endif
+-    {
++    if (write_packed) {
+         const int64_t s11 = src1->nb[1] / ts_src1;
+         const int64_t s12 = src1->nb[2] / ts_src1;
+         const int64_t s13 = src1->nb[3] / ts_src1;
+-        quantize_row_q8_1_cuda(src1_d, src1_q8_1.get(), ne10, s11, s12, s13, ne10_padded, ne11, ne12, ne13, stream);
++        quantize_row_q8_1_cuda(src1_d, packed, ne10, s11, s12, s13, ne10_padded, ne11, ne12, ne13, stream);
+     }
+
+     const int64_t s01 = src0->nb[1] / ts_src0;
+@@ -1686,11 +1689,27 @@
+     const int64_t ids_stride = ids ? ids->nb[1] / ggml_type_size(ids->type) : 0;
+
+     mul_mat_vec_q_switch_type(
+-        src0->data, src0->type, src1_q8_1.get(), ids_d, fusion_local, dst_d, ne00,
++        src0->data, src0->type, packed, ids_d, fusion_local, dst_d, ne00,
+         ne01,              ncols_dst,     s01, stride_col_y,     stride_col_dst,
+         ne02, nchannels_y, nchannels_dst, s02, stride_channel_y, stride_channel_dst,
+         ne03,              ne3,           s03, s13,              s3,               ids_stride, stream);
+ }
++
++void ggml_cuda_mul_mat_vec_q(
++        ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * ids, ggml_tensor * dst,
++        const ggml_cuda_mm_fusion_args_host * fusion) {
++    ggml_cuda_mul_mat_vec_q_impl(ctx, src0, src1, ids, dst, fusion, nullptr, true);
++}
++
++#ifdef GGML_USE_HIP
++void ggml_cuda_gfx1100_project_pair(ggml_backend_cuda_context & ctx, ggml_tensor * first, ggml_tensor * second) {
++    const ggml_tensor * x = first->src[1];
++    const int64_t width = GGML_PAD(x->ne[0], MATRIX_ROW_PADDING);
++    ggml_cuda_pool_alloc<char> packed(ctx.pool(), width / QK8_1 * x->ne[1] * sizeof(block_q8_1));
++    ggml_cuda_mul_mat_vec_q_impl(ctx, first->src[0], x, nullptr, first, nullptr, packed.get(), true);
++    ggml_cuda_mul_mat_vec_q_impl(ctx, second->src[0], x, nullptr, second, nullptr, packed.get(), false);
++}
++#endif
+
+ void ggml_cuda_op_mul_mat_vec_q(
+     ggml_backend_cuda_context & ctx,
+--- a/ggml/src/ggml-cuda/mmvq.cuh
++++ b/ggml/src/ggml-cuda/mmvq.cuh
+@@ -16,3 +16,7 @@
+     const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst, const char * src0_dd_i, const float * src1_ddf_i,
+     const char * src1_ddq_i, float * dst_dd_i, const int64_t row_low, const int64_t row_high, const int64_t src1_ncols,
+     const int64_t src1_padded_row_size, cudaStream_t stream);
++
++#ifdef GGML_USE_HIP
++void ggml_cuda_gfx1100_project_pair(ggml_backend_cuda_context & ctx, ggml_tensor * first, ggml_tensor * second);
++#endif
+--- a/ggml/src/ggml-hip/rdna3/panel.cuh
++++ b/ggml/src/ggml-hip/rdna3/panel.cuh
+@@ -82,9 +82,10 @@
+                 const ggml_tensor * x,
+                 ggml_tensor *       dst,
+                 unsigned *          panel,
+-                cudaStream_t        stream) {
++                cudaStream_t        stream, bool write_panel) {
+     const int k = w->ne[0], rows = w->ne[1];
+-    pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), panel, k, x->nb[1] / 4);
++    if (write_panel)
++        pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), panel, k, x->nb[1] / 4);
+     dot<cols><<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
+                                                        static_cast<float *>(dst->data), k / features,
+                                                        w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / 4);

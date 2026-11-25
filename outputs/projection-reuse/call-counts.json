@@ -1,0 +1,21 @@
+{
+  "calls": 4096,
+  "same_source": 1958,
+  "encodings": {
+    "panel to q8": 360,
+    "q8 to q8": 1061,
+    "q8 to panel": 314,
+    "panel to panel": 223
+  },
+  "same_encoding_weight_pairs": {
+    "ssm_alpha.weight and ssm_beta.weight": 357,
+    "ffn_gate.weight and ffn_up.weight": 405,
+    "attn_qkv.weight and ssm_alpha.weight": 108,
+    "ssm_beta.weight and attn_gate.weight": 108,
+    "attn_q.weight and attn_v.weight": 47,
+    "attn_v.weight and attn_k.weight": 147,
+    "attn_k.weight and attn_v.weight": 70,
+    "attn_q.weight and attn_k.weight": 35,
+    "output.weight and selector_hidden.weight": 7
+  }
+}

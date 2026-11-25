@@ -1,0 +1,94 @@
+{
+  "4": {
+    "0": {
+      "0.ssm_alpha+ssm_beta.shared": 45.730000000000004,
+      "0.attn_qkv+attn_gate.shared": 97.9005,
+      "0.ffn_gate+ffn_up.shared": 200.13549999999998,
+      "1.ffn_gate+ffn_up.shared": 186.5155,
+      "2.ffn_gate+ffn_up.shared": 180.0505,
+      "7.attn_k+attn_v.shared": 52.015,
+      "11.attn_q+attn_v.shared": 89.635,
+      "0.ssm_alpha+ssm_beta.distinct": 45.015,
+      "2.ffn_gate+ffn_up.distinct": 178.61599999999999
+    },
+    "1": {
+      "0.ssm_alpha+ssm_beta.shared": 42.864999999999995,
+      "0.attn_qkv+attn_gate.shared": 97.44550000000001,
+      "0.ffn_gate+ffn_up.shared": 197.1205,
+      "1.ffn_gate+ffn_up.shared": 182.721,
+      "2.ffn_gate+ffn_up.shared": 179.541,
+      "7.attn_k+attn_v.shared": 49.085,
+      "11.attn_q+attn_v.shared": 89.91,
+      "0.ssm_alpha+ssm_beta.distinct": 45.260000000000005,
+      "2.ffn_gate+ffn_up.distinct": 178.84050000000002
+    },
+    "2": {
+      "0.ssm_alpha+ssm_beta.shared": 45.9705,
+      "0.attn_qkv+attn_gate.shared": 94.87049999999999,
+      "0.ffn_gate+ffn_up.shared": 200.51100000000002,
+      "1.ffn_gate+ffn_up.shared": 186.986,
+      "2.ffn_gate+ffn_up.shared": 180.091,
+      "7.attn_k+attn_v.shared": 52.16,
+      "11.attn_q+attn_v.shared": 89.9255,
+      "0.ssm_alpha+ssm_beta.distinct": 45.115,
+      "2.ffn_gate+ffn_up.distinct": 178.8855
+    },
+    "3": {
+      "0.ssm_alpha+ssm_beta.shared": 42.89,
+      "0.attn_qkv+attn_gate.shared": 94.61,
+      "0.ffn_gate+ffn_up.shared": 197.476,
+      "1.ffn_gate+ffn_up.shared": 183.661,
+      "2.ffn_gate+ffn_up.shared": 180.065,
+      "7.attn_k+attn_v.shared": 49.2805,
+      "11.attn_q+attn_v.shared": 89.731,
+      "0.ssm_alpha+ssm_beta.distinct": 45.11,
+      "2.ffn_gate+ffn_up.distinct": 178.9455
+    }
+  },
+  "5": {
+    "0": {
+      "0.ssm_alpha+ssm_beta.shared": 46.5755,
+      "0.attn_qkv+attn_gate.shared": 99.255,
+      "0.ffn_gate+ffn_up.shared": 231.09550000000002,
+      "1.ffn_gate+ffn_up.shared": 207.156,
+      "2.ffn_gate+ffn_up.shared": 185.4005,
+      "7.attn_k+attn_v.shared": 55.855000000000004,
+      "11.attn_q+attn_v.shared": 92.9505,
+      "0.ssm_alpha+ssm_beta.distinct": 46.4805,
+      "2.ffn_gate+ffn_up.distinct": 185.001
+    },
+    "1": {
+      "0.ssm_alpha+ssm_beta.shared": 42.915000000000006,
+      "0.attn_qkv+attn_gate.shared": 98.75550000000001,
+      "0.ffn_gate+ffn_up.shared": 228.126,
+      "1.ffn_gate+ffn_up.shared": 204.091,
+      "2.ffn_gate+ffn_up.shared": 184.9805,
+      "7.attn_k+attn_v.shared": 53.0255,
+      "11.attn_q+attn_v.shared": 93.1305,
+      "0.ssm_alpha+ssm_beta.distinct": 46.2805,
+      "2.ffn_gate+ffn_up.distinct": 185.3505
+    },
+    "2": {
+      "0.ssm_alpha+ssm_beta.shared": 46.315,
+      "0.attn_qkv+attn_gate.shared": 95.5755,
+      "0.ffn_gate+ffn_up.shared": 230.12599999999998,
+      "1.ffn_gate+ffn_up.shared": 206.736,
+      "2.ffn_gate+ffn_up.shared": 184.9855,
+      "7.attn_k+attn_v.shared": 55.7,
+      "11.attn_q+attn_v.shared": 92.47,
+      "0.ssm_alpha+ssm_beta.distinct": 46.075,
+      "2.ffn_gate+ffn_up.distinct": 184.716
+    },
+    "3": {
+      "0.ssm_alpha+ssm_beta.shared": 42.97,
+      "0.attn_qkv+attn_gate.shared": 95.38,
+      "0.ffn_gate+ffn_up.shared": 227.6005,
+      "1.ffn_gate+ffn_up.shared": 204.00099999999998,
+      "2.ffn_gate+ffn_up.shared": 184.6855,
+      "7.attn_k+attn_v.shared": 52.385000000000005,
+      "11.attn_q+attn_v.shared": 92.6255,
+      "0.ssm_alpha+ssm_beta.distinct": 46.155,
+      "2.ffn_gate+ffn_up.distinct": 184.77100000000002
+    }
+  }
+}
