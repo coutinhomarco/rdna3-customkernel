@@ -21,3 +21,5 @@ python3 evaluate.py --binary "$BUILD/bin/llama-perplexity" --control "$V3_RUNTIM
     --bulk "$FIRST_FUSED_RUNTIME" --tiled "$TILED_RUNTIME" --observer /tmp/gfx1100-ppl-observer.so \
     --model "$TARGET_GGUF" --corpus "$WIKITEXT" --out /tmp/gfx1100-ppl-results
 ```
+
+A [continuous 131,072-token evaluation](long-context/README.md) checks full-vocabulary distributions on 511 observed next tokens near each of 64K and 128K. The 512-token-microbatch tiled kernel agreed with the control’s top prediction at 502 and 500 positions respectively.

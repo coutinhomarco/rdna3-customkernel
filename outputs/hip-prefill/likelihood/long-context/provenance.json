@@ -1,0 +1,20 @@
+{
+  "v3": {
+    "runtime_hip_sha256": "36a98b0534e55b6a3ecd1ed08a3e6dd57bee10a88530244e06b85d9b4a46ae4c",
+    "capture_sha256": {
+      "65536": "292297fea3d643d9108d3f398880d2d0f678c6141cedec9de5d6791e749a410e",
+      "131072": "b6ea7388b64f86650bfae9e79ad81ed038c58801a3934b037f55bc23008c4f71"
+    }
+  },
+  "tiled": {
+    "runtime_hip_sha256": "e2c2e59ac6525de7059cbfe88363c7df8a8c2b3b78b7477bbe5e4356dc59b006",
+    "capture_sha256": {
+      "65536": "9d7eb80adc1af4210b97c90ba7d9c47aa9eecb1a91b078f906fbe2d5d3173402",
+      "131072": "75b8b74045be1438182f859c0de0b3fa97725aac1ef0e14381d68b0b17430ce8"
+    }
+  },
+  "corpus_sha256": "173c87a53759e0201f33e0ccf978e510c2042d7f2cb78229d9a50d79b9e7dd08",
+  "candidate_dispatch": [
+    "prompt kernel _ZN12_GLOBAL__N_19bulk_tileILb0ELb0EEEv13RdnaAttentionPfS2_ grid=96,16,1 block=256,1,1"
+  ]
+}
