@@ -48,3 +48,5 @@ With thinking enabled, both v2 and v3 passed all eight structured-answer tasks a
 [Decode attention wave scheduling](outputs/decode-attention/staging/README.md) tests four ways to stage the long key/value cache during answer generation. The released kernel was faster on the 64K and 128K workloads.
 
 [Cooperative attention merge](outputs/decode-attention/merge/README.md) reduces full five-query attention time from 500 to 480 µs at 64K and from 956 to 912 µs at 128K. It preserves the order of the FP32 sums.
+
+[Native wave32 reductions](outputs/weight-projections/wave-reduce/README.md) cover the quantized weight projections and fused IQ4_XS SwiGLU on gfx1100. The real-weight projection screen covers 74 model, width and shape combinations.

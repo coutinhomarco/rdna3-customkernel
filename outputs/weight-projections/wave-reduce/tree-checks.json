@@ -1,0 +1,239 @@
+{
+  "_ZN9act_panelL3dotILi5ELb1EEEvPK12block_iq4_xsPKjPfiii": {
+    "columns": 5,
+    "input_accumulators_in_store_order": [
+      "v0",
+      "v7",
+      "v6",
+      "v5",
+      "v3"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN9act_panelL3dotILi4ELb1EEEvPK12block_iq4_xsPKjPfiii": {
+    "columns": 4,
+    "input_accumulators_in_store_order": [
+      "v0",
+      "v6",
+      "v5",
+      "v3"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type13ELi5ELi4ELi2ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 5,
+    "input_accumulators_in_store_order": [
+      "v7",
+      "v12",
+      "v11",
+      "v10",
+      "v9",
+      "v6",
+      "v5",
+      "v4",
+      "v3",
+      "v2"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type13ELi4ELi4ELi2ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 4,
+    "input_accumulators_in_store_order": [
+      "v6",
+      "v9",
+      "v8",
+      "v7",
+      "v5",
+      "v4",
+      "v3",
+      "v2"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type18ELi5ELi4ELi2ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 5,
+    "input_accumulators_in_store_order": [
+      "v7",
+      "v12",
+      "v11",
+      "v9",
+      "v8",
+      "v6",
+      "v5",
+      "v4",
+      "v3",
+      "v2"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type18ELi4ELi4ELi2ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 4,
+    "input_accumulators_in_store_order": [
+      "v7",
+      "v9",
+      "v8",
+      "v6",
+      "v5",
+      "v4",
+      "v3",
+      "v2"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type12ELi5ELi4ELi2ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 5,
+    "input_accumulators_in_store_order": [
+      "v7",
+      "v12",
+      "v11",
+      "v10",
+      "v9",
+      "v6",
+      "v5",
+      "v4",
+      "v3",
+      "v2"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type12ELi4ELi4ELi2ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 4,
+    "input_accumulators_in_store_order": [
+      "v6",
+      "v9",
+      "v8",
+      "v7",
+      "v5",
+      "v4",
+      "v3",
+      "v2"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type21ELi5ELi4ELi2ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 5,
+    "input_accumulators_in_store_order": [
+      "v9",
+      "v14",
+      "v13",
+      "v12",
+      "v11",
+      "v8",
+      "v7",
+      "v6",
+      "v5",
+      "v4"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type21ELi4ELi4ELi2ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 4,
+    "input_accumulators_in_store_order": [
+      "v6",
+      "v9",
+      "v8",
+      "v7",
+      "v5",
+      "v4",
+      "v3",
+      "v2"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN8rdna_ffn16fused_iq4_swigluILi5ELi8ELb1ELb1EEEvPK12block_iq4_xsS3_PKjPfiii": {
+    "columns": 5,
+    "input_accumulators_in_store_order": [
+      "v7",
+      "v10",
+      "v9",
+      "v8",
+      "v5"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32,
+    "gate_shared_byte_offsets": [
+      0,
+      4,
+      8,
+      12,
+      16
+    ]
+  },
+  "_ZN8rdna_ffn16fused_iq4_swigluILi4ELi8ELb1ELb1EEEvPK12block_iq4_xsS3_PKjPfiii": {
+    "columns": 4,
+    "input_accumulators_in_store_order": [
+      "v3",
+      "v9",
+      "v8",
+      "v6"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32,
+    "gate_shared_byte_offsets": [
+      0,
+      4,
+      8,
+      12
+    ]
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type13ELi5ELi4ELi4ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 5,
+    "input_accumulators_in_store_order": [
+      "v19",
+      "v23",
+      "v22",
+      "v21",
+      "v20",
+      "v18",
+      "v17",
+      "v16",
+      "v15",
+      "v14",
+      "v13",
+      "v12",
+      "v11",
+      "v10",
+      "v9",
+      "v8",
+      "v7",
+      "v6",
+      "v5",
+      "v4"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  },
+  "_ZN7rowwaveL7projectIL9ggml_type13ELi4ELi4ELi4ELb1EEEvPKvPK10block_q8_1Pfiiii": {
+    "columns": 4,
+    "input_accumulators_in_store_order": [
+      "v16",
+      "v20",
+      "v19",
+      "v17",
+      "v15",
+      "v14",
+      "v13",
+      "v12",
+      "v11",
+      "v10",
+      "v9",
+      "v8",
+      "v7",
+      "v6",
+      "v5",
+      "v4"
+    ],
+    "ordered_adds_per_stored_value": 31,
+    "input_lanes_per_stored_value": 32
+  }
+}

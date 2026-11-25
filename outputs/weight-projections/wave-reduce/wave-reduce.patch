@@ -1,0 +1,177 @@
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/wave-reduce.cuh
+@@ -0,0 +1,38 @@
++// Four- and five-column decode experiment. Set one bit per kernel family.
++namespace rdna_reduce {
++enum family { iq4_panel = 1, row_projection = 2, split_swiglu = 4 };
++static bool enabled(family kernel) {
++    static const unsigned mask = []() -> unsigned {
++        const char * value = std::getenv("GGML_RDNA3_WAVE_REDUCE");
++        return value && value[0] >= '0' && value[0] <= '7' && value[1] == '\0' ? unsigned(value[0] - '0') : 0;
++    }();
++    return (mask & kernel) != 0;
++}
++
++template <int offset, int cols>
++static __device__ __forceinline__ void reduce_columns(float (&sums)[cols]) {
++#pragma unroll
++    for (int c = 0; c < cols; ++c) {
++        const float value = sums[c];
++        float peer;
++#if defined(__gfx1100__)
++        const unsigned bits = __float_as_uint(value);
++        if constexpr (offset == 16) {
++            // Select lane i from the opposite 16-lane row for each destination lane i.
++            peer = __uint_as_float(__builtin_amdgcn_permlanex16(bits, bits, 0x76543210, 0xfedcba98, false, false));
++        } else {
++            // DPP row_xmask reads the lane at (lane ^ offset) in the same 16-lane row.
++            constexpr int row_xmask = 0x160;
++            peer = __int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(value), row_xmask + offset, 15, 15, false));
++        }
++#else
++        peer = ggml_cuda_shfl_xor(value, offset, 32);
++#endif
++        sums[c] = value + peer;
++    }
++    if constexpr (offset > 1) {
++        reduce_columns<offset / 2>(sums);
++    }
++}
++
++}  // namespace rdna_reduce
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1373,6 +1373,7 @@
+     }
+ }
+ #ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/wave-reduce.cuh"
+ #include "../ggml-hip/rdna3/rowwave.cuh"
+ #include "../ggml-hip/rdna3/panel.cuh"
+ #include "../ggml-hip/rdna3/swiglu.cuh"
+--- a/ggml/src/ggml-hip/rdna3/panel.cuh
++++ b/ggml/src/ggml-hip/rdna3/panel.cuh
+@@ -28,7 +28,7 @@
+ 
+ constexpr int waves = 4;
+ 
+-template <int cols>
++template <int cols, bool native_reduce>
+ static __global__ __launch_bounds__(waves * 32) void dot(const block_iq4_xs * __restrict__ weights,
+                                                          const unsigned * __restrict__ packed,
+                                                          float * __restrict__ output,
+@@ -68,6 +68,16 @@
+             sums[c] += (d * a_scale) * float(factor * acc);
+         }
+     }
++    if constexpr (native_reduce) {
++        rdna_reduce::reduce_columns<16>(sums);
++        if (lane == 0) {
++#pragma unroll
++            for (int c = 0; c < cols; ++c) {
++                output[c * out_stride + first] = sums[c];
++            }
++        }
++        return;
++    }
+ #pragma unroll
+     for (int c = 0; c < cols; ++c) {
+         const float s = warp_reduce_sum<32>(sums[c]);
+@@ -86,7 +96,8 @@
+     const int k = w->ne[0], rows = w->ne[1];
+     if (write_panel)
+         pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), panel, k, x->nb[1] / 4);
+-    dot<cols><<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
++    auto kernel = rdna_reduce::enabled(rdna_reduce::iq4_panel) ? dot<cols, true> : dot<cols, false>;
++    kernel<<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
+                                                        static_cast<float *>(dst->data), k / features,
+                                                        w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / 4);
+ }
+--- a/ggml/src/ggml-hip/rdna3/rowwave.cuh
++++ b/ggml/src/ggml-hip/rdna3/rowwave.cuh
+@@ -2,7 +2,7 @@
+ // Their common activation loads can be reused. Each row keeps the original
+ // lane-to-block mapping, dot product and shuffle reduction.
+ namespace rowwave {
+-template <ggml_type type, int cols, int waves, int rows_per_wave>
++template <ggml_type type, int cols, int waves, int rows_per_wave, bool native_reduce>
+ static __global__ __launch_bounds__(32 * waves) void project(const void * __restrict__ x,
+                                                              const block_q8_1 * __restrict__ y,
+                                                              float * __restrict__ dst,
+@@ -29,6 +29,22 @@
+             }
+         }
+     }
++    if constexpr (native_reduce) {
++#pragma unroll
++        for (int r = 0; r < rows_per_wave; ++r) {
++            rdna_reduce::reduce_columns<16>(sums[r]);
++        }
++        if (lane == 0) {
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++                for (int c = 0; c < cols; ++c) {
++                    dst[c * sd + first_row + r * waves] = sums[r][c];
++                }
++            }
++        }
++        return;
++    }
+ #pragma unroll
+     for (int r = 0; r < rows_per_wave; ++r) {
+ #pragma unroll
+@@ -46,7 +62,10 @@
+ launch(const void * x, const void * y, float * dst, int k, int rows, int sx, int sy, int sd, cudaStream_t stream) {
+     constexpr int waves  = 4;
+     const int     groups = rows / (waves * rows_per_wave);
+-    project<type, cols, waves, rows_per_wave><<<groups, waves * 32, 0, stream>>>(
++    auto kernel = rdna_reduce::enabled(rdna_reduce::row_projection)
++        ? project<type, cols, waves, rows_per_wave, true>
++        : project<type, cols, waves, rows_per_wave, false>;
++    kernel<<<groups, waves * 32, 0, stream>>>(
+         x, static_cast<const block_q8_1 *>(y), dst, k / ggml_cuda_type_traits<type>::qk, sx, sy, sd);
+ }
+ 
+--- a/ggml/src/ggml-hip/rdna3/swiglu.cuh
++++ b/ggml/src/ggml-hip/rdna3/swiglu.cuh
+@@ -29,7 +29,7 @@
+ }
+ 
+ // In split mode two waves own the same row. In joint mode one wave keeps both sums in registers.
+-template <int cols, int waves, bool split>
++template <int cols, int waves, bool split, bool native_reduce>
+ __global__ __launch_bounds__(32 * waves) void fused_iq4_swiglu(const block_iq4_xs * gate,
+                                                                const block_iq4_xs * up,
+                                                                const unsigned *     packed,
+@@ -65,9 +65,14 @@
+     }
+     if constexpr (split) {
+         __shared__ float gates[waves / 2][cols];
++        if constexpr (native_reduce) {
++            rdna_reduce::reduce_columns<16>(a);
++        }
+ #pragma unroll
+         for (int c = 0; c < cols; ++c) {
+-            a[c] = warp_reduce_sum<32>(a[c]);
++            if constexpr (!native_reduce) {
++                a[c] = warp_reduce_sum<32>(a[c]);
++            }
+             if (gated && lane == 0) {
+                 gates[wave / 2][c] = a[c];
+             }
+@@ -102,7 +107,13 @@
+     act_panel::pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), packed.get(), k,
+                                                              x->nb[1] / 4);
+     constexpr int block_rows = split ? waves / 2 : waves;
+-    fused_iq4_swiglu<cols, waves, split><<<rows / block_rows, waves * 32, 0, stream>>>(
++    auto kernel = fused_iq4_swiglu<cols, waves, split, false>;
++    if constexpr (waves == 8 && split) {
++        if (rdna_reduce::enabled(rdna_reduce::split_swiglu)) {
++            kernel = fused_iq4_swiglu<cols, waves, split, true>;
++        }
++    }
++    kernel<<<rows / block_rows, waves * 32, 0, stream>>>(
+         static_cast<const block_iq4_xs *>(gate->data), static_cast<const block_iq4_xs *>(up->data), packed.get(),
+         static_cast<float *>(out->data), tiles, k / QK_K, rows);
+ }
