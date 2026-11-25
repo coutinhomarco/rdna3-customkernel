@@ -53,3 +53,14 @@ for window in 64 128; do
   done
 done
 ```
+
+To compare decode kernels on identical input, first run the direct phase once to create the saved state, then use one output directory per server run. The paired phase restores that state, grades four code completions, checks three 512-token copies and records the top five token log probabilities at 48 positions per coding task. For example, these commands compare the two modes of the weighted RMSNorm experiment on a binary built with that patch.
+
+```sh
+for run in 1 2 3 4; do
+  case "$run" in 1|4) mode=0 ;; *) mode=1 ;; esac
+  GGML_RDNA3_RMS_WAVE="$mode" python3 outputs/context-tuned/benchmark.py \
+    --launcher "$EXPERIMENT_LAUNCHER" --window 64 --phase paired \
+    --state /tmp/rdna-context-results/64-direct.bin --out "/tmp/rdna-rms-run-$run"
+done
+```

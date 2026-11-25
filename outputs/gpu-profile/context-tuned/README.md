@@ -37,3 +37,16 @@ The following entries break down the standalone quantized weight matvec family i
 | IQ2_XS | 1.27 (0.3%) | 1.43 (0.4%) |
 | IQ4_NL | 0.75 (0.2%) | 0.68 (0.2%) |
 | Q2_K | 0.49 (0.1%) | 0.49 (0.1%) |
+
+## Collect a serving trace
+
+Build the HIP event collector, then restore the checkpoint produced by the [direct benchmark](../../context-tuned/README.md#reproduce). The profile phase warms the model with one copy, enables the event collector for a second copy, and writes one trace file. Use a fresh output directory per trace. The collector samples kernel durations on the issuing HIP stream. Profiling disables HIP graph execution.
+
+```sh
+g++ -O2 -fPIC -shared -D__HIP_PLATFORM_AMD__ -I/opt/rocm/include outputs/gpu-profile/events.cpp \
+  -L/opt/rocm/lib -lamdhip64 -ldl -o /tmp/rdna-events.so
+python3 outputs/context-tuned/benchmark.py --launcher outputs/context-tuned/fast-128 --window 64 \
+  --phase profile --state /tmp/rdna-context-results/64-direct.bin --profile-library /tmp/rdna-events.so \
+  --out /tmp/rdna-profile
+python3 outputs/gpu-profile/summarize.py /tmp/rdna-profile/64-profile-events.txt /tmp/rdna-profile/summary.json
+```

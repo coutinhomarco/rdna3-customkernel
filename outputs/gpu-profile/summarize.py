@@ -26,7 +26,9 @@ def category(symbol):
         return "Native attention merge"
     if "quantize_q8_1" in symbol:
         return "Q8 activation quantization"
-    if "rms_norm" in symbol:
+    if "rdna_gate" in symbol and "softplus_gate" in symbol:
+        return "State-space softplus gate"
+    if "rms_norm" in symbol or ("rdna_rms" in symbol and "weighted_rms" in symbol):
         return "RMSNorm"
     if "k_bin_bcast" in symbol:
         return "Elementwise binary operations"
