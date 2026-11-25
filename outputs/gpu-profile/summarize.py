@@ -10,6 +10,10 @@ TYPES = {2: "Q4_0", 3: "Q4_1", 6: "Q5_0", 7: "Q5_1", 8: "Q8_0", 10: "Q2_K",
          19: "IQ1_S", 20: "IQ4_NL", 21: "IQ3_S", 22: "IQ2_S", 23: "IQ4_XS"}
 
 def category(symbol):
+    if "act_panel" in symbol and "L3dotI" in symbol:
+        return "Quantized weight matvec"
+    if "act_panel" in symbol and "L4pack" in symbol:
+        return "Q8 activation quantization"
     if "mul_mat_vec_q" in symbol or ("rowwave" in symbol and "project" in symbol):
         return "Quantized weight matvec"
     if "RdnaAttention" in symbol:
@@ -50,6 +54,13 @@ def totals(path):
         group = category(symbol)
         families[group] += ms
         if group == "Quantized weight matvec":
+            if "act_panel" in symbol:
+                found = re.search(r'L3dotILi(\d+)E', symbol)
+                if not found:
+                    raise ValueError(f"Unrecognized IQ4_XS kernel {symbol}")
+                types["IQ4_XS"] += ms
+                specializations[f"IQ4_XS, {found[1]} columns, packed activations"] += ms
+                continue
             match = re.search(r'L9ggml_type(\d+)ELi(\d+)E', symbol)
             if not match:
                 raise ValueError(f"Unrecognized weight kernel {symbol}")

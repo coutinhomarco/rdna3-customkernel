@@ -49,3 +49,5 @@ cmp v3.json /tmp/gfx1100-v3.json
 ```
 
 The [prompt-processing trace](prefill/README.md) measures 1,463 newly evaluated tokens at each window and includes HIP module launches from dense matrix multiplication.
+
+The [v3.1 decode profiles at 64K and 128K](v3.1/README.md) include the IQ4_XS activation pack and native matrix kernel.
