@@ -23,6 +23,8 @@ tar --zstd -xf rdna3-context-tuned.tar.zst -C /tmp/rdna-context-runtime
 
 Use `65536` for the 64K window. [Combined source and reproduction](outputs/context-tuned/README.md#reproduce) · [v3.1 results and package](outputs/rdna3-decode-v3.1/README.md) · [Original fast-128 profile](outputs/fast-128-results.md)
 
+The [v3.2 decode-only option](outputs/rdna3-decode-v3.2/qualification.md) keeps the original 256-token prompt processing path and combines the exact feed-forward and activation-packing kernels.
+
 ## Further kernel experiments
 
 Five alternative wave assignments for IQ4_XS projections returned identical output. The integrated kernel had the lowest aggregate operator time at both four and five columns. [IQ4_XS column scheduling](outputs/iq4-columns/README.md)

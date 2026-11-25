@@ -9,3 +9,4 @@ __pycache__/
 /outputs/draft-width/runtime/
 /outputs/rdna3-decode-v3.1/runtime/
 /outputs/context-tuned/runtime/
+/outputs/rdna3-decode-v3.2/runtime/

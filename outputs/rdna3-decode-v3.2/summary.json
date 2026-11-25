@@ -1,0 +1,32 @@
+{
+  "64": {
+    "input_tok_s": 558.915954207273,
+    "direct_json": 0,
+    "thinking_json": 8,
+    "coding": 290,
+    "held_out_coding": 189,
+    "ordinary_rates": {
+      "copy": 93.70836075408273,
+      "coding": 80.4209424910056
+    },
+    "combined_rates": {
+      "copy": 94.33724821631526,
+      "coding": 80.9527721310162
+    }
+  },
+  "128": {
+    "input_tok_s": 406.256645608893,
+    "direct_json": 1,
+    "thinking_json": 8,
+    "coding": 290,
+    "held_out_coding": 189,
+    "ordinary_rates": {
+      "copy": 81.30497615889358,
+      "coding": 72.79243959164074
+    },
+    "combined_rates": {
+      "copy": 81.88272145583954,
+      "coding": 73.0155509248781
+    }
+  }
+}
