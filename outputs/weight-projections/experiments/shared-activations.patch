@@ -1,0 +1,154 @@
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index 6f10428e6..ed497e04f 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1372,6 +1372,9 @@ static void mul_mat_vec_q_switch_ncols_dst(
+             GGML_ABORT("fatal error");
+     }
+ }
++#ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/k-five.cuh"
++#endif
+ static void mul_mat_vec_q_switch_type(
+         const void * vx, const ggml_type type_x, const void * vy, const int32_t * ids, const ggml_cuda_mm_fusion_args_device fusion, float * dst,
+         const int ncols_x, const int nrows_x, const int ncols_dst,
+@@ -1380,6 +1383,16 @@ static void mul_mat_vec_q_switch_type(
+         const int stride_channel_x, const int stride_channel_y, const int stride_channel_dst,
+         const int nsamples_x, const int nsamples_dst, const int stride_sample_x, const int stride_sample_y, const int stride_sample_dst,
+         const int ids_stride, cudaStream_t stream) {
++#ifdef GGML_USE_HIP
++    static const int kfive_mode=[] { const char *v=std::getenv("GGML_GFX1100_KFIVE"); return v?std::atoi(v):0; }();
++    if (kfive_mode && ncols_dst==5 && (type_x==GGML_TYPE_Q4_K || type_x==GGML_TYPE_Q5_K) &&
++        !ids && !fusion.gate && !fusion.x_bias && !fusion.gate_bias && !fusion.x_scale && !fusion.gate_scale &&
++        !fusion.shared_up && !fusion.shared_gate && nchannels_x==1 && nchannels_y==1 && nchannels_dst==1 &&
++        nsamples_x==1 && nsamples_dst==1 && ggml_cuda_info().devices[ggml_cuda_get_device()].cc==GGML_CUDA_CC_RDNA3) {
++        auto fn=type_x==GGML_TYPE_Q5_K ? kfive::launch<GGML_TYPE_Q5_K> : kfive::launch<GGML_TYPE_Q4_K>;
++        if (fn(kfive_mode,vx,vy,dst,ncols_x/256,nrows_x,stride_row_x,stride_col_y,stride_col_dst,stream)) return;
++    }
++#endif
+     switch (type_x) {
+         case GGML_TYPE_Q1_0:
+             mul_mat_vec_q_switch_ncols_dst<GGML_TYPE_Q1_0>
+diff --git a/ggml/src/ggml-hip/rdna3/k-five.cuh b/ggml/src/ggml-hip/rdna3/k-five.cuh
+new file mode 100644
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/k-five.cuh
+@@ -0,0 +1,118 @@
++// Five-column gfx1100 projection experiments. Each wave retains the baseline
++// lane-to-K mapping and reduction order, while the workgroup shares more rows.
++namespace kfive {
++struct activation {
++    int4 words;
++    int2 sums;
++    float2 scales;
++};
++
++static __device__ __forceinline__ activation unpack_activation(const block_q8_1 *y, int part) {
++    const int base = 2 * (part/4);
++    const int offset = part % 4;
++    const int *lo = reinterpret_cast<const int *>(y[base].qs) + offset;
++    const int *hi = reinterpret_cast<const int *>(y[base+1].qs) + offset;
++    activation a;
++    a.words = make_int4(lo[0], lo[4], hi[0], hi[4]);
++    a.sums = make_int2(ggml_cuda_dp4a(0x01010101,lo[0],ggml_cuda_dp4a(0x01010101,lo[4],0)),
++                       ggml_cuda_dp4a(0x01010101,hi[0],ggml_cuda_dp4a(0x01010101,hi[4],0)));
++    a.scales = make_float2(__low2float(y[base].ds),__low2float(y[base+1].ds));
++    return a;
++}
++template<ggml_type type> static __device__ __forceinline__ float partial(
++        const void *x, int block, int part, const activation &a) {
++    using weight_t = std::conditional_t<type == GGML_TYPE_Q4_K, block_q4_K, block_q5_K>;
++    const weight_t &w = static_cast<const weight_t *>(x)[block];
++    const int group = part / 4;
++    const int offset = part % 4;
++    const auto *q = reinterpret_cast<const unsigned *>(w.qs + 32*group) + offset;
++    unsigned low0=q[0], low1=q[4], high0=0, high1=0;
++    if constexpr (type == GGML_TYPE_Q5_K) {
++        const auto *hi = reinterpret_cast<const unsigned *>(w.qh) + offset;
++        high0=hi[0] >> (group*2); high1=hi[4] >> (group*2);
++    }
++    const auto *sc = reinterpret_cast<const uint16_t *>(w.scales);
++    unsigned s=sc[group%2], m=sc[group%2+2];
++    if(group>=2) {
++        const unsigned p=sc[group%2+4];
++        s=(p&0x0f0f)|((s&0xc0c0)>>2);
++        m=((p>>4)&0x0f0f)|((m&0xc0c0)>>2);
++    } else {s &= 0x3f3f; m &= 0x3f3f;}
++    unsigned v00=(low0&0x0f0f0f0f)|((high0<<4)&0x10101010);
++    unsigned v01=(low1&0x0f0f0f0f)|((high1<<4)&0x10101010);
++    unsigned v10=((low0>>4)&0x0f0f0f0f)|((high0<<3)&0x10101010);
++    unsigned v11=((low1>>4)&0x0f0f0f0f)|((high1<<3)&0x10101010);
++    const int d0=ggml_cuda_dp4a(v00,a.words.x,ggml_cuda_dp4a(v01,a.words.y,0));
++    const int d1=ggml_cuda_dp4a(v10,a.words.z,ggml_cuda_dp4a(v11,a.words.w,0));
++    float d=0.f, bias=0.f;
++    d += a.scales.x*(d0*int(s&255)); bias += a.scales.x*(a.sums.x*int(m&255));
++    d += a.scales.y*(d1*int(s>>8));  bias += a.scales.y*(a.sums.y*int(m>>8));
++    const float2 dm=__half22float2(w.dm);
++    return dm.x*d - dm.y*bias;
++}
++
++template<ggml_type type, int waves, int rows_per_wave, bool lds>
++static __global__ __launch_bounds__(32*waves) void project(const void *x, const block_q8_1 *y, float *dst,
++        int blocks, int stride_row, int sy, int sd) {
++    const int lane=threadIdx.x%32, wave=threadIdx.x/32;
++    const int row=blockIdx.x*(waves*rows_per_wave)+wave;
++    float sums[rows_per_wave][5]{};
++    constexpr int batch=4;
++    __shared__ activation shared_a[lds?batch*5*16:1];
++    for(int base=0; base<blocks; base+=batch) {
++        if constexpr(lds) {
++            for(int i=threadIdx.x; i<batch*5*16; i+=waves*32) {
++                const int b=base+i/(5*16), col=i/16%5;
++                if (b<blocks) shared_a[i]=unpack_activation(y+col*sy+b*8,i%16);
++            }
++            __syncthreads();
++        }
++#pragma unroll
++        for(int step=0;step<batch;step+=2) {
++            const int b=base+step+lane/16;
++            if(b<blocks) {
++#pragma unroll
++                for(int c=0;c<5;++c) {
++#pragma unroll
++                    for(int r=0;r<rows_per_wave;++r) {
++                        const int off=(row+r*waves)*stride_row+b;
++                        if constexpr(lds) {
++                            sums[r][c]+=partial<type>(x,off,lane%16,shared_a[((b-base)*5+c)*16+lane%16]);
++                        } else {
++                            sums[r][c]+=get_vec_dot_q_cuda(type)(x,y+c*sy+b*8,off,2*(lane%16));
++                        }
++                    }
++                }
++            }
++        }
++        if constexpr(lds) __syncthreads();
++    }
++#pragma unroll
++    for(int r=0;r<rows_per_wave;++r) {
++#pragma unroll
++        for(int c=0;c<5;++c) {
++            const float v=warp_reduce_sum<32>(sums[r][c]);
++            if(lane==0) dst[c*sd+row+r*waves]=v;
++        }
++    }
++}
++
++template<ggml_type type> static bool launch(int mode,const void*x,const void*y,float*dst,int blocks,int rows,int stride_row,int sy,int sd,cudaStream_t stream) {
++#define KFIVE(W,R,L) if(rows%(W*R)) return false; project<type,W,R,L><<<rows/(W*R),W*32,0,stream>>>(x,static_cast<const block_q8_1 *>(y),dst,blocks,stride_row,sy,sd); return true
++    switch(mode) {
++        case 1: { KFIVE(1,1,false); }
++        case 2: { KFIVE(2,1,false); }
++        case 3: { KFIVE(4,1,false); }
++        case 4: { KFIVE(8,1,false); }
++        case 5: { KFIVE(4,2,false); }
++        case 6: { KFIVE(4,4,false); }
++        case 7: { KFIVE(8,2,false); }
++        case 8: { KFIVE(4,1,true); }
++        case 9: { KFIVE(8,1,true); }
++        case 10:{ KFIVE(4,2,true); }
++        case 11:{ KFIVE(8,2,true); }
++        default:return false;
++    }
++#undef KFIVE
++}
++}
