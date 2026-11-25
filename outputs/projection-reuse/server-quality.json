@@ -1,0 +1,132 @@
+{
+  "64": {
+    "output_checks": {
+      "billing implementation": {
+        "answer_sha256": "bdc60ef9fd1ea55fffb8ce02d9a5ef340a08b1d04196573a60eefe1425cb6788",
+        "grade": {
+          "passed": true,
+          "passed_cases": 154,
+          "total_cases": 154,
+          "failures": [],
+          "error": ""
+        },
+        "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return 0\n\n    # Release 43 overrides applied to base tables\n    # Base pricing:\n    # D9: free=5, step=4, price=7, setup=3, cap=41\n    # M4: free=2, step=3, price=5, setup=2, cap=30\n    # Release 43 overrides: D9.price=9, M4.cap=24\n\n    if route == \"cedar\":\n        # cedar uses rate D9, retry R2\n        free = 5\n        step = 4\n        price = 9  # overridden from 7\n        setup = 3\n        cap = 41\n        retry_limit = 3  # R2 limit\n    else:  # quartz\n        # quartz uses rate M4, retry R7\n        free = 2\n        step = 3\n        price = 5\n        setup = 2\n        cap = 24  # overridden from 30\n        retry_limit = 4  # R7 limit overridden from 2\n\n    # For a known route, charge zero for negative retries or retries above its inclusive limit.\n    if retries < 0 or retries > retry_limit:\n        return 0\n\n    # Subtract free units from units.\n    diff = units - free\n\n    # If the difference is zero or negative, charge zero.\n    if diff <= 0:\n        return 0\n\n    # Otherwise round the difference UP to a whole number of steps.\n    steps = (diff + step - 1) // step\n\n    # The charge is setup plus the number of steps times price, capped at the plan cap.\n    charge_val = setup + steps * price\n    if charge_val > cap:\n        charge_val = cap\n\n    return charge_val\n```"
+      },
+      "retry implementation": {
+        "answer_sha256": "64a7a1a85ed23b6069e704e0d0f102e13a602554f677f981f6d1d6a6ce1e9537",
+        "grade": {
+          "passed": true,
+          "passed_cases": 24,
+          "total_cases": 24,
+          "failures": [],
+          "error": ""
+        },
+        "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"cedar\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},   # R2\n        \"quartz\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},  # R7 with override\n    }\n\n    cfg = retry_config[route]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```"
+      },
+      "reader implementation": {
+        "answer_sha256": "9d4573d49d2a6fd3191626ee302a038feb2ff99f262cf34cc2991d6f7c227803",
+        "grade": {
+          "passed": true,
+          "passed_cases": 56,
+          "total_cases": 56,
+          "failures": [],
+          "error": ""
+        },
+        "answer": "```python\ndef reader(minute: int) -> str:\n    minute = minute % 1440\n    # Reader teal opens at minute 1380, duration 120.\n    # Window: [1380, 1500) -> normalized: [1380, 1440) and [0, 60)\n    if (1380 <= minute < 1440) or (0 <= minute < 60):\n        return \"teal\"\n    # Reader amber opens at minute 60, duration 90.\n    # Window: [60, 150)\n    if 60 <= minute < 150:\n        return \"amber\"\n    return \"gray\"\n```"
+      },
+      "pager implementation": {
+        "answer_sha256": "356029f263f8c68b745d7163e15b944677cf1299b04e4a6af2ababd3debe3918",
+        "grade": {
+          "passed": true,
+          "passed_cases": 56,
+          "total_cases": 56,
+          "failures": [],
+          "error": ""
+        },
+        "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at minute 1350, ends at minute 375 the next day.\n    # Start inclusive, end exclusive.\n    # Nighttime is [1350, 1440) U [0, 375)\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    # tide: daytime=Ora, nighttime=Teo\n    # kiln: daytime=Ivo, nighttime=Uma\n\n    if route == \"cedar\":\n        # pager tide\n        if is_night:\n            return \"Teo\"\n        else:\n            return \"Ora\"\n    elif route == \"quartz\":\n        # pager kiln\n        if is_night:\n            return \"Uma\"\n        else:\n            return \"Ivo\"\n```"
+      }
+    },
+    "top_five_sha256": "94a6ce8dc248795201b50174b130fd3923d79316beaf33d0bf60be590748ac8a",
+    "identical_top_five_positions": 192,
+    "candidate_copies": [
+      {
+        "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+        "matches_source": true
+      },
+      {
+        "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+        "matches_source": true
+      },
+      {
+        "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+        "matches_source": true
+      }
+    ],
+    "reference_probabilities": "../rdna3-decode-v3.1/token-probabilities.json"
+  },
+  "128": {
+    "output_checks": {
+      "billing implementation": {
+        "answer_sha256": "0412bf04d69cb3ee7f5643a05a8adf128bdd8d05a3beb529226f0fa29c41ae34",
+        "grade": {
+          "passed": true,
+          "passed_cases": 154,
+          "total_cases": 154,
+          "failures": [],
+          "error": ""
+        },
+        "answer": "```python\ndef charge(route, units, retries):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return 0\n\n    # Rate and retry tables\n    if route == \"cedar\":\n        rate = \"D9\"\n        retry = \"R2\"\n    else:  # quartz\n        rate = \"M4\"\n        retry = \"R7\"\n\n    # Pricing tables\n    pricing = {\n        \"D9\": {\"free\": 5, \"step\": 4, \"price\": 7, \"setup\": 3, \"cap\": 41},\n        \"M4\": {\"free\": 2, \"step\": 3, \"price\": 5, \"setup\": 2, \"cap\": 30},\n    }\n\n    # Retry tables\n    retries_table = {\n        \"R2\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},\n        \"R7\": {\"limit\": 2, \"base\": 9, \"delay_cap\": 31},\n    }\n\n    # Release-43 overrides\n    overrides = {\n        \"D9\": {\"price\": 9},\n        \"M4\": {\"cap\": 24},\n        \"R7\": {\"limit\": 4},\n    }\n\n    # Apply overrides\n    p = dict(pricing[rate])\n    r = dict(retries_table[retry])\n\n    if rate in overrides:\n        p.update(overrides[rate])\n    if retry in overrides:\n        r.update(overrides[retry])\n\n    # Check retry validity\n    if retries < 0 or retries > r[\"limit\"]:\n        return 0\n\n    # Subtract free units\n    diff = units - p[\"free\"]\n    if diff <= 0:\n        return 0\n\n    # Round up to whole number of steps\n    steps = (diff + p[\"step\"] - 1) // p[\"step\"]\n\n    # Calculate charge\n    charge_val = p[\"setup\"] + steps * p[\"price\"]\n\n    # Cap at plan cap\n    if charge_val > p[\"cap\"]:\n        charge_val = p[\"cap\"]\n\n    return charge_val\n```"
+      },
+      "retry implementation": {
+        "answer_sha256": "14967dfcbe43b9b04c6ffebc201f68ae4db86f7385386f8a6727a6c422122f7a",
+        "grade": {
+          "passed": true,
+          "passed_cases": 24,
+          "total_cases": 24,
+          "failures": [],
+          "error": ""
+        },
+        "answer": "```python\ndef delay(route, attempt):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return -1\n\n    # Retry table (release-43 overrides applied)\n    # R2: limit=3, base=5, delay_cap=18\n    # R7: limit=4 (override from 2), base=9, delay_cap=31\n    retry_config = {\n        \"cedar\": {\"limit\": 3, \"base\": 5, \"delay_cap\": 18},   # R2\n        \"quartz\": {\"limit\": 4, \"base\": 9, \"delay_cap\": 31},  # R7 with release-43 override\n    }\n\n    cfg = retry_config[route]\n\n    # Negative attempts return -1\n    if attempt < 0:\n        return -1\n\n    # If attempt is within the inclusive limit, compute delay\n    if attempt <= cfg[\"limit\"]:\n        return min(cfg[\"delay_cap\"], cfg[\"base\"] * (2 ** attempt))\n    else:\n        return -1\n```"
+      },
+      "reader implementation": {
+        "answer_sha256": "63393013bc04253315d5e444fc59644515b3c7c1fb1d613d8116c84908c6254c",
+        "grade": {
+          "passed": true,
+          "passed_cases": 56,
+          "total_cases": 56,
+          "failures": [],
+          "error": ""
+        },
+        "answer": "```python\ndef reader(minute):\n    minute = minute % 1440\n    # Reader teal opens at minute 1380, duration 120.\n    # Reader amber opens at minute 60, duration 90.\n    # Each reader window includes its start and excludes its end.\n    # If no window applies, return gray.\n    \n    # Check teal: [1380, 1380+120) = [1380, 1500)\n    # Since minute is normalized to [0, 1440), 1500 wraps around.\n    # Window is [1380, 1440) U [0, 60)\n    if (minute >= 1380) or (minute < 60):\n        return \"teal\"\n    \n    # Check amber: [60, 60+90) = [60, 150)\n    if 60 <= minute < 150:\n        return \"amber\"\n    \n    return \"gray\"\n```"
+      },
+      "pager implementation": {
+        "answer_sha256": "599adfc04ca0a806ffeb891a7b8eb06a749dccea0922f34219a6b6caab2a11a4",
+        "grade": {
+          "passed": true,
+          "passed_cases": 56,
+          "total_cases": 56,
+          "failures": [],
+          "error": ""
+        },
+        "answer": "```python\ndef pager(route, minute):\n    # Known routes only\n    if route not in (\"cedar\", \"quartz\"):\n        return None\n\n    # Normalize minute modulo 1440\n    m = minute % 1440\n\n    # Night rotation: starts at minute 1350, ends at minute 375 the next day.\n    # Start inclusive, end exclusive.\n    # Nighttime is [1350, 1440) U [0, 375)\n    if m >= 1350 or m < 375:\n        is_night = True\n    else:\n        is_night = False\n\n    # Pager assignments\n    # tide: daytime=Ora, nighttime=Teo\n    # kiln: daytime=Ivo, nighttime=Uma\n\n    if route == \"cedar\":\n        # route cedar: pager tide\n        if is_night:\n            return \"Teo\"\n        else:\n            return \"Ora\"\n    elif route == \"quartz\":\n        # route quartz: pager kiln\n        if is_night:\n            return \"Uma\"\n        else:\n            return \"Ivo\"\n```"
+      }
+    },
+    "top_five_sha256": "a5e619fee054dbc3d34b55574361d5d1210126a90a18ead11758cc291f1f2a3c",
+    "identical_top_five_positions": 192,
+    "candidate_copies": [
+      {
+        "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+        "matches_source": true
+      },
+      {
+        "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+        "matches_source": true
+      },
+      {
+        "sha256": "4394b854ab487d480cfa068f47b43845507d003bf268bcc8ad563ade6ae2b447",
+        "matches_source": true
+      }
+    ],
+    "reference_probabilities": "../rdna3-decode-v3.1/token-probabilities.json"
+  }
+}

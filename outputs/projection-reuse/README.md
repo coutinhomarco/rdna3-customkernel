@@ -13,6 +13,10 @@ For an eligible pair, the first matrix product packs the activation into one tem
 
 The operator screen used nine two-output graphs at each width, with two fixed activation seeds. Inputs included shared activations, distinct activations of identical shape, mixed weight formats and pairs using different packing formats. Both output tensors were bit-identical to the v3.1 control in every process. Five of the nine cases dispatched the new path at both widths. Times cover the synchronized ggml graph call. These figures measure isolated pairs. [Per-shape timing](summary.json) · [Runs and output hashes](runs.json) · [Five-column dispatches](dispatch-5.txt)
 
+## Answer generation at 64K and 128K
+
+The patched server dispatched projection sharing at both four and five columns. On the same restored prefix as v3.1, it produced identical full answers on all four coding tasks at both windows, passed all 290 executable cases per window and returned the exact source text on all three copy requests per window. The five most likely token IDs and their log probabilities matched v3.1 exactly at all 192 sampled answer positions per window. These checks exercise generation from an existing KV state. [Generated answers, hashes and grades](server-quality.json) · [Server dispatches](server-dispatch.txt)
+
 ## Reproduce
 
 Start with the [v3.1 source and build](../rdna3-decode-v3.1/README.md), then apply `share-input.patch` and build a second runtime. Mode 1 shares standard Q8 packs, mode 2 shares IQ4_XS packs, and mode 3 enables both. Use separate control and candidate runtime directories and absolute paths.
