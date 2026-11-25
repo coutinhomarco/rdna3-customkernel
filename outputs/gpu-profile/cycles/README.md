@@ -15,6 +15,8 @@ Each row shows its control followed by its candidate. Times are per-cycle means 
 
 The five-column cycle contains 48 state-space gates. Fusing each three-launch gate removes 96 launches from the cycle. All 141 specialized weighted RMSNorm calls retain one launch each. The standalone comparisons use their own control traces. The combined comparison uses the previously measured integrated release at the same window. [64K combined trace](64-both-events.txt.gz) · [128K combined trace](128-both-events.txt.gz)
 
+The compiled IQ4_XS code and the large Q5_K projection were also checked against the RDNA 3 design. [Instruction scheduling and bandwidth hypotheses](../rdna3-isa/README.md)
+
 ## Contribution with both kernels enabled
 
 Each row gives the mean GPU time per cycle and the share of all recorded kernel time.

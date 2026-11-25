@@ -1,0 +1,227 @@
+{
+  "backend_sha256": "80813de1bd656cad15d03ee2e92325ce834ad7f93101cecd08213edbdc1c81d0",
+  "code_object_sha256": "fbe4aec3a85bd5910f15e3245653c8bfb5023a3eb304e3fb318482579e0ba334",
+  "iq4_xs": {
+    "4": {
+      "symbol": "_ZN9act_panelL3dotILi4EEEvPK12block_iq4_xsPKjPfiii",
+      "metadata": {
+        "private_segment_fixed_size": 0,
+        "sgpr_spill_count": 0,
+        "vgpr_count": 73,
+        "vgpr_spill_count": 0,
+        "wavefront_size": 32
+      },
+      "static_instructions": {
+        "ds_bpermute_b32": 20,
+        "global_load_b128": 9,
+        "global_load_b32": 5,
+        "global_load_u8": 1,
+        "global_store_b32": 4,
+        "s_add_i32": 4,
+        "s_add_u32": 4,
+        "s_addc_u32": 4,
+        "s_addk_i32": 1,
+        "s_and_saveexec_b32": 4,
+        "s_branch": 1,
+        "s_cbranch_execz": 4,
+        "s_cbranch_scc0": 1,
+        "s_cbranch_scc1": 1,
+        "s_clause": 4,
+        "s_cmp_eq_u32": 1,
+        "s_cmp_lt_i32": 1,
+        "s_delay_alu": 20,
+        "s_endpgm": 1,
+        "s_load_b128": 2,
+        "s_load_b64": 1,
+        "s_lshl_b64": 4,
+        "s_mov_b32": 8,
+        "s_mul_i32": 3,
+        "s_or_b32": 3,
+        "s_waitcnt": 34,
+        "v_add_co_ci_u32_e64": 6,
+        "v_add_co_u32": 6,
+        "v_add_f32_e32": 19,
+        "v_add_nc_u32_e32": 1,
+        "v_and_b32_e32": 10,
+        "v_and_or_b32": 9,
+        "v_ashrrev_i32_e32": 8,
+        "v_bfe_u32": 2,
+        "v_bfi_b32": 1,
+        "v_cmp_eq_u32_e32": 1,
+        "v_cmp_lt_u32_e32": 5,
+        "v_cndmask_b32_e32": 5,
+        "v_cvt_f32_i32_e32": 4,
+        "v_dot4_i32_i8": 32,
+        "v_dual_add_f32": 1,
+        "v_dual_fmac_f32": 1,
+        "v_dual_mov_b32": 5,
+        "v_fma_mix_f32": 4,
+        "v_fmac_f32_e32": 2,
+        "v_lshl_add_u32": 1,
+        "v_lshl_or_b32": 1,
+        "v_lshlrev_b32_e32": 12,
+        "v_lshlrev_b64": 4,
+        "v_lshrrev_b32_e32": 12,
+        "v_mad_i64_i32": 1,
+        "v_mad_u64_u32": 2,
+        "v_mbcnt_lo_u32_b32": 1,
+        "v_mul_lo_u32": 4,
+        "v_perm_b32": 24,
+        "v_subrev_nc_u32_e32": 1,
+        "v_xor_b32_e32": 5
+      }
+    },
+    "5": {
+      "symbol": "_ZN9act_panelL3dotILi5EEEvPK12block_iq4_xsPKjPfiii",
+      "metadata": {
+        "private_segment_fixed_size": 0,
+        "sgpr_spill_count": 0,
+        "vgpr_count": 83,
+        "vgpr_spill_count": 0,
+        "wavefront_size": 32
+      },
+      "static_instructions": {
+        "ds_bpermute_b32": 25,
+        "global_load_b128": 11,
+        "global_load_b32": 6,
+        "global_load_u8": 1,
+        "global_store_b32": 5,
+        "s_add_i32": 5,
+        "s_add_u32": 5,
+        "s_addc_u32": 5,
+        "s_addk_i32": 1,
+        "s_and_saveexec_b32": 5,
+        "s_branch": 1,
+        "s_cbranch_execz": 5,
+        "s_cbranch_scc0": 1,
+        "s_cbranch_scc1": 1,
+        "s_clause": 4,
+        "s_cmp_eq_u32": 1,
+        "s_cmp_lt_i32": 1,
+        "s_delay_alu": 18,
+        "s_endpgm": 1,
+        "s_load_b128": 2,
+        "s_load_b64": 1,
+        "s_lshl_b64": 5,
+        "s_mov_b32": 9,
+        "s_mul_i32": 4,
+        "s_or_b32": 4,
+        "s_waitcnt": 34,
+        "v_add_co_ci_u32_e64": 7,
+        "v_add_co_u32": 7,
+        "v_add_f32_e32": 23,
+        "v_add_nc_u32_e32": 2,
+        "v_and_b32_e32": 11,
+        "v_and_or_b32": 9,
+        "v_ashrrev_i32_e32": 9,
+        "v_bfe_u32": 2,
+        "v_bfi_b32": 1,
+        "v_cmp_eq_u32_e32": 1,
+        "v_cmp_lt_u32_e32": 5,
+        "v_cndmask_b32_e32": 5,
+        "v_cvt_f32_i32_e32": 5,
+        "v_dot4_i32_i8": 40,
+        "v_dual_add_f32": 2,
+        "v_dual_fmac_f32": 2,
+        "v_dual_mov_b32": 5,
+        "v_fma_mix_f32": 5,
+        "v_fmac_f32_e32": 1,
+        "v_lshl_add_u32": 2,
+        "v_lshl_or_b32": 1,
+        "v_lshlrev_b32_e32": 8,
+        "v_lshlrev_b64": 5,
+        "v_lshrrev_b32_e32": 12,
+        "v_mad_i64_i32": 1,
+        "v_mad_u64_u32": 2,
+        "v_mbcnt_lo_u32_b32": 1,
+        "v_mov_b32_e32": 3,
+        "v_mul_lo_u32": 5,
+        "v_perm_b32": 24,
+        "v_subrev_nc_u32_e32": 1,
+        "v_xor_b32_e32": 5
+      }
+    }
+  },
+  "q5_k_vocabulary": {
+    "64": {
+      "count": 10,
+      "weight_bytes": 874086400,
+      "mean_kernel_ms": 1.4119228,
+      "weight_bytes_per_ns": 619.075207228044,
+      "trace_sha256": "20c8de6ab16a7965e4e57e8b449c0e8d6a4d25a99bd990f6905350625d51df12"
+    },
+    "128": {
+      "count": 10,
+      "weight_bytes": 874086400,
+      "mean_kernel_ms": 1.4096186,
+      "weight_bytes_per_ns": 620.0871640030857,
+      "trace_sha256": "b49d6c2d5d8765cb86735e8b9c056da865c7e42d6d000a3e7feac3ffd58559d0"
+    }
+  },
+  "iq4_weight_bytes_per_op_ns": {
+    "4": {
+      "blk.0.attn_gate.weight": {
+        "weights_bytes": 16711680,
+        "median_us": 50.49,
+        "effective_GB_s": 330.989898989899
+      },
+      "blk.0.attn_qkv.weight": {
+        "weights_bytes": 27852800,
+        "median_us": 65.74,
+        "effective_GB_s": 423.68116823851534
+      },
+      "blk.1.ffn_down.weight": {
+        "weights_bytes": 47349760,
+        "median_us": 99.029,
+        "effective_GB_s": 478.1403427278878
+      },
+      "blk.2.ffn_up.weight": {
+        "weights_bytes": 47349760,
+        "median_us": 94.899,
+        "effective_GB_s": 498.9489878713158
+      },
+      "blk.7.attn_output.weight": {
+        "weights_bytes": 16711680,
+        "median_us": 50.63,
+        "effective_GB_s": 330.07465929290936
+      },
+      "blk.11.attn_q.weight": {
+        "weights_bytes": 33423360,
+        "median_us": 73.12,
+        "effective_GB_s": 457.10284463894965
+      }
+    },
+    "5": {
+      "blk.0.attn_gate.weight": {
+        "weights_bytes": 16711680,
+        "median_us": 50.96,
+        "effective_GB_s": 327.93720565149135
+      },
+      "blk.0.attn_qkv.weight": {
+        "weights_bytes": 27852800,
+        "median_us": 66.45,
+        "effective_GB_s": 419.15425131677955
+      },
+      "blk.1.ffn_down.weight": {
+        "weights_bytes": 47349760,
+        "median_us": 100.269,
+        "effective_GB_s": 472.2273085400273
+      },
+      "blk.2.ffn_up.weight": {
+        "weights_bytes": 47349760,
+        "median_us": 96.169,
+        "effective_GB_s": 492.35990807848685
+      },
+      "blk.7.attn_output.weight": {
+        "weights_bytes": 16711680,
+        "median_us": 51.79,
+        "effective_GB_s": 322.6815987642402
+      },
+      "blk.11.attn_q.weight": {
+        "weights_bytes": 33423360,
+        "median_us": 74.0,
+        "effective_GB_s": 451.667027027027
+      }
+    }
+  }
+}
