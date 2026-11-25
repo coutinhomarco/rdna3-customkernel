@@ -1,0 +1,242 @@
+{
+  "4": {
+    "tensor_multiplicities": {
+      "blk.0.attn_gate.weight": 34,
+      "blk.0.attn_qkv.weight": 34,
+      "blk.1.ffn_down.weight": 42,
+      "blk.2.ffn_up.weight": 76,
+      "blk.7.attn_output.weight": 37,
+      "blk.11.attn_q.weight": 10
+    },
+    "modes": {
+      "0": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 50.72,
+          "blk.0.attn_qkv.weight": 65.76,
+          "blk.1.ffn_down.weight": 99.41,
+          "blk.2.ffn_up.weight": 95.64,
+          "blk.7.attn_output.weight": 50.65,
+          "blk.11.attn_q.weight": 73.62
+        },
+        "sum_six_medians_us": 435.8,
+        "weighted_sum_us": 18014.43
+      },
+      "1": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 50.215,
+          "blk.0.attn_qkv.weight": 65.49549999999999,
+          "blk.1.ffn_down.weight": 97.2405,
+          "blk.2.ffn_up.weight": 94.7305,
+          "blk.7.attn_output.weight": 50.24,
+          "blk.11.attn_q.weight": 72.9
+        },
+        "sum_six_medians_us": 430.8215,
+        "weighted_sum_us": 17805.656
+      },
+      "2": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 50.29,
+          "blk.0.attn_qkv.weight": 65.0455,
+          "blk.1.ffn_down.weight": 98.1005,
+          "blk.2.ffn_up.weight": 94.7205,
+          "blk.7.attn_output.weight": 50.3205,
+          "blk.11.attn_q.weight": 72.536
+        },
+        "sum_six_medians_us": 431.01300000000003,
+        "weighted_sum_us": 17827.604499999998
+      },
+      "3": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 50.265,
+          "blk.0.attn_qkv.weight": 65.106,
+          "blk.1.ffn_down.weight": 98.0,
+          "blk.2.ffn_up.weight": 94.625,
+          "blk.7.attn_output.weight": 50.355,
+          "blk.11.attn_q.weight": 72.8255
+        },
+        "sum_six_medians_us": 431.1765,
+        "weighted_sum_us": 17821.504
+      },
+      "4": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 50.375,
+          "blk.0.attn_qkv.weight": 65.23500000000001,
+          "blk.1.ffn_down.weight": 98.2055,
+          "blk.2.ffn_up.weight": 94.7305,
+          "blk.7.attn_output.weight": 50.09,
+          "blk.11.attn_q.weight": 72.646
+        },
+        "sum_six_medians_us": 431.28200000000004,
+        "weighted_sum_us": 17834.679
+      },
+      "5": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 52.2,
+          "blk.0.attn_qkv.weight": 66.495,
+          "blk.1.ffn_down.weight": 99.15549999999999,
+          "blk.2.ffn_up.weight": 96.92099999999999,
+          "blk.7.attn_output.weight": 51.0005,
+          "blk.11.attn_q.weight": 74.725
+        },
+        "sum_six_medians_us": 440.49699999999996,
+        "weighted_sum_us": 18200.425499999998
+      },
+      "6": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 50.724999999999994,
+          "blk.0.attn_qkv.weight": 67.595,
+          "blk.1.ffn_down.weight": 100.1055,
+          "blk.2.ffn_up.weight": 97.405,
+          "blk.7.attn_output.weight": 52.995000000000005,
+          "blk.11.attn_q.weight": 75.0255
+        },
+        "sum_six_medians_us": 443.851,
+        "weighted_sum_us": 18341.161
+      },
+      "7": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 52.1005,
+          "blk.0.attn_qkv.weight": 66.6055,
+          "blk.1.ffn_down.weight": 98.9,
+          "blk.2.ffn_up.weight": 97.24549999999999,
+          "blk.7.attn_output.weight": 51.105000000000004,
+          "blk.11.attn_q.weight": 74.86500000000001
+        },
+        "sum_six_medians_us": 440.8215,
+        "weighted_sum_us": 18219.997
+      },
+      "8": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 51.245999999999995,
+          "blk.0.attn_qkv.weight": 67.69,
+          "blk.1.ffn_down.weight": 99.08500000000001,
+          "blk.2.ffn_up.weight": 97.565,
+          "blk.7.attn_output.weight": 53.015,
+          "blk.11.attn_q.weight": 75.255
+        },
+        "sum_six_medians_us": 443.856,
+        "weighted_sum_us": 18334.439
+      }
+    }
+  },
+  "5": {
+    "tensor_multiplicities": {
+      "blk.0.attn_gate.weight": 34,
+      "blk.0.attn_qkv.weight": 34,
+      "blk.1.ffn_down.weight": 42,
+      "blk.2.ffn_up.weight": 76,
+      "blk.7.attn_output.weight": 37,
+      "blk.11.attn_q.weight": 10
+    },
+    "modes": {
+      "0": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 52.16,
+          "blk.0.attn_qkv.weight": 67.821,
+          "blk.1.ffn_down.weight": 102.79,
+          "blk.2.ffn_up.weight": 98.95,
+          "blk.7.attn_output.weight": 51.77,
+          "blk.11.attn_q.weight": 75.78
+        },
+        "sum_six_medians_us": 449.271,
+        "weighted_sum_us": 18590.024
+      },
+      "1": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 51.25,
+          "blk.0.attn_qkv.weight": 67.225,
+          "blk.1.ffn_down.weight": 103.161,
+          "blk.2.ffn_up.weight": 97.34049999999999,
+          "blk.7.attn_output.weight": 51.685,
+          "blk.11.attn_q.weight": 75.0155
+        },
+        "sum_six_medians_us": 445.677,
+        "weighted_sum_us": 18421.29
+      },
+      "2": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 50.879999999999995,
+          "blk.0.attn_qkv.weight": 66.285,
+          "blk.1.ffn_down.weight": 99.7955,
+          "blk.2.ffn_up.weight": 96.1705,
+          "blk.7.attn_output.weight": 51.695499999999996,
+          "blk.11.attn_q.weight": 74.01050000000001
+        },
+        "sum_six_medians_us": 438.837,
+        "weighted_sum_us": 18136.8175
+      },
+      "3": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 51.37,
+          "blk.0.attn_qkv.weight": 66.795,
+          "blk.1.ffn_down.weight": 103.9855,
+          "blk.2.ffn_up.weight": 97.2755,
+          "blk.7.attn_output.weight": 51.82,
+          "blk.11.attn_q.weight": 74.80000000000001
+        },
+        "sum_six_medians_us": 446.046,
+        "weighted_sum_us": 18443.279
+      },
+      "4": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 51.455,
+          "blk.0.attn_qkv.weight": 66.645,
+          "blk.1.ffn_down.weight": 100.82,
+          "blk.2.ffn_up.weight": 96.44550000000001,
+          "blk.7.attn_output.weight": 52.035,
+          "blk.11.attn_q.weight": 74.351
+        },
+        "sum_six_medians_us": 441.75149999999996,
+        "weighted_sum_us": 18248.503
+      },
+      "5": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 53.2,
+          "blk.0.attn_qkv.weight": 68.3155,
+          "blk.1.ffn_down.weight": 102.116,
+          "blk.2.ffn_up.weight": 99.0,
+          "blk.7.attn_output.weight": 53.1555,
+          "blk.11.attn_q.weight": 76.405
+        },
+        "sum_six_medians_us": 452.192,
+        "weighted_sum_us": 18675.2025
+      },
+      "6": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 52.89,
+          "blk.0.attn_qkv.weight": 68.37049999999999,
+          "blk.1.ffn_down.weight": 101.705,
+          "blk.2.ffn_up.weight": 98.08,
+          "blk.7.attn_output.weight": 52.515,
+          "blk.11.attn_q.weight": 75.875
+        },
+        "sum_six_medians_us": 449.4355,
+        "weighted_sum_us": 18550.352
+      },
+      "7": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 53.215,
+          "blk.0.attn_qkv.weight": 68.435,
+          "blk.1.ffn_down.weight": 101.87049999999999,
+          "blk.2.ffn_up.weight": 99.525,
+          "blk.7.attn_output.weight": 52.9555,
+          "blk.11.attn_q.weight": 76.51050000000001
+        },
+        "sum_six_medians_us": 452.5115,
+        "weighted_sum_us": 18703.019500000002
+      },
+      "8": {
+        "shape_median_us": {
+          "blk.0.attn_gate.weight": 52.695,
+          "blk.0.attn_qkv.weight": 68.18,
+          "blk.1.ffn_down.weight": 100.74549999999999,
+          "blk.2.ffn_up.weight": 98.041,
+          "blk.7.attn_output.weight": 52.43,
+          "blk.11.attn_q.weight": 75.495
+        },
+        "sum_six_medians_us": 447.5865,
+        "weighted_sum_us": 18487.037
+      }
+    }
+  }
+}

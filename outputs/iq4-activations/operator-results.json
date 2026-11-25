@@ -1,0 +1,1446 @@
+[
+  {
+    "mode": 0,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 51.06
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.041
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.78
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 95.71
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.19
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 73.62
+      }
+    }
+  },
+  {
+    "mode": 0,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.16
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.84
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 103.01
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 98.95
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.311
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 76.07
+      }
+    }
+  },
+  {
+    "mode": 1,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.11
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.41
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 97.141
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 94.731
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.14
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 72.92
+      }
+    }
+  },
+  {
+    "mode": 1,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 51.21
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.22
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 103.181
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.351
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.56
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.17
+      }
+    }
+  },
+  {
+    "mode": 2,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.3
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.031
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 98.371
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 94.7
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.52
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 72.561
+      }
+    }
+  },
+  {
+    "mode": 2,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.65
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.49
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.97
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 96.26
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.771
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.16
+      }
+    }
+  },
+  {
+    "mode": 3,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.42
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.141
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 97.94
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 94.69
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.41
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 72.72
+      }
+    }
+  },
+  {
+    "mode": 3,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 51.66
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.89
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 104.221
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.241
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.08
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.04
+      }
+    }
+  },
+  {
+    "mode": 4,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.3
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.54
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 98.191
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 94.751
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.08
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 72.831
+      }
+    }
+  },
+  {
+    "mode": 4,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.87
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.49
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 100.54
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 96.221
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.67
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.141
+      }
+    }
+  },
+  {
+    "mode": 5,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.19
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.32
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.101
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 96.711
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.011
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.43
+      }
+    }
+  },
+  {
+    "mode": 5,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 53.38
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 68.451
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 102.221
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 99.02
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 53.4
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 76.37
+      }
+    }
+  },
+  {
+    "mode": 6,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.79
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.79
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 100.291
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.45
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 53.0
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.141
+      }
+    }
+  },
+  {
+    "mode": 6,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.9
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 68.26
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 101.63
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.91
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.15
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.86
+      }
+    }
+  },
+  {
+    "mode": 7,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.111
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.65
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 98.8
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.48
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.29
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.79
+      }
+    }
+  },
+  {
+    "mode": 7,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.98
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 68.27
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 101.901
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 99.29
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.921
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 76.41
+      }
+    }
+  },
+  {
+    "mode": 8,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.951
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.75
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.03
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.56
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 53.22
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.17
+      }
+    }
+  },
+  {
+    "mode": 8,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.44
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 68.23
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 100.86
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.901
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.45
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.34
+      }
+    }
+  },
+  {
+    "mode": 0,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.6
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.37
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.03
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 95.6
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.311
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 73.48
+      }
+    }
+  },
+  {
+    "mode": 0,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 51.84
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.191
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 102.74
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 98.69
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.55
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.78
+      }
+    }
+  },
+  {
+    "mode": 8,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 51.541
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.63
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.14
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.57
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.81
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.34
+      }
+    }
+  },
+  {
+    "mode": 8,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.95
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 68.13
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 100.631
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 98.181
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.41
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.65
+      }
+    }
+  },
+  {
+    "mode": 7,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.09
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.561
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.0
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.011
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.92
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.94
+      }
+    }
+  },
+  {
+    "mode": 7,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 53.45
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 68.6
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 101.84
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 99.76
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.99
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 76.611
+      }
+    }
+  },
+  {
+    "mode": 6,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.66
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.4
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.92
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.36
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.99
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.91
+      }
+    }
+  },
+  {
+    "mode": 6,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.88
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 68.481
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 101.78
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 98.25
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.88
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.89
+      }
+    }
+  },
+  {
+    "mode": 5,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.21
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.67
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.21
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.131
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.99
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.02
+      }
+    }
+  },
+  {
+    "mode": 5,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 53.02
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 68.18
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 102.011
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 98.98
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.911
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 76.44
+      }
+    }
+  },
+  {
+    "mode": 4,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.45
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 64.93
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 98.22
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 94.71
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.1
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 72.461
+      }
+    }
+  },
+  {
+    "mode": 4,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.04
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.8
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 101.1
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 96.67
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 52.4
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.561
+      }
+    }
+  },
+  {
+    "mode": 3,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.11
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.071
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 98.06
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 94.56
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.3
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 72.931
+      }
+    }
+  },
+  {
+    "mode": 3,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 51.08
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.7
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 103.75
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.31
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.56
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.56
+      }
+    }
+  },
+  {
+    "mode": 2,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.28
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.06
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 97.83
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 94.741
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.121
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 72.511
+      }
+    }
+  },
+  {
+    "mode": 2,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 51.11
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 66.08
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.621
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 96.081
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.62
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 73.861
+      }
+    }
+  },
+  {
+    "mode": 1,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.32
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.581
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 97.34
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 94.73
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.34
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 72.88
+      }
+    }
+  },
+  {
+    "mode": 1,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 51.29
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.23
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 103.141
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 97.33
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.81
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 74.861
+      }
+    }
+  },
+  {
+    "mode": 0,
+    "width": 4,
+    "sha256": "6364271fd73cbcc811052913e318b1982c5f163212722dbdcff26b5f02877a43",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 50.72
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 65.76
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 99.41
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 95.64
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 50.65
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 73.8
+      }
+    }
+  },
+  {
+    "mode": 0,
+    "width": 5,
+    "sha256": "56fd5fee68a21667d95db2b572d17e1a2b8e808548933165c47ac31c1168c4bd",
+    "identical_to_v3": true,
+    "tensors": {
+      "blk.0.attn_gate.weight": {
+        "k": 5120,
+        "rows": 6144,
+        "microseconds": 52.24
+      },
+      "blk.0.attn_qkv.weight": {
+        "k": 5120,
+        "rows": 10240,
+        "microseconds": 67.821
+      },
+      "blk.1.ffn_down.weight": {
+        "k": 17408,
+        "rows": 5120,
+        "microseconds": 102.79
+      },
+      "blk.2.ffn_up.weight": {
+        "k": 5120,
+        "rows": 17408,
+        "microseconds": 99.02
+      },
+      "blk.7.attn_output.weight": {
+        "k": 6144,
+        "rows": 5120,
+        "microseconds": 51.77
+      },
+      "blk.11.attn_q.weight": {
+        "k": 5120,
+        "rows": 12288,
+        "microseconds": 75.66
+      }
+    }
+  }
+]

@@ -1,0 +1,145 @@
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1374,6 +1374,7 @@
+ }
+ #ifdef GGML_USE_HIP
+ #include "../ggml-hip/rdna3/rowwave.cuh"
++#include "../ggml-hip/rdna3/panel.cuh"
+ #endif
+ static void mul_mat_vec_q_switch_type(
+         const void * vx, const ggml_type type_x, const void * vy, const int32_t * ids, const ggml_cuda_mm_fusion_args_device fusion, float * dst,
+@@ -1638,6 +1639,22 @@
+ 
+     const int64_t ne10_padded = GGML_PAD(ne10, MATRIX_ROW_PADDING);
+     ggml_cuda_pool_alloc<char> src1_q8_1(ctx.pool(), ne13*ne12 * ne11*ne10_padded * sizeof(block_q8_1)/QK8_1);
++#ifdef GGML_USE_HIP
++    static const int panel_mode = [] {
++        const char * value = std::getenv("GGML_RDNA3_IQ4_PANEL");
++        return value ? std::atoi(value) : 0;
++    }();
++    if (panel_mode >= 1 && panel_mode <= 8 && !ids && !fusion &&
++            src0->type == GGML_TYPE_IQ4_XS && src1->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32 &&
++            ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 && ne2 == 1 && ne3 == 1 &&
++            (ne11 == 4 || ne11 == 5) && ne10 == ne00 && ne00 % 1024 == 0 && ne01 % 16 == 0 &&
++            ggml_is_contiguous(src0) && ggml_is_contiguous(dst) && ne00 <= 65536 && ne01 <= 262144 &&
++            ggml_cuda_info().devices[ctx.device].cc == GGML_CUDA_CC_RDNA3) {
++        const auto f = ne11 == 4 ? act_panel::dispatch<4> : act_panel::dispatch<5>;
++        f(panel_mode, src0, src1, dst, reinterpret_cast<unsigned *>(src1_q8_1.get()), stream);
++        return;
++    }
++#endif
+     {
+         const int64_t s11 = src1->nb[1] / ts_src1;
+         const int64_t s12 = src1->nb[2] / ts_src1;
+diff --git a/ggml/src/ggml-hip/rdna3/panel.cuh b/ggml/src/ggml-hip/rdna3/panel.cuh
+new file mode 100644
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/panel.cuh
+@@ -0,0 +1,106 @@
++// Pack quantized activations directly for wave32 loads. IQ4_XS consumes only
++// d and the signed bytes of Q8_1. A float copy of the rounded half scale fits
++// in the four bytes normally occupied by d and the precomputed sum.
++namespace act_panel {
++constexpr int features = 1024;
++constexpr int groups = features / 32;
++
++template <bool vector_layout>
++static __global__ void pack(const float *x, unsigned *out, int k, int64_t stride) {
++    const int i = blockIdx.x * blockDim.x + threadIdx.x;
++    const int col = blockIdx.y, lane = threadIdx.x % 32;
++    const float value = x[col * stride + i];
++    const float peak = warp_reduce_max<32>(fabsf(value));
++    const float scale = peak / 127.0f;
++    const int qi = peak == 0.f ? 0 : int(roundf(value / scale));
++    unsigned v = unsigned(qi) & 255;
++    v |= __shfl_down(v, 1) << 8;
++    v |= __shfl_down(v, 2) << 16;
++    const int group = i / 32 % groups, word = lane / 4;
++    const int tile = (col * k + i) / features;
++    unsigned *panel = out + tile * (features / 4 + groups);
++    if (lane % 4 == 0) {
++        if constexpr (vector_layout)
++            panel[(word / 4 * groups + group) * 4 + word % 4] = v;
++        else
++            panel[word * groups + group] = v;
++    }
++    if (lane == 0)
++        panel[features / 4 + group] = __float_as_uint(__half2float(__float2half(scale)));
++}
++
++template <int cols, int waves, int nr, bool vector_layout>
++static __global__ __launch_bounds__(waves * 32) void dot(
++        const block_iq4_xs *__restrict__ weights, const unsigned *__restrict__ packed,
++        float *__restrict__ output, int tiles, int row_stride, int out_stride) {
++    const int lane = threadIdx.x % 32, first = blockIdx.x * (waves * nr) + threadIdx.x / 32;
++    const int group = lane % 8;
++    float sums[nr][cols]{};
++    for (int t = 0; t < tiles; ++t) {
++        int2 decoded[nr][4];
++        float d[nr];
++        int factor[nr];
++#pragma unroll
++        for (int r = 0; r < nr; ++r) {
++            const block_iq4_xs &b = weights[(first + r * waves) * row_stride + t * 4 + lane / 8];
++            d[r] = __half2float(b.d);
++            factor[r] = int(((b.scales_l[group / 2] >> (4 * (group % 2))) & 15) |
++                            (((b.scales_h >> (2 * group)) & 3) << 4)) - 32;
++#pragma unroll
++            for (int j = 0; j < 4; ++j)
++                decoded[r][j] = get_int_from_table_16(get_int_b4(b.qs, 4 * group + j), kvalues_iq4nl);
++        }
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const unsigned *panel = packed + (c * tiles + t) * (features / 4 + groups);
++            unsigned words[8];
++            if constexpr (vector_layout) {
++                __builtin_memcpy(words, panel + 4 * lane, 16);
++                __builtin_memcpy(words + 4, panel + 4 * (groups + lane), 16);
++            } else {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) words[j] = panel[j * groups + lane];
++            }
++            const float a_scale = __uint_as_float(panel[features / 4 + lane]);
++#pragma unroll
++            for (int r = 0; r < nr; ++r) {
++                int acc = 0;
++#pragma unroll
++                for (int j = 0; j < 4; ++j) {
++                    acc = ggml_cuda_dp4a(decoded[r][j].x, words[j], acc);
++                    acc = ggml_cuda_dp4a(decoded[r][j].y, words[4+j], acc);
++                }
++                sums[r][c] += (d[r] * a_scale) * float(factor[r] * acc);
++            }
++        }
++    }
++#pragma unroll
++    for (int c = 0; c < cols; ++c) {
++#pragma unroll
++        for (int r = 0; r < nr; ++r) {
++            const float s = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) output[c * out_stride + first + r * waves] = s;
++        }
++    }
++}
++
++template <int cols, int waves, int rows_per_wave, bool vec>
++static void run(const ggml_tensor *w, const ggml_tensor *x, ggml_tensor *dst, unsigned *panel, cudaStream_t stream) {
++    const int k = w->ne[0], rows = w->ne[1];
++    pack<vec><<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), panel, k, x->nb[1]/4);
++    dot<cols, waves, rows_per_wave, vec><<<rows / (waves * rows_per_wave), waves * 32, 0, stream>>>(
++        static_cast<const block_iq4_xs *>(w->data), panel, static_cast<float *>(dst->data), k / features,
++        w->nb[1] / sizeof(block_iq4_xs), dst->nb[1]/4);
++}
++
++template <int cols>
++static void dispatch(int mode, const ggml_tensor *w, const ggml_tensor *x, ggml_tensor *dst,
++                     unsigned *panel, cudaStream_t stream) {
++    using fn = decltype(&run<cols, 4, 1, false>);
++    static constexpr fn variants[] = {
++        run<cols,4,1,false>, run<cols,4,1,true>, run<cols,8,1,false>, run<cols,8,1,true>,
++        run<cols,4,2,false>, run<cols,4,2,true>, run<cols,8,2,false>, run<cols,8,2,true>
++    };
++    variants[mode-1](w, x, dst, panel, stream);
++}
++}
