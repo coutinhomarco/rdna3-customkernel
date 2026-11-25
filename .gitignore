@@ -10,3 +10,4 @@ __pycache__/
 /outputs/rdna3-decode-v3.1/runtime/
 /outputs/context-tuned/runtime/
 /outputs/rdna3-decode-v3.2/runtime/
+/outputs/context-tuned-v2/runtime/
