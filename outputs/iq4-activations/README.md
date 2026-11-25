@@ -24,6 +24,8 @@ Two control and two candidate sessions ran at each window, with the order revers
 | Window | v3 copy tok/s | Panel copy tok/s | v3 coding tok/s | Panel coding tok/s |
 |---|---:|---:|---:|---:|
 | 64K | 93.39 | 94.73 | 80.18 | 81.34 |
-| 128K | 80.69 | 81.95 | 71.72 | 73.09 |
+| 128K | 80.70 | 81.95 | 71.72 | 73.09 |
 
 The gains ranged from 1.4% to 1.9% on these two generation workloads. They were measured in the experimental binary with mode 2 selected.
+
+A separate 128K server run recorded both the new activation pack and the four- and five-column IQ4_XS dot kernels. [Observed launch symbols](dispatch.txt)
