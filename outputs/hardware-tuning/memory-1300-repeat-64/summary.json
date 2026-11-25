@@ -1,0 +1,51 @@
+{
+  "profile": {
+    "cap_w": 253.0,
+    "factory_w": 282.0,
+    "max_mem_mhz": 1300,
+    "offset_mv": -50,
+    "sclk_limits_mhz": [
+      500,
+      2850
+    ],
+    "performance_level": "auto"
+  },
+  "fresh_tok_s": 743.3261164443649,
+  "coding_tok_s": 86.13096514531499,
+  "copy_tok_s": 98.7908591711492,
+  "power": {
+    "fresh": {
+      "mean_w": 251.07047542006848,
+      "sensor_joules": 21392.358098298668,
+      "tokens_per_joule": 2.9543260125692403,
+      "request_seconds": 85.20459469599882,
+      "max_junction_c": 74.0,
+      "max_memory_c": 77.0,
+      "median_gfx_mhz": 2561.0,
+      "median_mem_mhz": 1300.0
+    },
+    "copy": {
+      "mean_w": 246.4494764943897,
+      "sensor_joules": 4445.206244467383,
+      "tokens_per_joule": 0.34554077258209215,
+      "request_seconds": 18.036987977000535,
+      "max_junction_c": 75.0,
+      "max_memory_c": 80.0,
+      "median_gfx_mhz": 2533.0,
+      "median_mem_mhz": 1300.0
+    },
+    "coding": {
+      "mean_w": 239.7735945515787,
+      "sensor_joules": 3697.508377642083,
+      "tokens_per_joule": 0.32968147073607484,
+      "request_seconds": 15.420832242003598,
+      "max_junction_c": 71.0,
+      "max_memory_c": 81.0,
+      "median_gfx_mhz": 2532.0,
+      "median_mem_mhz": 1300.0
+    }
+  },
+  "copies_exact": true,
+  "answers_and_scores_identical": true,
+  "direct_sha256": "dba8073fe322536137d52e11c3987f2d8402b0d70e1882d535c73fa1808674b9"
+}
