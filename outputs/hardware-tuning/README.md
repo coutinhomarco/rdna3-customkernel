@@ -30,6 +30,7 @@ The 253 W profile with the same 1,275 MHz memory and −50 mV offset also passed
 | [baseline-64](baseline-64/summary.json) | 253 | 1250 | -40 | 736.6 | 84.85 | 97.46 | 252.4 | 245.6 | 0.317 |
 | [factory-cap-64](factory-cap-64/summary.json) | 282 | 1250 | -40 | 767.6 | 87.47 | 100.05 | 280.1 | 273.8 | 0.293 |
 | [memory-1275-64](memory-1275-64/summary.json) | 282 | 1275 | -40 | 770.3 | 87.87 | 101.02 | 279.6 | 273.6 | 0.294 |
+| [memory-1300-64](memory-1300-64/summary.json) | 253 | 1300 | -50 | 743.4 | 86.16 | 98.60 | 251.1 | 241.6 | 0.327 |
 | [offset-50-128](offset-50-128/summary.json) | 282 | 1275 | -50 | 595.6 | 76.82 | 87.94 | 280.5 | 272.7 | 0.249 |
 | [offset-50-64](offset-50-64/summary.json) | 282 | 1275 | -50 | 776.9 | 88.19 | 101.26 | 279.8 | 274.6 | 0.294 |
 | [tuned-253-128](tuned-253-128/summary.json) | 253 | 1275 | -50 | 572.6 | 74.55 | 85.37 | 251.6 | 250.1 | 0.265 |
