@@ -1,0 +1,1514 @@
+diff --git a/ggml/src/ggml-cuda/fattn.cu b/ggml/src/ggml-cuda/fattn.cu
+index 10aa5af15..b3c3ffeec 100644
+--- a/ggml/src/ggml-cuda/fattn.cu
++++ b/ggml/src/ggml-cuda/fattn.cu
+@@ -4,6 +4,12 @@
+ #include "fattn-tile.cuh"
+ #include "fattn-vec.cuh"
+ #include "fattn.cuh"
++#ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/decode.hip"
++#include <atomic>
++#include <cstdlib>
++#include <cstring>
++#endif
+ 
+ #if !defined(GGML_USE_MUSA)
+ 
+@@ -782,8 +788,69 @@ static best_fattn_kernel ggml_cuda_get_best_fattn_kernel(const int device, const
+     return BEST_FATTN_KERNEL_TILE;
+ }
+ 
++#ifdef GGML_USE_HIP
++// The environment switch is process-wide so graph reservation and dispatch agree.
++static bool rdna_eligible(int device, const ggml_tensor * dst) {
++    static const bool enabled = [] {
++        const char * flag = std::getenv("GGML_RDNA3_DECODE");
++        return flag && std::strcmp(flag, "1") == 0;
++    }();
++    if (!enabled || ggml_cuda_info().devices[device].cc != GGML_CUDA_CC_RDNA3) return false;
++    const auto *q=dst->src[0], *k=dst->src[1], *v=dst->src[2], *mask=dst->src[3];
++    float pars[3];
++    std::memcpy(pars, dst->op_params, sizeof(pars));
++    return q && k && v && mask && !dst->src[4] && !dst->src[5] && pars[1]==0 && pars[2]==0 &&
++           q->type==GGML_TYPE_F32 && k->type==GGML_TYPE_Q5_0 && v->type==GGML_TYPE_Q4_0 &&
++           mask->type==GGML_TYPE_F16 && dst->type==GGML_TYPE_F32 && ggml_is_contiguous(dst) &&
++           q->ne[0]==256 && k->ne[0]==256 && v->ne[0]==256 &&
++           q->ne[2]==24 && k->ne[2]==4 && v->ne[2]==4 &&
++           q->ne[3]==1 && k->ne[3]==1 && v->ne[3]==1 && mask->ne[3]==1 &&
++           ((q->ne[1]>=1 && q->ne[1]<=8) ||
++            (rdna_prefill_mode() && q->ne[1]>=128 && q->ne[1]<=512 && q->ne[1]<=k->ne[1] && k->ne[1]>=4096)) &&
++           k->ne[1]>=1024 && k->ne[1]<=131072 &&
++           k->ne[1]==v->ne[1] && mask->ne[0]==k->ne[1] && mask->ne[1]>=q->ne[1] && mask->ne[2]==1 &&
++           q->nb[0]==sizeof(float) && k->nb[0]==22 && v->nb[0]==18 && mask->nb[0]==2;
++}
++
++struct rdna_buffers {
++    size_t elements, splits, groups, rows;
++    explicit rdna_buffers(const ggml_tensor *dst) {
++        rows=dst->src[0]->ne[1]*24;
++        elements=rows*256;
++        splits=rdna_split_count(dst->src[1]->ne[1],dst->src[0]->ne[1]);
++        groups=(splits+63)/64;
++    }
++    size_t total_bytes() const {
++        return sizeof(float)*(elements+(elements+2*rows)*(splits+(groups>1 ? groups : 0)));
++    }
++};
++
++static void rdna_run(ggml_backend_cuda_context &ctx,ggml_tensor *dst) {
++    const auto *q=dst->src[0], *k=dst->src[1], *v=dst->src[2], *m=dst->src[3];
++    float scale;
++    std::memcpy(&scale,dst->op_params,sizeof(scale));
++    RdnaAttention args{static_cast<const float*>(q->data),static_cast<const uint8_t*>(k->data),
++        static_cast<const uint8_t*>(v->data),static_cast<const _Float16*>(m->data),
++        int(k->ne[1]),int(q->ne[1]),q->nb[1]/4,q->nb[2]/4,k->nb[1],k->nb[2],
++        v->nb[1],v->nb[2],m->nb[1]/2,scale};
++    rdna_buffers layout(dst);
++    auto *out=static_cast<float*>(dst->data), *p=out+layout.elements, *s=p+layout.splits*layout.elements;
++    auto *mid=s+2*layout.rows*layout.splits;
++    auto *midstats=layout.groups>1 ? mid+layout.groups*layout.elements : nullptr;
++    CUDA_CHECK(rdna_decode(args,out,p,s,mid,midstats,ctx.stream()));
++    static std::atomic<unsigned> observed{0};
++    const unsigned bit=args.nq >= 128 ? (1u << 16) : (1u << args.nq);
++    if (!(observed.load(std::memory_order_relaxed)&bit) && !(observed.fetch_or(bit)&bit)) {
++        GGML_LOG_INFO("gfx1100 packed wave32 attention: %d queries, %d KV positions, explicit mask\n",args.nq,args.n);
++    }
++}
++#endif
++
+ size_t ggml_cuda_flash_attn_ext_get_alloc_size(int device, const ggml_tensor * dst) {
+     GGML_ASSERT(dst->op == GGML_OP_FLASH_ATTN_EXT);
++#ifdef GGML_USE_HIP
++    if (rdna_eligible(device,dst)) return rdna_buffers(dst).total_bytes();
++#endif
+ 
+     const ggml_tensor * Q = dst->src[0];
+     const ggml_tensor * K = dst->src[1];
+@@ -820,6 +887,9 @@ size_t ggml_cuda_flash_attn_ext_get_alloc_size(int device, const ggml_tensor * d
+ 
+ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+     ggml_cuda_set_device(ctx.device);
++#ifdef GGML_USE_HIP
++    if (rdna_eligible(ctx.device,dst)) { rdna_run(ctx,dst); return; }
++#endif
+     switch (ggml_cuda_get_best_fattn_kernel(ggml_cuda_get_device(), dst)) {
+         case BEST_FATTN_KERNEL_NONE:
+             GGML_ABORT("fatal error");
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 3e1f167e9..24be3aa2f 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -4465,6 +4465,43 @@ static bool ggml_cuda_can_fuse(const struct ggml_cgraph *                cgraph,
+     return false;
+ }
+ 
++#ifdef GGML_USE_HIP
++static bool ggml_cuda_gfx1100_can_share_input(ggml_backend_cuda_context & ctx, ggml_tensor * a, ggml_tensor * b) {
++    if (a->op != GGML_OP_MUL_MAT || b->op != GGML_OP_MUL_MAT || a->src[1] != b->src[1] ||
++            !(b->flags & GGML_TENSOR_FLAG_COMPUTE)) return false;
++    static const int mode = [] {
++        const char * value = std::getenv("GGML_RDNA3_REUSE");
++        return value ? std::atoi(value) : 0;
++    }();
++    if (mode < 1 || mode > 3 || !ctx.stream_context().concurrent_events.empty() ||
++            ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3) return false;
++    const ggml_tensor * x = a->src[1];
++    if (x->type != GGML_TYPE_F32 || !ggml_is_matrix(x) || !ggml_is_contiguous(x) ||
++            (x->ne[1] != 4 && x->ne[1] != 5) || x->ne[0] % 1024 != 0 || x->ne[0] > 65536) return false;
++    const bool panel = a->src[0]->type == GGML_TYPE_IQ4_XS;
++    if (panel != (b->src[0]->type == GGML_TYPE_IQ4_XS) || !(mode & (panel ? 2 : 1))) return false;
++    auto buft = ggml_backend_cuda_buffer_type(ctx.device);
++    if (!x->buffer || x->buffer->buft != buft) return false;
++    for (const ggml_tensor * dst : {a, b}) {
++        const ggml_tensor * w = dst->src[0];
++        if (!w->buffer || w->buffer->buft != buft || !dst->buffer || dst->buffer->buft != buft ||
++                !ggml_is_matrix(w) || !ggml_is_contiguous(w) || !ggml_is_quantized(w->type) ||
++                w->op != GGML_OP_NONE || w->ne[0] != x->ne[0] || w->ne[1] % 16 != 0 || w->ne[1] > 262144 ||
++                ggml_backend_buffer_get_usage(w->buffer) == GGML_BACKEND_BUFFER_USAGE_COMPUTE ||
++                dst->type != GGML_TYPE_F32 || !ggml_is_matrix(dst) || !ggml_is_contiguous(dst) ||
++                !ggml_cuda_should_use_mmvq(w->type, GGML_CUDA_CC_RDNA3, x->ne[1]) ||
++                ggml_cuda_should_use_mmq_few(w, x, nullptr, GGML_CUDA_CC_RDNA3)) return false;
++    }
++    // A leaf tensor can be a mutable input. Never reuse a pack after any overlapping write.
++    auto overlaps = [](const ggml_tensor * first, const ggml_tensor * second) {
++        const auto lo = reinterpret_cast<uintptr_t>(first->data);
++        const auto hi = reinterpret_cast<uintptr_t>(second->data);
++        return lo < hi + ggml_nbytes(second) && hi < lo + ggml_nbytes(first);
++    };
++    return !overlaps(a, x) && !overlaps(a, b->src[0]);
++}
++#endif
++
+ // try and fuse nodes and return the number of nodes to skip
+ static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, int i) {
+ 
+@@ -5015,6 +5052,11 @@ static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph
+             const ggml_tensor * src1 = up->src[1];
+             const ggml_tensor * ids  = up->src[2];
+ 
++#ifdef GGML_USE_HIP
++            if (cuda_ctx->stream_context().concurrent_events.empty() && ggml_cuda_gfx1100_swiglu(*cuda_ctx, gate, up, glu)) {
++                return 2;
++            }
++#endif
+             if (ggml_cuda_should_fuse_mul_mat_vec_f(up, gate)) {
+                 ggml_cuda_mm_fusion_args_host fusion_data{};
+                 fusion_data.gate      = gate->src[0];
+@@ -5307,6 +5349,15 @@ static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph
+         return 2;
+     }
+ 
++#ifdef GGML_USE_HIP
++    if (i + 1 < cgraph->n_nodes && ggml_cuda_gfx1100_can_share_input(*cuda_ctx, node, cgraph->nodes[i + 1])) {
++        const int outputs[] = {i, i + 1};
++        if (ggml_cuda_check_fusion_memory_ranges(cgraph, i, 2, outputs, 2)) {
++            ggml_cuda_gfx1100_project_pair(*cuda_ctx, node, cgraph->nodes[i + 1]);
++            return 1;
++        }
++    }
++#endif
+     return 0;
+ }
+ 
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index 6f10428e6..c115ed77a 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1372,6 +1372,11 @@ static void mul_mat_vec_q_switch_ncols_dst(
+             GGML_ABORT("fatal error");
+     }
+ }
++#ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/rowwave.cuh"
++#include "../ggml-hip/rdna3/panel.cuh"
++#include "../ggml-hip/rdna3/swiglu.cuh"
++#endif
+ static void mul_mat_vec_q_switch_type(
+         const void * vx, const ggml_type type_x, const void * vy, const int32_t * ids, const ggml_cuda_mm_fusion_args_device fusion, float * dst,
+         const int ncols_x, const int nrows_x, const int ncols_dst,
+@@ -1380,6 +1385,19 @@ static void mul_mat_vec_q_switch_type(
+         const int stride_channel_x, const int stride_channel_y, const int stride_channel_dst,
+         const int nsamples_x, const int nsamples_dst, const int stride_sample_x, const int stride_sample_y, const int stride_sample_dst,
+         const int ids_stride, cudaStream_t stream) {
++#ifdef GGML_USE_HIP
++    static const bool use_rowwave = [] {
++        const char * value = std::getenv("GGML_RDNA3_PROJECTION");
++        return !value || strcmp(value, "0") != 0;
++    }();
++    if (use_rowwave && (ncols_dst == 4 || ncols_dst == 5) && !ids &&
++            !fusion.gate && !fusion.x_bias && !fusion.gate_bias && !fusion.x_scale && !fusion.gate_scale &&
++            !fusion.shared_up && !fusion.shared_gate && nchannels_x == 1 && nchannels_y == 1 && nchannels_dst == 1 &&
++            nsamples_x == 1 && nsamples_dst == 1 && ggml_cuda_info().devices[ggml_cuda_get_device()].cc == GGML_CUDA_CC_RDNA3) {
++        const auto run = ncols_dst == 5 ? rowwave::dispatch<5> : rowwave::dispatch<4>;
++        if (run(type_x,vx,vy,dst,ncols_x,nrows_x,stride_row_x,stride_col_y,stride_col_dst,stream)) return;
++    }
++#endif
+     switch (type_x) {
+         case GGML_TYPE_Q1_0:
+             mul_mat_vec_q_switch_ncols_dst<GGML_TYPE_Q1_0>
+@@ -1524,9 +1542,9 @@ static void mul_mat_vec_q_switch_type(
+     }
+ }
+ 
+-void ggml_cuda_mul_mat_vec_q(
++static void ggml_cuda_mul_mat_vec_q_impl(
+         ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * ids, ggml_tensor * dst,
+-        const ggml_cuda_mm_fusion_args_host * fusion) {
++        const ggml_cuda_mm_fusion_args_host * fusion, char * packed, bool write_packed) {
+     GGML_ASSERT(        src1->type == GGML_TYPE_F32);
+     GGML_ASSERT(        dst->type  == GGML_TYPE_F32);
+     GGML_ASSERT(!ids || ids->type  == GGML_TYPE_I32); // Optional, used for batched GGML_MUL_MAT_ID.
+@@ -1621,12 +1639,32 @@ void ggml_cuda_mul_mat_vec_q(
+     }
+ 
+     const int64_t ne10_padded = GGML_PAD(ne10, MATRIX_ROW_PADDING);
+-    ggml_cuda_pool_alloc<char> src1_q8_1(ctx.pool(), ne13*ne12 * ne11*ne10_padded * sizeof(block_q8_1)/QK8_1);
+-    {
++    ggml_cuda_pool_alloc<char> owned(ctx.pool());
++    if (!packed) {
++        packed = owned.alloc(ne13*ne12 * ne11*ne10_padded * sizeof(block_q8_1)/QK8_1);
++    }
++#ifdef GGML_USE_HIP
++    static const bool use_panel = [] {
++        const char * projection = std::getenv("GGML_RDNA3_PROJECTION");
++        const char * activation = std::getenv("GGML_RDNA3_IQ4_PANEL");
++        return (!projection || strcmp(projection, "0") != 0) && (!activation || strcmp(activation, "0") != 0);
++    }();
++    if (use_panel && !ids && !fusion && src0->type == GGML_TYPE_IQ4_XS &&
++            src1->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32 &&
++            ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 && ne2 == 1 && ne3 == 1 &&
++            (ne11 == 4 || ne11 == 5) && ne10 == ne00 && ne00 % 1024 == 0 && ne01 % 16 == 0 &&
++            ggml_is_contiguous(src0) && ggml_is_contiguous(dst) && ne00 <= 65536 && ne01 <= 262144 &&
++            ggml_cuda_info().devices[ctx.device].cc == GGML_CUDA_CC_RDNA3) {
++        const auto run = ne11 == 4 ? act_panel::run<4> : act_panel::run<5>;
++        run(src0, src1, dst, reinterpret_cast<unsigned *>(packed), stream, write_packed);
++        return;
++    }
++#endif
++    if (write_packed) {
+         const int64_t s11 = src1->nb[1] / ts_src1;
+         const int64_t s12 = src1->nb[2] / ts_src1;
+         const int64_t s13 = src1->nb[3] / ts_src1;
+-        quantize_row_q8_1_cuda(src1_d, src1_q8_1.get(), ne10, s11, s12, s13, ne10_padded, ne11, ne12, ne13, stream);
++        quantize_row_q8_1_cuda(src1_d, packed, ne10, s11, s12, s13, ne10_padded, ne11, ne12, ne13, stream);
+     }
+ 
+     const int64_t s01 = src0->nb[1] / ts_src0;
+@@ -1652,12 +1690,28 @@ void ggml_cuda_mul_mat_vec_q(
+     const int64_t ids_stride = ids ? ids->nb[1] / ggml_type_size(ids->type) : 0;
+ 
+     mul_mat_vec_q_switch_type(
+-        src0->data, src0->type, src1_q8_1.get(), ids_d, fusion_local, dst_d, ne00,
++        src0->data, src0->type, packed, ids_d, fusion_local, dst_d, ne00,
+         ne01,              ncols_dst,     s01, stride_col_y,     stride_col_dst,
+         ne02, nchannels_y, nchannels_dst, s02, stride_channel_y, stride_channel_dst,
+         ne03,              ne3,           s03, s13,              s3,               ids_stride, stream);
+ }
+ 
++void ggml_cuda_mul_mat_vec_q(
++        ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * ids, ggml_tensor * dst,
++        const ggml_cuda_mm_fusion_args_host * fusion) {
++    ggml_cuda_mul_mat_vec_q_impl(ctx, src0, src1, ids, dst, fusion, nullptr, true);
++}
++
++#ifdef GGML_USE_HIP
++void ggml_cuda_gfx1100_project_pair(ggml_backend_cuda_context & ctx, ggml_tensor * first, ggml_tensor * second) {
++    const ggml_tensor * x = first->src[1];
++    const int64_t width = GGML_PAD(x->ne[0], MATRIX_ROW_PADDING);
++    ggml_cuda_pool_alloc<char> packed(ctx.pool(), width / QK8_1 * x->ne[1] * sizeof(block_q8_1));
++    ggml_cuda_mul_mat_vec_q_impl(ctx, first->src[0], x, nullptr, first, nullptr, packed.get(), true);
++    ggml_cuda_mul_mat_vec_q_impl(ctx, second->src[0], x, nullptr, second, nullptr, packed.get(), false);
++}
++#endif
++
+ void ggml_cuda_op_mul_mat_vec_q(
+     ggml_backend_cuda_context & ctx,
+     const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst, const char * src0_dd_i, const float * src1_ddf_i,
+diff --git a/ggml/src/ggml-cuda/mmvq.cuh b/ggml/src/ggml-cuda/mmvq.cuh
+index 5605bf7a4..38f598483 100644
+--- a/ggml/src/ggml-cuda/mmvq.cuh
++++ b/ggml/src/ggml-cuda/mmvq.cuh
+@@ -16,3 +16,8 @@ void ggml_cuda_op_mul_mat_vec_q(
+     const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst, const char * src0_dd_i, const float * src1_ddf_i,
+     const char * src1_ddq_i, float * dst_dd_i, const int64_t row_low, const int64_t row_high, const int64_t src1_ncols,
+     const int64_t src1_padded_row_size, cudaStream_t stream);
++
++#ifdef GGML_USE_HIP
++void ggml_cuda_gfx1100_project_pair(ggml_backend_cuda_context & ctx, ggml_tensor * first, ggml_tensor * second);
++bool ggml_cuda_gfx1100_swiglu(ggml_backend_cuda_context & ctx, const ggml_tensor * gate, const ggml_tensor * up, ggml_tensor * out);
++#endif
+diff --git a/ggml/src/ggml-hip/rdna3/decode.hip b/ggml/src/ggml-hip/rdna3/decode.hip
+new file mode 100644
+index 000000000..05725086c
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -0,0 +1,285 @@
++// Native gfx1100 attention for contiguous token-major Q5_0 K and Q4_0 V.
++// One workgroup handles a group of query heads and a contiguous KV partition.
++#include "native.hpp"
++#include <cmath>
++#include <cstdint>
++#include <hip/hip_runtime.h>
++
++namespace {
++using H = _Float16;
++using H4 = H __attribute__((ext_vector_type(4)));
++using H16 = H __attribute__((ext_vector_type(16)));
++using F8 = float __attribute__((ext_vector_type(8)));
++constexpr int D = 256, heads = 24, sharing = 6, kv_heads = 4;
++constexpr int stride = D + 8;
++
++__device__ inline F8 mma(H16 a, H16 b, F8 c) {
++#if defined(__HIP_DEVICE_COMPILE__) && !defined(__gfx1100__)
++    __builtin_trap(); // host dispatch only permits gfx1100
++#else
++    asm("v_wmma_f32_16x16x16_f16 %0, %1, %2, %3" : "=v"(c) : "v"(a), "v"(b), "v"(c));
++#endif
++    return c;
++}
++
++template <class T> __device__ inline T load(const void *src) {
++    T v;
++    __builtin_memcpy(&v, src, sizeof(v));
++    return v;
++}
++
++// Each group of four lanes expands one 32-element ggml block, reading its
++// scale, four payload bytes per lane, and the fifth bit plane for keys.
++using H2 = H __attribute__((ext_vector_type(2)));
++// Build two exact binary16 numbers 1024+x by interleaving their mantissa bytes
++// with 0x64. Subtracting 1024 plus the quantizer zero point recovers both signs.
++template <int zero> __device__ inline H4 unpack4(unsigned v, H scale) {
++    H2 a = __builtin_bit_cast(H2, __builtin_amdgcn_perm(0x64646464u, v, 0x04010400u));
++    H2 b = __builtin_bit_cast(H2, __builtin_amdgcn_perm(0x64646464u, v, 0x04030402u));
++    a = (a - H(1024 + zero)) * scale;
++    b = (b - H(1024 + zero)) * scale;
++    return H4{a[0], a[1], b[0], b[1]};
++}
++template <bool key, int tile, int threads>
++__device__ inline void expand(const uint8_t *in, H *out, int start, int n, int kvhead, size_t token_stride,
++                              size_t head_stride) {
++    constexpr int bytes = key ? 22 : 18;
++    for (int i = threadIdx.x; i < tile * 32; i += threads) {
++        int t = i / 32, block = (i % 32) / 4, j = (i % 4) * 4;
++        H4 lo{}, hi{};
++        if (start + t < n) {
++            const uint8_t *p = in + size_t(start + t) * token_stride + kvhead * head_stride + block * bytes;
++            H scale = load<H>(p);
++            uint32_t packed = load<uint32_t>(p + (key ? 6 : 2) + j);
++            uint32_t fifth = key ? load<uint32_t>(p + 2) >> j : 0;
++            {
++                uint32_t l = packed & 0x0f0f0f0fu, hi4 = (packed >> 4) & 0x0f0f0f0fu;
++                if constexpr (key) {
++                    l |= ((((fifth & 15) * 0x00204081u) & 0x01010101u) << 4);
++                    hi4 |= (((((fifth >> 16) & 15) * 0x00204081u) & 0x01010101u) << 4);
++                }
++                lo = unpack4<key ? 16 : 8>(l, scale);
++                hi = unpack4<key ? 16 : 8>(hi4, scale);
++            }
++        }
++        H *dst = out + t * stride + block * 32 + j;
++        __builtin_memcpy(dst, &lo, sizeof(lo));
++        __builtin_memcpy(dst + 16, &hi, sizeof(hi));
++    }
++}
++
++template <int waves, int G>
++__global__ __launch_bounds__(waves * 32) void attention(RdnaAttention in, float *__restrict__ partial,
++                                                        float *__restrict__ stats, int tiles_per_split) {
++    const int n = in.n, nq = in.nq;
++    constexpr int tile = 32, padding = 8, threads = waves * 32, Q = 16 * G;
++    // Padding changes the LDS bank used by consecutive row starts.
++    // Two 16-row WMMA tiles share each dequantized K/V tile in verification.
++    __shared__ H values[tile * stride], query[Q][D + padding];
++    __shared__ float scores[Q][tile];
++    __shared__ H prob[Q][tile + padding];
++    __shared__ float running_max[Q], running_sum[Q], old_weight[Q];
++
++    const int tid = threadIdx.x, wave = tid / 32, lane = tid % 32, col = lane % 16;
++    const int split = blockIdx.y;
++    const int kvhead = blockIdx.x % 4;
++    const int group = blockIdx.x / 4;
++    const int splits = gridDim.y;
++    const int first = split * tiles_per_split * tile;
++    const int end = min(n, first + tiles_per_split * tile);
++
++    for (int i = tid; i < Q * D; i += threads) {
++        int h = group * Q + i / D;
++        query[i / D][i % D] =
++            h < nq * sharing
++                ? H(in.q[(h / sharing) * in.q_token + (kvhead * sharing + h % sharing) * in.q_head + i % D])
++                : H(0);
++    }
++    if (tid < Q) {
++        running_max[tid] = -INFINITY;
++        running_sum[tid] = 0;
++    }
++    __syncthreads();
++    F8 acc[Q / waves]{};
++    for (int start = first; start < end; start += tile) {
++        expand<true, tile, threads>(in.k, values, start, n, kvhead, in.k_token, in.k_head);
++        __syncthreads();
++        for (int task = wave; task < G * (tile / 16); task += waves) {
++            int g = task / (tile / 16), piece = task % (tile / 16);
++            F8 dot{};
++#pragma unroll
++            for (int d = 0; d < D; d += 16) {
++                H16 a = load<H16>(values + (piece * 16 + col) * stride + d);
++                H16 b = load<H16>(&query[g * 16 + col][d]);
++                dot = mma(a, b, dot);
++            }
++            int qi = (group * Q + g * 16 + col) / sharing;
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                int token = piece * 16 + 2 * j + lane / 16;
++                float bias = -INFINITY;
++                if (start + token < n && qi < nq) {
++                    bias = in.mask ? float(in.mask[qi * in.mask_stride + start + token])
++                                   : (start + token <= n - nq + qi ? 0.f : -INFINITY);
++                }
++                scores[g * 16 + col][token] = dot[j] * in.scale + bias;
++            }
++        }
++        __syncthreads();
++        for (int h = wave; h < Q; h += waves) {
++            float mx = running_max[h];
++            for (int j = lane; j < tile; j += 32)
++                mx = fmaxf(mx, scores[h][j]);
++#pragma unroll
++            for (int delta = 16; delta; delta /= 2)
++                mx = fmaxf(mx, __shfl_xor(mx, delta));
++            float factor = isfinite(mx) ? expf(running_max[h] - mx) : 0.0f;
++            float sum = 0;
++            for (int j = lane; j < tile; j += 32) {
++                float p = isfinite(mx) ? expf(scores[h][j] - mx) : 0.0f;
++                prob[h][j] = H(p);
++                sum += p;
++            }
++#pragma unroll
++            for (int delta = 16; delta; delta /= 2)
++                sum += __shfl_xor(sum, delta);
++            if (lane == 0) {
++                old_weight[h] = factor;
++                running_sum[h] = running_sum[h] * factor + sum;
++                running_max[h] = mx;
++            }
++        }
++        expand<false, tile, threads>(in.v, values, start, n, kvhead, in.v_token, in.v_head);
++        __syncthreads();
++#pragma unroll
++        for (int b = 0; b < Q / waves; ++b) {
++            int pos = b * waves + wave, g = pos / 16, d = (pos % 16) * 16 + col;
++            F8 a = acc[b];
++#pragma unroll
++            for (int j = 0; j < 8; ++j)
++                a[j] *= old_weight[g * 16 + 2 * j + lane / 16];
++#pragma unroll
++            for (int t = 0; t < tile; t += 16) {
++                H16 weights = load<H16>(&prob[g * 16 + col][t]);
++                H16 vals;
++#pragma unroll
++                for (int j = 0; j < 16; ++j)
++                    vals[j] = values[(t + j) * stride + d];
++                a = mma(weights, vals, a);
++            }
++            acc[b] = a;
++        }
++        __syncthreads();
++    }
++    if (tid < Q && group * Q + tid < nq * sharing) {
++        int h = group * Q + tid;
++        int head = h / sharing * heads + kvhead * sharing + h % sharing;
++        size_t idx = size_t(head) * splits + split;
++        stats[2 * idx] = running_max[tid];
++        stats[2 * idx + 1] = running_sum[tid];
++    }
++#pragma unroll
++    for (int b = 0; b < Q / waves; ++b) {
++        int pos = b * waves + wave, g = pos / 16, d = (pos % 16) * 16 + col;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            int h = group * Q + g * 16 + 2 * j + lane / 16;
++            if (h < nq * sharing) {
++                int head = h / sharing * heads + kvhead * sharing + h % sharing;
++                partial[(size_t(head) * splits + split) * D + d] = acc[b][j];
++            }
++        }
++    }
++}
++
++// Merge partitions in groups before the final pass to keep reduction parallel.
++template <bool final>
++__global__ void merge(const float *in, const float *stats, float *out, float *next, int count, int chunk) {
++    const int d = threadIdx.x, h = blockIdx.y, part = blockIdx.x;
++    int begin = part * chunk, end = min(begin + chunk, count);
++    __shared__ float weight[128], denom, maxlog;
++    if (d == 0) {
++        float mx = -INFINITY;
++        for (int i = begin; i < end; ++i)
++            mx = fmaxf(mx, stats[2 * (size_t(h) * count + i)]);
++        float sum = 0;
++        for (int i = begin; i < end; ++i) {
++            size_t idx = size_t(h) * count + i;
++            float w = isfinite(mx) ? expf(stats[2 * idx] - mx) : 0;
++            weight[i - begin] = w;
++            sum += w * stats[2 * idx + 1];
++        }
++        denom = sum;
++        maxlog = mx;
++    }
++    __syncthreads();
++    float value = 0;
++    for (int i = begin; i < end; ++i)
++        value = fmaf(weight[i - begin], in[(size_t(h) * count + i) * D + d], value);
++    size_t dst = size_t(h) * gridDim.x + part;
++    out[dst * D + d] = final ? (denom > 0 ? value / denom : 0.f) : value;
++    if (!final && d == 0) {
++        next[2 * dst] = maxlog;
++        next[2 * dst + 1] = denom;
++    }
++}
++
++#include "ordered-merge.cuh"
++#include "prefill.cuh"
++#include "tile-prefill.cuh"
++
++template <int waves, int G>
++void launch(RdnaAttention in, float *partial, float *stats, int splits, int repeats, hipStream_t stream) {
++    const int groups = (in.nq * sharing + 16 * G - 1) / (16 * G);
++    dim3 grid(groups * kv_heads, splits);
++    attention<waves, G><<<grid, waves * 32, 0, stream>>>(in, partial, stats, repeats);
++}
++} // namespace
++
++hipError_t rdna_decode(RdnaAttention in, float *out, float *partial, float *stats, float *middle,
++                       float *midstats, hipStream_t stream) {
++    if (in.n >= 4096 && in.n <= 131072 && in.nq >= 128 && in.nq <= 512 && in.nq <= in.n) {
++        const int splits = rdna_split_count(in.n, in.nq);
++        if (rdna_prefill_mode() == 3)
++            dispatch_prefill<16, false>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 12)
++            run_bulk_tile<false,false>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 17)
++            run_bulk_tile<true,false>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 18)
++            run_bulk_tile<false,true>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 5)
++            dispatch_coop<8, 2>(in, partial, stats, splits, stream);
++        else
++            return hipErrorInvalidValue;
++        if (auto err = hipGetLastError(); err != hipSuccess)
++            return err;
++        merge<true><<<dim3(1, in.nq * heads), D, 0, stream>>>(partial, stats, out, nullptr, splits, splits);
++        return hipGetLastError();
++    }
++    if (in.n < 1 || in.n > 131072 || in.nq < 1 || in.nq > 8 || in.nq > in.n)
++        return hipErrorInvalidValue;
++    const int nq = in.nq, repeats = rdna_tiles_per_split(nq);
++    const int splits = rdna_split_count(in.n, nq), groups = (splits + 63) / 64;
++    if (nq * sharing <= 16)
++        launch<8, 1>(in, partial, stats, splits, repeats, stream);
++    else
++        launch<16, 2>(in, partial, stats, splits, repeats, stream);
++    if (auto err = hipGetLastError(); err != hipSuccess)
++        return err;
++    static const bool cooperative = []{
++        const char * v = std::getenv("GGML_RDNA3_MERGE");
++        return v && std::atoi(v)==1;
++    }();
++    if (cooperative)
++        return split_merge<256>(partial,stats,out,middle,midstats,splits,nq*heads,stream);
++    if (groups > 1) {
++        merge<false><<<dim3(groups, nq * 24), 256, 0, stream>>>(partial, stats, middle, midstats, splits, 64);
++        if (auto err = hipGetLastError(); err != hipSuccess)
++            return err;
++        merge<true><<<dim3(1, nq * 24), 256, 0, stream>>>(middle, midstats, out, nullptr, groups, groups);
++    } else {
++        merge<true><<<dim3(1, nq * 24), 256, 0, stream>>>(partial, stats, out, nullptr, splits, splits);
++    }
++    return hipGetLastError();
++}
+diff --git a/ggml/src/ggml-hip/rdna3/native.hpp b/ggml/src/ggml-hip/rdna3/native.hpp
+new file mode 100644
+index 000000000..35944013c
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/native.hpp
+@@ -0,0 +1,37 @@
++#pragma once
++#include <cstddef>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <hip/hip_runtime_api.h>
++
++// Q strides count floats, KV strides count bytes, and mask_stride counts halves.
++// A null mask selects right-aligned causal attention for the benchmark.
++struct RdnaAttention {
++    const float *q;
++    const uint8_t *k, *v;
++    const _Float16 *mask;
++    int n, nq;
++    size_t q_token, q_head, k_token, k_head, v_token, v_head, mask_stride;
++    float scale;
++};
++inline int rdna_prefill_mode() {
++    static const int mode = [] {
++        const char *value = std::getenv("GGML_RDNA3_PREFILL");
++        if (value && std::strcmp(value, "3") == 0) return 3;
++        if (value && std::strcmp(value, "5") == 0) return 5;
++        if (value && std::strcmp(value, "12") == 0) return 12;
++        if (value && std::strcmp(value, "17") == 0) return 17;
++        if (value && std::strcmp(value, "18") == 0) return 18;
++        return 0;
++    }();
++    return mode;
++}
++inline int rdna_tiles_per_split(int nq) { return nq == 1 ? 4 : 16; }
++inline int rdna_split_count(int n, int nq) {
++    if (nq >= 128) return 16;
++    const int tokens = 32 * rdna_tiles_per_split(nq);
++    return (n + tokens - 1) / tokens;
++}
++hipError_t rdna_decode(RdnaAttention in, float *out, float *partial, float *stats, float *middle,
++                       float *midstats, hipStream_t stream);
+diff --git a/ggml/src/ggml-hip/rdna3/ordered-merge.cuh b/ggml/src/ggml-hip/rdna3/ordered-merge.cuh
+new file mode 100644
+index 000000000..dcfcb3abb
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/ordered-merge.cuh
+@@ -0,0 +1,98 @@
++// Each wave handles up to two statistics per lane. Keep every FP32 reduction in
++// its original partition order so changing the GPU schedule leaves output exact.
++__device__ inline float wave_max(float x) {
++#pragma unroll
++    for (int delta = 16; delta; delta /= 2) {
++        x = fmaxf(x, __shfl_xor(x, delta));
++    }
++    return x;
++}
++
++__device__ inline float split_weight(float split_max, float maxlog) {
++    return isfinite(maxlog) ? expf(split_max - maxlog) : 0.f;
++}
++
++__device__ inline float load_split_weights(const float * stats, int live, int lane, float * weights, float * sums) {
++    float hi[2], z[2];
++#pragma unroll
++    for (int i = 0; i < 2; ++i) {
++        const int p = 32 * i + lane;
++        hi[i]       = p < live ? stats[2 * p] : -INFINITY;
++        z[i]        = p < live ? stats[2 * p + 1] : 0.f;
++    }
++    float maxlog = wave_max(fmaxf(hi[0], hi[1]));
++#pragma unroll
++    for (int i = 0; i < 2; ++i) {
++        weights[32 * i + lane] = split_weight(hi[i], maxlog);
++        sums[32 * i + lane]    = z[i];
++    }
++    return maxlog;
++}
++
++template <bool final, int width>
++__global__ void cooperative_merge(const float * in,
++                                  const float * stats,
++                                  float *       out,
++                                  float *       next,
++                                  int           count,
++                                  int           chunk) {
++    __shared__ float weights[64], norms[64], denominator;
++    const int        head = blockIdx.y, part = blockIdx.x, x = threadIdx.x;
++    const int        first = part * chunk, live = min(chunk, count - first);
++    const size_t     base = size_t(head) * count + first, dst = size_t(head) * gridDim.x + part;
++    const int        d = blockIdx.z * width + x;
++    if (x < 32) {
++        float maxlog = load_split_weights(stats + 2 * base, live, x, weights, norms);
++        if (!final && x == 0 && blockIdx.z == 0) {
++            next[2 * dst] = maxlog;
++        }
++    }
++    __syncthreads();
++    float value = 0.f;
++    for (int i = 0; i < live; ++i) {
++        value = fmaf(weights[i], in[(base + i) * D + d], value);
++    }
++    if (x == 0 && (final || blockIdx.z == 0)) {
++        float sum = 0.f;
++        for (int i = 0; i < live; ++i) {
++            sum = fmaf(weights[i], norms[i], sum);
++        }
++        if constexpr (final) {
++            denominator = sum;
++        } else {
++            next[2 * dst + 1] = sum;
++        }
++    }
++    if constexpr (final) {
++        __syncthreads();
++        out[dst * D + d] = denominator > 0.f ? value / denominator : 0.f;
++    } else {
++        out[dst * D + d] = value;
++    }
++}
++
++template <int width>
++hipError_t split_merge(const float * p,
++                       const float * s,
++                       float *       out,
++                       float *       mid,
++                       float *       ms,
++                       int           count,
++                       int           heads_local,
++                       hipStream_t   stream) {
++    const int groups = (count + 63) / 64;
++    if (groups > 1) {
++        cooperative_merge<false, width>
++            <<<dim3(groups, heads_local, D / width), width, 0, stream>>>(p, s, mid, ms, count, 64);
++        if (auto e = hipGetLastError(); e != hipSuccess) {
++            return e;
++        }
++        cooperative_merge<true, width>
++            <<<dim3(1, heads_local, D / width), width, 0, stream>>>(mid, ms, out, nullptr, groups, groups);
++    } else {
++        cooperative_merge<true, width>
++            <<<dim3(1, heads_local, D / width), width, 0, stream>>>(p, s, out, nullptr, count, count);
++    }
++    return hipGetLastError();
++}
++
+diff --git a/ggml/src/ggml-hip/rdna3/panel.cuh b/ggml/src/ggml-hip/rdna3/panel.cuh
+new file mode 100644
+index 000000000..6c68194b7
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/panel.cuh
+@@ -0,0 +1,93 @@
++// Pack quantized activations directly for wave32 loads. IQ4_XS consumes only
++// d and the signed bytes of Q8_1. A float copy of the rounded half scale fits
++// in the four bytes normally occupied by d and the precomputed sum.
++namespace act_panel {
++constexpr int features = 1024;
++constexpr int groups   = features / 32;
++
++static __global__ void pack(const float * x, unsigned * out, int k, int64_t stride) {
++    const int   i   = blockIdx.x * blockDim.x + threadIdx.x;
++    const int   col = blockIdx.y, lane = threadIdx.x % 32;
++    const float value = x[col * stride + i];
++    const float peak  = warp_reduce_max<32>(fabsf(value));
++    const float scale = peak / 127.0f;
++    const int   qi    = peak == 0.f ? 0 : int(roundf(value / scale));
++    unsigned    v     = unsigned(qi) & 255;
++    v |= __shfl_down(v, 1) << 8;
++    v |= __shfl_down(v, 2) << 16;
++    const int  group = i / 32 % groups, word = lane / 4;
++    const int  tile  = (col * k + i) / features;
++    unsigned * panel = out + tile * (features / 4 + groups);
++    if (lane % 4 == 0) {
++        panel[(word / 4 * groups + group) * 4 + word % 4] = v;
++    }
++    if (lane == 0) {
++        panel[features / 4 + group] = __float_as_uint(__half2float(__float2half(scale)));
++    }
++}
++
++constexpr int waves = 4;
++
++template <int cols>
++static __global__ __launch_bounds__(waves * 32) void dot(const block_iq4_xs * __restrict__ weights,
++                                                         const unsigned * __restrict__ packed,
++                                                         float * __restrict__ output,
++                                                         int tiles,
++                                                         int row_stride,
++                                                         int out_stride) {
++    const int lane = threadIdx.x % 32, first = blockIdx.x * waves + threadIdx.x / 32;
++    const int group = lane % 8;
++    float     sums[cols]{};
++    for (int t = 0; t < tiles; ++t) {
++        int2 decoded[4];
++
++        const block_iq4_xs & b = weights[first * row_stride + t * 4 + lane / 8];
++
++        const float d = __half2float(b.d);
++        const int factor =
++            int(((b.scales_l[group / 2] >> (4 * (group % 2))) & 15) | (((b.scales_h >> (2 * group)) & 3) << 4)) - 32;
++#pragma unroll
++        for (int j = 0; j < 4; ++j) {
++            decoded[j] = get_int_from_table_16(get_int_b4(b.qs, 4 * group + j), kvalues_iq4nl);
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const unsigned * panel = packed + (c * tiles + t) * (features / 4 + groups);
++            unsigned         words[8];
++            __builtin_memcpy(words, panel + 4 * lane, 16);
++            __builtin_memcpy(words + 4, panel + 4 * (groups + lane), 16);
++            const float a_scale = __uint_as_float(panel[features / 4 + lane]);
++
++            int acc = 0;
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                acc = ggml_cuda_dp4a(decoded[j].x, words[j], acc);
++                acc = ggml_cuda_dp4a(decoded[j].y, words[4 + j], acc);
++            }
++            sums[c] += (d * a_scale) * float(factor * acc);
++        }
++    }
++#pragma unroll
++    for (int c = 0; c < cols; ++c) {
++        const float s = warp_reduce_sum<32>(sums[c]);
++        if (lane == 0) {
++            output[c * out_stride + first] = s;
++        }
++    }
++}
++
++template <int cols>
++static void run(const ggml_tensor * w,
++                const ggml_tensor * x,
++                ggml_tensor *       dst,
++                unsigned *          panel,
++                cudaStream_t        stream, bool write_panel) {
++    const int k = w->ne[0], rows = w->ne[1];
++    if (write_panel)
++        pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), panel, k, x->nb[1] / 4);
++    dot<cols><<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
++                                                       static_cast<float *>(dst->data), k / features,
++                                                       w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / 4);
++}
++}  // namespace act_panel
+diff --git a/ggml/src/ggml-hip/rdna3/prefill.cuh b/ggml/src/ggml-hip/rdna3/prefill.cuh
+new file mode 100644
+index 000000000..b5f704f88
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/prefill.cuh
+@@ -0,0 +1,233 @@
++// Each wave computes a 16-query by 16-key score tile. Its 16 output
++// fragments stay in registers across the KV split.
++template <int waves, bool lds_q>
++__global__ __launch_bounds__(waves * 32) void prefill(RdnaAttention in, float * partial, float * stats) {
++    constexpr int    tile = 16, threads = waves * 32, Q = waves * 16;
++    __shared__ H     data[tile * stride], queries[lds_q ? Q : 1][lds_q ? D + 8 : 1];
++    __shared__ H     probabilities[waves][16][24];
++    __shared__ float old_factor[waves][16];
++    const int        tid = threadIdx.x, lane = tid % 32, wave = tid / 32, col = lane % 16;
++    const int        kvh = blockIdx.x % kv_heads, group = blockIdx.x / kv_heads, split = blockIdx.y, splits = gridDim.y;
++    const int        h = group * Q + wave * 16 + col, qi = h / sharing;
++    H16              qreg[lds_q ? 1 : D / 16];
++    if constexpr (lds_q) {
++        for (int i = tid; i < Q * D; i += threads) {
++            int local = i / D, hh = group * Q + local, d = i % D;
++            queries[local][d] =
++                hh < in.nq * sharing ?
++                    H(in.q[size_t(hh / sharing) * in.q_token + (kvh * sharing + hh % sharing) * in.q_head + d]) :
++                    H(0);
++        }
++    } else {
++#pragma unroll
++        for (int d = 0; d < D; d += 16) {
++#pragma unroll
++            for (int j = 0; j < 16; ++j) {
++                qreg[d / 16][j] =
++                    qi < in.nq ? H(in.q[size_t(qi) * in.q_token + (kvh * sharing + h % sharing) * in.q_head + d + j]) :
++                                 H(0);
++            }
++        }
++    }
++    F8    acc[D / 16]{};
++    float maxlog = -INFINITY, denom = 0;
++    int   tiles = (in.n + tile - 1) / tile;
++    for (int start = (split * tiles / splits) * tile; start < ((split + 1) * tiles / splits) * tile; start += tile) {
++        expand<true, tile, threads>(in.k, data, start, in.n, kvh, in.k_token, in.k_head);
++        __syncthreads();
++        F8 dot{};
++#pragma unroll
++        for (int d = 0; d < D; d += 16) {
++            H16 a = load<H16>(data + col * stride + d);
++            H16 b;
++            if constexpr (lds_q) {
++                b = load<H16>(&queries[wave * 16 + col][d]);
++            } else {
++                b = qreg[d / 16];
++            }
++            dot = mma(a, b, dot);
++        }
++        float m = maxlog;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            const int   t    = start + 2 * j + lane / 16;
++            const float bias = (t < in.n && qi < in.nq) ? (in.mask ? float(in.mask[size_t(qi) * in.mask_stride + t]) :
++                                                                     (t <= in.n - in.nq + qi ? 0.f : -INFINITY)) :
++                                                          -INFINITY;
++            dot[j]           = dot[j] * in.scale + bias;
++            m                = fmaxf(m, dot[j]);
++        }
++        m                  = fmaxf(m, __shfl_xor(m, 16));
++        const float factor = isfinite(m) ? expf(maxlog - m) : 0.f;
++        float       local  = 0.f;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            const float p                               = isfinite(m) ? expf(dot[j] - m) : 0.f;
++            probabilities[wave][col][j * 2 + lane / 16] = H(p);
++            local += p;
++        }
++        denom  = denom * factor + (local + __shfl_xor(local, 16));
++        maxlog = m;
++        if (lane < 16) {
++            old_factor[wave][col] = factor;
++        }
++        __syncthreads();
++        expand<false, tile, threads>(in.v, data, start, in.n, kvh, in.v_token, in.v_head);
++        __syncthreads();
++        const H16 prob = load<H16>(&probabilities[wave][col][0]);
++#pragma unroll
++        for (int d = 0; d < D; d += 16) {
++            F8 a = acc[d / 16];
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                a[j] *= old_factor[wave][2 * j + lane / 16];
++            }
++            H16 v;
++#pragma unroll
++            for (int j = 0; j < 16; ++j) {
++                v[j] = data[j * stride + d + col];
++            }
++            acc[d / 16] = mma(prob, v, a);
++        }
++        __syncthreads();
++    }
++    if (lane < 16 && qi < in.nq) {
++        size_t idx     = (size_t(qi * heads + kvh * sharing + h % sharing) * splits + split) * 2;
++        stats[idx]     = maxlog;
++        stats[idx + 1] = denom;
++    }
++#pragma unroll
++    for (int j = 0; j < 8; ++j) {
++        const int hh = group * Q + wave * 16 + 2 * j + lane / 16;
++        if (hh < in.nq * sharing) {
++            size_t idx = (size_t(hh / sharing * heads + kvh * sharing + hh % sharing) * splits + split) * D;
++#pragma unroll
++            for (int d = 0; d < D; d += 16) {
++                partial[idx + d + col] = acc[d / 16][j];
++            }
++        }
++    }
++}
++
++// A group of P waves shares one 16-query tile. The waves cover consecutive
++// key segments for QK, then divide the output features for the PV multiply.
++template <int W, int P>
++__global__ __launch_bounds__(32 * W) void cooperative(RdnaAttention in, float * partial, float * stats) {
++    constexpr int    T = 16 * P, G = W / P, Q = 16 * G;
++    __shared__ H     data[T * stride], queries[Q][D + 8], probability[Q][T + 8];
++    __shared__ float piece[G][P][16], factors[Q];
++    const int        tid = threadIdx.x, lane = tid % 32, wave = tid / 32, g = wave / P, sub = wave % P, col = lane % 16;
++    const int        kvh = blockIdx.x % kv_heads, grp = blockIdx.x / kv_heads, split = blockIdx.y, splits = gridDim.y;
++    const int        hi = grp * Q + 16 * g + col, qi = hi / sharing;
++    for (int i = tid; i < Q * D; i += W * 32) {
++        int l = i / D, h = grp * Q + l, d = i % D;
++        queries[l][d] = h < in.nq * sharing ?
++                            H(in.q[size_t(h / sharing) * in.q_token + (kvh * sharing + h % sharing) * in.q_head + d]) :
++                            H(0);
++    }
++    F8        acc[D / (16 * P)]{};
++    float     maxlog = -INFINITY, denom = 0;
++    const int tiles = (in.n + T - 1) / T;
++    for (int start = (split * tiles / splits) * T; start < ((split + 1) * tiles / splits) * T; start += T) {
++        expand<true, T, 32 * W>(in.k, data, start, in.n, kvh, in.k_token, in.k_head);
++        __syncthreads();
++        F8 dot{};
++#pragma unroll
++        for (int d = 0; d < D; d += 16) {
++            dot = mma(load<H16>(data + (16 * sub + col) * stride + d), load<H16>(&queries[16 * g + col][d]), dot);
++        }
++        float mx = maxlog;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            const int   t    = start + sub * 16 + 2 * j + lane / 16;
++            const float bias = (t < in.n && qi < in.nq) ? (in.mask ? float(in.mask[size_t(qi) * in.mask_stride + t]) :
++                                                                     (t <= in.n - in.nq + qi ? 0.f : -INFINITY)) :
++                                                          -INFINITY;
++            dot[j]           = dot[j] * in.scale + bias;
++            mx               = fmaxf(mx, dot[j]);
++        }
++        mx = fmaxf(mx, __shfl_xor(mx, 16));
++        if (lane < 16) {
++            piece[g][sub][col] = mx;
++        }
++        __syncthreads();
++#pragma unroll
++        for (int j = 0; j < P; ++j) {
++            mx = fmaxf(mx, piece[g][j][col]);
++        }
++        const float factor = isfinite(mx) ? expf(maxlog - mx) : 0.f;
++        float       ps     = 0;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            float p                                                 = isfinite(mx) ? expf(dot[j] - mx) : 0.f;
++            probability[16 * g + col][sub * 16 + 2 * j + lane / 16] = H(p);
++            ps += p;
++        }
++        ps += __shfl_xor(ps, 16);
++        // Finish all readers of tile maxima before reusing the array for sums.
++        __syncthreads();
++        if (lane < 16) {
++            piece[g][sub][col] = ps;
++            if (sub == 0) {
++                factors[16 * g + col] = factor;
++            }
++        }
++        expand<false, T, 32 * W>(in.v, data, start, in.n, kvh, in.v_token, in.v_head);
++        __syncthreads();
++        denom *= factor;
++#pragma unroll
++        for (int j = 0; j < P; ++j) {
++            denom += piece[g][j][col];
++        }
++        maxlog = mx;
++#pragma unroll
++        for (int f = 0; f < D / (16 * P); ++f) {
++            int d = 16 * (f * P + sub) + col;
++            F8  a = acc[f];
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                a[j] *= factors[16 * g + 2 * j + lane / 16];
++            }
++#pragma unroll
++            for (int t = 0; t < T; t += 16) {
++                H16 vals;
++#pragma unroll
++                for (int j = 0; j < 16; ++j) {
++                    vals[j] = data[(t + j) * stride + d];
++                }
++                a = mma(load<H16>(&probability[16 * g + col][t]), vals, a);
++            }
++            acc[f] = a;
++        }
++        __syncthreads();
++    }
++    if (sub == 0 && lane < 16 && qi < in.nq) {
++        size_t idx     = (size_t(qi * heads + kvh * sharing + hi % sharing) * splits + split) * 2;
++        stats[idx]     = maxlog;
++        stats[idx + 1] = denom;
++    }
++#pragma unroll
++    for (int j = 0; j < 8; ++j) {
++        const int h = grp * Q + 16 * g + 2 * j + lane / 16;
++        if (h < in.nq * sharing) {
++            size_t off = (size_t(h / sharing * heads + kvh * sharing + h % sharing) * splits + split) * D;
++#pragma unroll
++            for (int f = 0; f < D / (16 * P); ++f) {
++                partial[off + (f * P + sub) * 16 + col] = acc[f][j];
++            }
++        }
++    }
++}
++
++template <int W, int P>
++void dispatch_coop(RdnaAttention in, float * partial, float * stats, int splits, hipStream_t stream) {
++    constexpr int Q      = 16 * (W / P);
++    const int     groups = (in.nq * sharing + Q - 1) / Q;
++    cooperative<W, P><<<dim3(groups * kv_heads, splits), W * 32, 0, stream>>>(in, partial, stats);
++}
++
++template <int W, bool S>
++void dispatch_prefill(RdnaAttention in, float * partial, float * stats, int splits, hipStream_t stream) {
++    int groups = (in.nq * sharing + W * 16 - 1) / (W * 16);
++    prefill<W, S><<<dim3(groups * kv_heads, splits), W * 32, 0, stream>>>(in, partial, stats);
++}
+diff --git a/ggml/src/ggml-hip/rdna3/rowwave.cuh b/ggml/src/ggml-hip/rdna3/rowwave.cuh
+new file mode 100644
+index 000000000..006ba8c81
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/rowwave.cuh
+@@ -0,0 +1,93 @@
++// Consecutive accumulator rows use independent registers in the same wave.
++// Their common activation loads can be reused. Each row keeps the original
++// lane-to-block mapping, dot product and shuffle reduction.
++namespace rowwave {
++template <ggml_type type, int cols, int waves, int rows_per_wave>
++static __global__ __launch_bounds__(32 * waves) void project(const void * __restrict__ x,
++                                                             const block_q8_1 * __restrict__ y,
++                                                             float * __restrict__ dst,
++                                                             int kblocks,
++                                                             int stride_row,
++                                                             int sy,
++                                                             int sd) {
++    constexpr int vdr         = get_vdr_mmvq(type);
++    constexpr int qi          = ggml_cuda_type_traits<type>::qi;
++    constexpr int qk          = ggml_cuda_type_traits<type>::qk;
++    constexpr int step        = vdr * 32 / qi;
++    const int     lane        = threadIdx.x % 32;
++    const int     first_row   = blockIdx.x * (waves * rows_per_wave) + threadIdx.x / 32;
++    const int     quant_index = vdr * (lane % (qi / vdr));
++    float         sums[rows_per_wave][cols]{};
++    for (int b = lane / (qi / vdr); b < kblocks; b += step) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const block_q8_1 * act = y + c * sy + b * (qk / QK8_1);
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++                const int index = (first_row + r * waves) * stride_row + b;
++                sums[r][c] += get_vec_dot_q_cuda(type)(x, act, index, quant_index);
++            }
++        }
++    }
++#pragma unroll
++    for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float sum = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) {
++                dst[c * sd + first_row + r * waves] = sum;
++            }
++        }
++    }
++}
++
++template <ggml_type type, int cols, int rows_per_wave>
++static void
++launch(const void * x, const void * y, float * dst, int k, int rows, int sx, int sy, int sd, cudaStream_t stream) {
++    constexpr int waves  = 4;
++    const int     groups = rows / (waves * rows_per_wave);
++    project<type, cols, waves, rows_per_wave><<<groups, waves * 32, 0, stream>>>(
++        x, static_cast<const block_q8_1 *>(y), dst, k / ggml_cuda_type_traits<type>::qk, sx, sy, sd);
++}
++
++template <int cols>
++static bool dispatch(ggml_type    type,
++                     const void * x,
++                     const void * y,
++                     float *      dst,
++                     int          k,
++                     int          rows,
++                     int          sx,
++                     int          sy,
++                     int          sd,
++                     cudaStream_t stream) {
++    // Measured single-device dense projections. Keep the original kernels for
++    // smaller output matrices and strides outside the tested accumulator range.
++    if (k < 4096 || k > 25600 || rows < 4096 || rows > 248320 || rows % 8 || k % 256 || sx < k / 256 ||
++        int64_t(sx) * rows > INT32_MAX || sy < k / QK8_1 || sd < rows || int64_t(sy) * cols > INT32_MAX ||
++        int64_t(sd) * cols > INT32_MAX) {
++        return false;
++    }
++    if (type == GGML_TYPE_Q5_K && k == 5120 && rows == 248320) {
++        launch<GGML_TYPE_Q5_K, cols, 4>(x, y, dst, k, rows, sx, sy, sd, stream);
++        return true;
++    }
++    switch (type) {
++        case GGML_TYPE_Q4_K:
++            launch<GGML_TYPE_Q4_K, cols, 2>(x, y, dst, k, rows, sx, sy, sd, stream);
++            break;
++        case GGML_TYPE_Q5_K:
++            launch<GGML_TYPE_Q5_K, cols, 2>(x, y, dst, k, rows, sx, sy, sd, stream);
++            break;
++        case GGML_TYPE_IQ3_S:
++            launch<GGML_TYPE_IQ3_S, cols, 2>(x, y, dst, k, rows, sx, sy, sd, stream);
++            break;
++        case GGML_TYPE_IQ3_XXS:
++            launch<GGML_TYPE_IQ3_XXS, cols, 2>(x, y, dst, k, rows, sx, sy, sd, stream);
++            break;
++        default:
++            return false;
++    }
++    return true;
++}
++}  // namespace rowwave
+diff --git a/ggml/src/ggml-hip/rdna3/swiglu.cuh b/ggml/src/ggml-hip/rdna3/swiglu.cuh
+new file mode 100644
+index 000000000..f56e9fc65
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/swiglu.cuh
+@@ -0,0 +1,147 @@
++namespace rdna_ffn {
++struct Block {
++    int2  values[4];
++    float d;
++    int   factor;
++};
++
++static __device__ __forceinline__ Block decode(const block_iq4_xs * w, int base, int group) {
++    const block_iq4_xs & b = w[base];
++    Block                result;
++    result.d = __half2float(b.d);
++    result.factor =
++        int(((b.scales_l[group / 2] >> (4 * (group % 2))) & 15) | (((b.scales_h >> (2 * group)) & 3) << 4)) - 32;
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++        result.values[j] = get_int_from_table_16(get_int_b4(b.qs, 4 * group + j), kvalues_iq4nl);
++    }
++    return result;
++}
++
++static __device__ __forceinline__ float product(const Block & block, const unsigned (&words)[8], float scale) {
++    int acc = 0;
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++        acc = ggml_cuda_dp4a(block.values[j].x, words[j], acc);
++        acc = ggml_cuda_dp4a(block.values[j].y, words[j + 4], acc);
++    }
++    return (block.d * scale) * float(block.factor * acc);
++}
++
++// In split mode two waves own the same row. In joint mode one wave keeps both sums in registers.
++template <int cols, int waves, bool split>
++__global__ __launch_bounds__(32 * waves) void fused_iq4_swiglu(const block_iq4_xs * gate,
++                                                               const block_iq4_xs * up,
++                                                               const unsigned *     packed,
++                                                               float *              out,
++                                                               int                  tiles,
++                                                               int                  row_stride,
++                                                               int                  rows) {
++    const int            lane = threadIdx.x % 32, wave = threadIdx.x / 32;
++    const int            row   = split ? blockIdx.x * (waves / 2) + wave / 2 : blockIdx.x * waves + wave;
++    const int            group = lane % 8;
++    const bool           gated = !(wave & 1);
++    const block_iq4_xs * first = split && !gated ? up : gate;
++    float                a[cols]{}, b[cols]{};
++    for (int t = 0; t < tiles; ++t) {
++        const int   offset = row * row_stride + t * 4 + lane / 8;
++        const Block x      = decode(first, offset, group);
++        Block       y;
++        if constexpr (!split) {
++            y = decode(up, offset, group);
++        }
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const unsigned * p = packed + (c * tiles + t) * (act_panel::features / 4 + act_panel::groups);
++            unsigned         words[8];
++            __builtin_memcpy(words, p + 4 * lane, 16);
++            __builtin_memcpy(words + 4, p + 4 * (act_panel::groups + lane), 16);
++            const float scale = __uint_as_float(p[act_panel::features / 4 + lane]);
++            a[c] += product(x, words, scale);
++            if constexpr (!split) {
++                b[c] += product(y, words, scale);
++            }
++        }
++    }
++    if constexpr (split) {
++        __shared__ float gates[waves / 2][cols];
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            a[c] = warp_reduce_sum<32>(a[c]);
++            if (gated && lane == 0) {
++                gates[wave / 2][c] = a[c];
++            }
++        }
++        __syncthreads();
++        if (!gated && lane == 0) {
++#pragma unroll
++            for (int c = 0; c < cols; ++c) {
++                out[c * rows + row] = ggml_cuda_op_silu_single(gates[wave / 2][c]) * a[c];
++            }
++        }
++    } else {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float g = warp_reduce_sum<32>(a[c]), u = warp_reduce_sum<32>(b[c]);
++            if (lane == 0) {
++                out[c * rows + row] = ggml_cuda_op_silu_single(g) * u;
++            }
++        }
++    }
++}
++
++template <int cols, int waves, bool split>
++void launch(ggml_backend_cuda_context & ctx,
++            const ggml_tensor *         gate,
++            const ggml_tensor *         up,
++            const ggml_tensor *         x,
++            ggml_tensor *               out) {
++    const int                      k = x->ne[0], rows = out->ne[0], tiles = k / act_panel::features;
++    ggml_cuda_pool_alloc<unsigned> packed(ctx.pool(), cols * tiles * (act_panel::features / 4 + act_panel::groups));
++    auto                           stream = ctx.stream();
++    act_panel::pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), packed.get(), k,
++                                                             x->nb[1] / 4);
++    constexpr int block_rows = split ? waves / 2 : waves;
++    fused_iq4_swiglu<cols, waves, split><<<rows / block_rows, waves * 32, 0, stream>>>(
++        static_cast<const block_iq4_xs *>(gate->data), static_cast<const block_iq4_xs *>(up->data), packed.get(),
++        static_cast<float *>(out->data), tiles, k / QK_K, rows);
++}
++}  // namespace rdna_ffn
++
++bool ggml_cuda_gfx1100_swiglu(ggml_backend_cuda_context & ctx,
++                              const ggml_tensor *         gate,
++                              const ggml_tensor *         up,
++                              ggml_tensor *               out) {
++    const ggml_tensor * x    = up->src[1];
++    const ggml_tensor * w    = up->src[0];
++    const ggml_tensor * g    = gate->src[0];
++    static const int    mode = [] {
++        const char * value = std::getenv("GGML_RDNA3_SWIGLU");
++        return value ? std::atoi(value) : 0;
++    }();
++    if (mode < 1 || mode > 4 || up->op != GGML_OP_MUL_MAT || gate->op != GGML_OP_MUL_MAT ||
++        ggml_get_glu_op(out) != GGML_GLU_OP_SWIGLU || w->type != GGML_TYPE_IQ4_XS || g->type != w->type ||
++        !ggml_is_matrix(w) || !ggml_is_matrix(x) || x->type != GGML_TYPE_F32 || out->type != GGML_TYPE_F32 ||
++        !ggml_is_contiguous(w) || !ggml_is_contiguous(g) || !ggml_is_contiguous(x) || !ggml_is_contiguous(out) ||
++        x->ne[0] % 1024 != 0 || x->ne[0] > 65536 || w->ne[1] % 16 != 0 || w->ne[1] > 262144 ||
++        (x->ne[1] != 4 && x->ne[1] != 5) || ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3) {
++        return false;
++    }
++    auto buft = ggml_backend_cuda_buffer_type(ctx.device);
++    for (auto * t : { g, w, x, static_cast<const ggml_tensor *>(out) }) {
++        if (!t->buffer || ggml_backend_buffer_get_type(t->buffer) != buft) {
++            return false;
++        }
++    }
++    if (ggml_backend_buffer_get_usage(w->buffer) == GGML_BACKEND_BUFFER_USAGE_COMPUTE ||
++        ggml_backend_buffer_get_usage(g->buffer) == GGML_BACKEND_BUFFER_USAGE_COMPUTE) {
++        return false;
++    }
++    using namespace rdna_ffn;
++    constexpr decltype(&launch<4, 4, false>) kernels[2][4] = {
++        { launch<4, 4, false>, launch<4, 2, false>, launch<4, 4, true>, launch<4, 8, true> },
++        { launch<5, 4, false>, launch<5, 2, false>, launch<5, 4, true>, launch<5, 8, true> }
++    };
++    kernels[x->ne[1] - 4][mode - 1](ctx, g, w, x, out);
++    return true;
++}
+diff --git a/ggml/src/ggml-hip/rdna3/tile-prefill.cuh b/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
+new file mode 100644
+index 000000000..3fa1f3d78
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
+@@ -0,0 +1,180 @@
++// Score several consecutive WMMA key tiles before updating the online softmax.
++// A configurable fraction of each query resides in LDS to bound register spills.
++template <bool precise, bool reg_probability>
++__global__ __launch_bounds__(256) void bulk_tile(RdnaAttention in, float * partial, float * stats) {
++    constexpr int    W = 8, T = 32, shared_d = 128;
++    constexpr int    queries   = W * 16;
++    constexpr int    fragments = T / 16;
++    __shared__ H     data[T * stride], query[shared_d ? queries : 1][shared_d ? shared_d + 8 : 1];
++    __shared__ H     probability[reg_probability ? 1 : W][reg_probability ? 1 : 16][reg_probability ? 1 : T + 8];
++    __shared__ float factors[W][16];
++    const int        lane = threadIdx.x % 32, wave = threadIdx.x / 32, col = lane % 16;
++    const int        kvh = blockIdx.x % kv_heads, group = blockIdx.x / kv_heads, split = blockIdx.y, splits = gridDim.y;
++    const int        h = group * queries + wave * 16 + col, qi = h / sharing;
++    if constexpr (shared_d) {
++        for (int i = threadIdx.x; i < queries * shared_d; i += W * 32) {
++            const int l = i / shared_d, gh = group * queries + l;
++            const int d = i % shared_d;
++            query[l][d] =
++                gh < in.nq * sharing ?
++                    H(in.q[size_t(gh / sharing) * in.q_token + (kvh * sharing + gh % sharing) * in.q_head + d]) :
++                    H(0);
++        }
++    }
++    H16 qr[(D - shared_d) / 16];
++#pragma unroll
++    for (int d = shared_d; d < D; d += 16) {
++#pragma unroll
++        for (int j = 0; j < 16; ++j) {
++            qr[(d - shared_d) / 16][j] =
++                qi < in.nq ? H(in.q[size_t(qi) * in.q_token + (kvh * sharing + h % sharing) * in.q_head + d + j]) :
++                             H(0);
++        }
++    }
++    F8        acc[D / 16]{};
++    float     mx = -INFINITY, denom = 0;
++    const int tiles = (in.n + T - 1) / T;
++    for (int start = (split * tiles / splits) * T; start < ((split + 1) * tiles / splits) * T; start += T) {
++        expand<true, T, W * 32>(in.k, data, start, in.n, kvh, in.k_token, in.k_head);
++        __syncthreads();
++        F8 scores[fragments]{};
++#pragma unroll
++        for (int f = 0; f < D / 16; ++f) {
++            H16 q;
++            if (f < shared_d / 16) {
++                q = load<H16>(&query[wave * 16 + col][f * 16]);
++            } else {
++                q = qr[f - shared_d / 16];
++            }
++#pragma unroll
++            for (int s = 0; s < fragments; ++s) {
++                scores[s] = mma(load<H16>(data + (s * 16 + col) * stride + f * 16), q, scores[s]);
++            }
++        }
++        float next = mx;
++#pragma unroll
++        for (int s = 0; s < fragments; ++s) {
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                const int   t    = start + 16 * s + 2 * j + lane / 16;
++                const float bias = (t < in.n && qi < in.nq) ?
++                                       (in.mask ? float(in.mask[size_t(qi) * in.mask_stride + t]) :
++                                                  (t <= in.n - in.nq + qi ? 0.f : -INFINITY)) :
++                                       -INFINITY;
++                scores[s][j]     = scores[s][j] * in.scale + bias;
++                next             = fmaxf(next, scores[s][j]);
++            }
++        }
++        next                    = fmaxf(next, __shfl_xor(next, 16));
++        const float factor      = isfinite(next) ? expf(mx - next) : 0.f;
++        const bool  needs_scale = !__all(factor == 1.f);
++        H16         prob_frag[reg_probability ? fragments : 1];
++        float       sum = 0;
++#pragma unroll
++        for (int s = 0; s < fragments; ++s) {
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                const float p    = isfinite(next) ? expf(scores[s][j] - next) : 0.f;
++                const H     high = H(p);
++                if constexpr (reg_probability) {
++                    const unsigned own      = __builtin_bit_cast(unsigned short, high);
++                    const unsigned peer     = __shfl_xor(own, 16);
++                    const unsigned pair     = lane < 16 ? own | (peer << 16) : peer | (own << 16);
++                    using Pair              = H __attribute__((ext_vector_type(2)));
++                    Pair halves             = __builtin_bit_cast(Pair, pair);
++                    prob_frag[s][2 * j]     = halves[0];
++                    prob_frag[s][2 * j + 1] = halves[1];
++                } else {
++                    probability[wave][col][s * 16 + j * 2 + lane / 16] = high;
++                }
++                if constexpr (precise) {
++                    scores[s][j] = p - float(high);
++                }
++                sum += p;
++            }
++        }
++        denom = denom * factor + (sum + __shfl_xor(sum, 16));
++        mx    = next;
++        if (lane < 16) {
++            factors[wave][col] = factor;
++        }
++        __syncthreads();
++        expand<false, T, W * 32>(in.v, data, start, in.n, kvh, in.v_token, in.v_head);
++        __syncthreads();
++#pragma unroll
++        for (int d = 0; d < D; d += 16) {
++            F8 a = acc[d / 16];
++            if (needs_scale) {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    a[j] *= factors[wave][2 * j + lane / 16];
++                }
++            }
++#pragma unroll
++            for (int s = 0; s < fragments; ++s) {
++                H16 v;
++#pragma unroll
++                for (int j = 0; j < 16; ++j) {
++                    v[j] = data[(s * 16 + j) * stride + d + col];
++                }
++                H16 weights;
++                if constexpr (reg_probability) {
++                    weights = prob_frag[s];
++                } else {
++                    weights = load<H16>(&probability[wave][col][16 * s]);
++                }
++                a = mma(weights, v, a);
++            }
++            acc[d / 16] = a;
++        }
++        if constexpr (precise) {
++            __syncthreads();
++#pragma unroll
++            for (int s = 0; s < fragments; ++s) {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    probability[wave][col][s * 16 + j * 2 + lane / 16] = H(scores[s][j]);
++                }
++            }
++            __syncthreads();
++#pragma unroll
++            for (int d = 0; d < D; d += 16) {
++                F8 a = acc[d / 16];
++#pragma unroll
++                for (int s = 0; s < fragments; ++s) {
++                    H16 v;
++#pragma unroll
++                    for (int j = 0; j < 16; ++j) {
++                        v[j] = data[(s * 16 + j) * stride + d + col];
++                    }
++                    a = mma(load<H16>(&probability[wave][col][16 * s]), v, a);
++                }
++                acc[d / 16] = a;
++            }
++        }
++        __syncthreads();
++    }
++    if (lane < 16 && qi < in.nq) {
++        size_t idx     = (size_t(qi * heads + kvh * sharing + h % sharing) * splits + split) * 2;
++        stats[idx]     = mx;
++        stats[idx + 1] = denom;
++    }
++#pragma unroll
++    for (int j = 0; j < 8; ++j) {
++        const int z = group * queries + wave * 16 + 2 * j + lane / 16;
++        if (z < in.nq * sharing) {
++            size_t idx = (size_t(z / sharing * heads + kvh * sharing + z % sharing) * splits + split) * D;
++#pragma unroll
++            for (int d = 0; d < D; d += 16) {
++                partial[idx + d + col] = acc[d / 16][j];
++            }
++        }
++    }
++}
++
++template <bool precise, bool reg_probability>
++void run_bulk_tile(RdnaAttention in, float * partial, float * stats, int splits, hipStream_t stream) {
++    constexpr int waves  = 8;
++    const int     groups = (in.nq * sharing + waves * 16 - 1) / (waves * 16);
++    bulk_tile<precise, reg_probability><<<dim3(groups * kv_heads, splits), waves * 32, 0, stream>>>(in, partial, stats);
++}

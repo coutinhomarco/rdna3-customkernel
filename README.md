@@ -24,6 +24,8 @@ Use `65536` for the 64K window. Earlier releases and their checksums remain avai
 
 ## Further kernel experiments
 
+The combined HIP build processed fresh 63,200- and 128,000-token prompts at 724.4 and 559.4 tok/s, respectively. It passed 290 coding cases at each window. [Combined build, benchmark and answer quality](outputs/context-tuned/README.md)
+
 Multi-row HIP weight projections improved end-to-end generation at both window sizes. [Projection experiments](outputs/weight-projections/README.md)
 
 Eight packed IQ4_XS weight kernels were tested on six model tensors. The fastest reduced their combined operator time by 1.95%. A separate HIP kernel for the DFlash2 vocabulary selector reduced its five-row top-16 operation from 119.2 to 67.5 µs. The 64K and 128K serving tests found no meaningful improvement in answer speed. HIP v3 retains the v2 vocabulary selector. [Weight layouts](outputs/iq4-layout/README.md) · [Vocabulary selection](outputs/draft-selection/README.md)

@@ -1,0 +1,30 @@
+{
+  "64": {
+    "window_tokens": 65536,
+    "input_tokens": 63200,
+    "fresh_input_tok_s": 724.3530261005254,
+    "coding_tok_s": 83.37393952980804,
+    "copy_tok_s": 95.63107589514243,
+    "coding": 290,
+    "exact_copies": 3,
+    "direct_json": 1,
+    "handoff": 1,
+    "tasks_identical_to_tiled_control": true,
+    "thinking_json": null,
+    "held_out_coding": null
+  },
+  "128": {
+    "window_tokens": 131072,
+    "input_tokens": 128000,
+    "fresh_input_tok_s": 559.3999564900463,
+    "coding_tok_s": 72.20828036244332,
+    "copy_tok_s": 83.22673470737253,
+    "coding": 290,
+    "exact_copies": 3,
+    "direct_json": 2,
+    "handoff": 1,
+    "tasks_identical_to_tiled_control": true,
+    "thinking_json": null,
+    "held_out_coding": null
+  }
+}
