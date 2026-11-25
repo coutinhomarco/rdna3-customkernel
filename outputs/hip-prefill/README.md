@@ -1,6 +1,6 @@
 # Fused prompt attention on the RX 7900 XT
 
-The first integrated HIP prototype processed a fresh 63,200-token prompt **12.4% faster** than HIP v3. On the 128,000-token prompt, it rose from **403.7 to 488.7 input tok/s**, saving **55.2 seconds**. The published v3 launcher remains the default. At 128K the generated reader function regressed on four boundary cases, and at 64K the prototype exhausted its 2,048-token thinking budget on the midnight-handoff question.
+The first integrated HIP prototype processed a fresh 63,200-token prompt **12.4% faster** than HIP v3. On the 128,000-token prompt, it rose from **403.7 to 488.7 input tok/s**, saving **55.2 seconds**. The recommended HIP release is [v3.1](../rdna3-decode-v3.1/README.md). At 128K the generated reader function regressed on four boundary cases, and at 64K the prototype exhausted its 2,048-token thinking budget on the midnight-handoff question.
 
 | Window | Engine | Fresh input tok/s | Prompt seconds | Coding cases | Direct JSON | Thinking JSON | Incident handoff |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -20,6 +20,13 @@ On the same two direct prompts, the original fast-128 Vulkan profile achieved 44
 With the 32-key tiled kernel (mode 12), the fresh 63,200-token prompt took **93.05 seconds (679.2 tok/s)** with 256-token microbatches and **87.73 seconds (720.4 tok/s)** with 512-token microbatches. Both runs used a 512-token logical batch and zero cached input. Each passed 290/290 hidden coding cases, two exact copies, one of eight direct JSON questions and the incident handoff. Each answered from its own freshly built checkpoint. [Requests, answers and timings](tiled-64k-results.json)
 
 At 128K, the 512-token microbatch processed all 128,000 uncached tokens in **218.88 seconds (584.8 tok/s)**. The original fast-128 Vulkan run took 422.18 seconds, tuned Vulkan took 239.23 seconds and HIP v3 took 317.07 seconds. The tiled run passed 286/290 coding cases, 1/8 direct JSON tasks, 1/1 incident handoff and 2/2 copies. The generated function reduced the minute modulo 1,440, then missed the part of the teal access interval after midnight. It failed at minutes 0, 59, 1,440 and 1,499. The released v3.1 build passed all four. [Tiled 128K answers and timings](tiled-128k-results.json)
+
+With the microbatch fixed at 512, switching only the prefill attention kernel raised throughput by **15.2% at 64K** and **26.5% at 128K** in one fresh run per configuration. The stock-attention control passed all 56 reader cases at 128K, including the four midnight boundaries that tiled attention missed. Increasing the microbatch alone therefore did not reproduce that regression on this prompt. Both kernels passed the incident handoff at both windows. [Stock 512-token controls and generated answers](stock-512-controls.json)
+
+| Fresh input tokens | Stock attention tok/s | Tiled attention tok/s | Prompt time saved | Stock / tiled coding cases | Stock / tiled direct JSON |
+|---:|---:|---:|---:|---:|---:|
+| 63,200 | 625.46 | 720.40 | 13.32 s | 290 / 290 out of 290 | 0 / 1 out of 8 |
+| 128,000 | 462.16 | 584.80 | 58.08 s | 290 / 286 out of 290 | 2 / 1 out of 8 |
 
 A separate [teacher-forced WikiText-2 evaluation](likelihood/README.md) compares the next-token distributions of both fused kernels and a higher-precision variant against v3.
 
