@@ -20,5 +20,6 @@ python3 outputs/hardware-tuning/measure.py \
 | Run | PPT cap W | Memory MHz | Offset mV | Fresh input tok/s | Coding tok/s | Copy tok/s | Fresh request W | Coding requests W | Coding tokens/J |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | [baseline-64](baseline-64/summary.json) | 253 | 1250 | -40 | 736.6 | 84.85 | 97.46 | 252.4 | 245.6 | 0.317 |
+| [factory-cap-64](factory-cap-64/summary.json) | 282 | 1250 | -40 | 767.6 | 87.47 | 100.05 | 280.1 | 273.8 | 0.293 |
 
 Each run directory includes complete answers, request timings, and sampled telemetry. The direct suite also records the known thinking-disabled structured-answer misses.
