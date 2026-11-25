@@ -13,11 +13,13 @@ Fresh direct requests used the same prompt bytes, target and draft GGUFs, quanti
 
 On the same two direct prompts, the original fast-128 Vulkan profile achieved 448.5 and 303.2 input tok/s. The tuned Vulkan profile achieved 644.2 and 535.0. The local speed plot uses elapsed server time and interpolates the boundaries of each 16,000-token interval. The x-axis ends at 128,000 tokens. [Curve data](128k-prefill-curves.json) · [Vulkan measurements](../vulkan-fast-128/README.md)
 
-![Processing time and local input speed for the same 128,000-token prompt on four backends](128k-prefill.png)
+![Processing time and local input speed for the same 128,000-token prompt on five configurations](128k-prefill.png)
 
-## 64K tiled-kernel results
+## Tiled attention at 64K and 128K
 
 With the 32-key tiled kernel (mode 12), the fresh 63,200-token prompt took **93.05 seconds (679.2 tok/s)** with 256-token microbatches and **87.73 seconds (720.4 tok/s)** with 512-token microbatches. Both runs used a 512-token logical batch and zero cached input. Each passed 290/290 hidden coding cases, two exact copies, one of eight direct JSON questions and the incident handoff. Each answered from its own freshly built checkpoint. [Requests, answers and timings](tiled-64k-results.json)
+
+At 128K, the 512-token microbatch processed all 128,000 uncached tokens in **218.88 seconds (584.8 tok/s)**. The original fast-128 Vulkan run took 422.18 seconds, tuned Vulkan took 239.23 seconds and HIP v3 took 317.07 seconds. The tiled run passed 286/290 coding cases, 1/8 direct JSON tasks, 1/1 incident handoff and 2/2 copies. The generated function reduced the minute modulo 1,440, then missed the part of the teal access interval after midnight. It failed at minutes 0, 59, 1,440 and 1,499. The released v3.1 build passed all four. [Tiled 128K answers and timings](tiled-128k-results.json)
 
 A separate [teacher-forced WikiText-2 evaluation](likelihood/README.md) compares the next-token distributions of both fused kernels and a higher-precision variant against v3.
 
