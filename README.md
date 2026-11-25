@@ -37,3 +37,5 @@ With thinking enabled, both v2 and v3 passed all eight structured-answer tasks a
 [Feed-forward gate and up fusion](outputs/ffn-swiglu/README.md) combines both IQ4_XS projections and SwiGLU in one native RDNA3 kernel after packing the input. It cut isolated operator time by 10.7–11.0% with bit-identical outputs.
 
 [Decode attention wave scheduling](outputs/decode-attention/staging/README.md) tests four ways to stage the long key/value cache during answer generation. The released kernel was faster on the 64K and 128K workloads.
+
+[Cooperative attention merge](outputs/decode-attention/merge/README.md) reduces full five-query attention time from 500 to 480 µs at 64K and from 956 to 912 µs at 128K. It preserves the order of the FP32 sums.
