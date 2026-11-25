@@ -15,6 +15,10 @@ python3 outputs/hardware-tuning/measure.py \
   --window 64 --cap 253 --mem 1250 --offset -40
 ```
 
+## Long-context answer checks
+
+At 282 W, 1,275 MHz memory and a −50 mV offset, the 128K run processed 128,000 uncached prompt tokens and matched all 13 direct answers. It passed 290 primary coding cases, 189 held-out coding cases, all three 512-token copies, the incident handoff and eight thinking-enabled structured questions. With thinking disabled, two of eight structured answers passed, matching the software reference. The held-out run restored the state from that hardware profile’s own fresh prompt. The thinking run started a separate uncached prompt. These checks cover the tested inference workloads. [Direct results](offset-50-128/128-direct.json.gz) · [Held-out answers](offset-50-128/128-holdout.json.gz) · [Thinking answers](offset-50-128/128-thinking.json.gz)
+
 ## Measurements
 
 | Run | PPT cap W | Memory MHz | Offset mV | Fresh input tok/s | Coding tok/s | Copy tok/s | Fresh request W | Coding requests W | Coding tokens/J |
