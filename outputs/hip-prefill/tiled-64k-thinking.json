@@ -1,0 +1,309 @@
+{
+  "name": "tiled-bulk-64-think",
+  "window": 65536,
+  "tasks": [
+    {
+      "kind": "json",
+      "name": "effective configuration",
+      "answer": "[9, 24, 4, 3]",
+      "timings": {
+        "cache_n": 63236,
+        "prompt_n": 46,
+        "prompt_ms": 416.493,
+        "prompt_per_token_ms": 9.054195652173913,
+        "prompt_per_second": 110.4460339069324,
+        "predicted_n": 535,
+        "predicted_ms": 6815.911,
+        "predicted_per_token_ms": 12.763878277153559,
+        "predicted_per_second": 78.34609342756968,
+        "draft_n": 512,
+        "draft_n_accepted": 406
+      },
+      "finish": "stop",
+      "verdict": {
+        "passed": true,
+        "expected": [
+          9,
+          24,
+          4,
+          3
+        ],
+        "actual": [
+          9,
+          24,
+          4,
+          3
+        ]
+      }
+    },
+    {
+      "kind": "json",
+      "name": "cross-file invoices",
+      "answer": "[0, 21, 41, 24, 0]",
+      "timings": {
+        "cache_n": 63245,
+        "prompt_n": 86,
+        "prompt_ms": 367.342,
+        "prompt_per_token_ms": 4.271418604651163,
+        "prompt_per_second": 234.11425864725516,
+        "predicted_n": 1712,
+        "predicted_ms": 23507.564,
+        "predicted_per_token_ms": 13.739078901227352,
+        "predicted_per_second": 72.78508313324171,
+        "draft_n": 1764,
+        "draft_n_accepted": 1270
+      },
+      "finish": "stop",
+      "verdict": {
+        "passed": true,
+        "expected": [
+          0,
+          21,
+          41,
+          24,
+          0
+        ],
+        "actual": [
+          0,
+          21,
+          41,
+          24,
+          0
+        ]
+      }
+    },
+    {
+      "kind": "json",
+      "name": "retry boundary reasoning",
+      "answer": "[-1, 9, 31, 31, -1, 18, 18]",
+      "timings": {
+        "cache_n": 63245,
+        "prompt_n": 76,
+        "prompt_ms": 363.311,
+        "prompt_per_token_ms": 4.780407894736842,
+        "prompt_per_second": 209.18717022055486,
+        "predicted_n": 601,
+        "predicted_ms": 8359.805,
+        "predicted_per_token_ms": 13.933008333333333,
+        "predicted_per_second": 71.77200903609594,
+        "draft_n": 628,
+        "draft_n_accepted": 443
+      },
+      "finish": "stop",
+      "verdict": {
+        "passed": true,
+        "expected": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          18,
+          18
+        ],
+        "actual": [
+          -1,
+          9,
+          31,
+          31,
+          -1,
+          18,
+          18
+        ]
+      }
+    },
+    {
+      "kind": "json",
+      "name": "midnight handoffs",
+      "answer": "[\"teal\", \"teal\", \"amber\", \"amber\", \"gray\", \"gray\", \"teal\", \"amber\"]",
+      "timings": {
+        "cache_n": 63245,
+        "prompt_n": 62,
+        "prompt_ms": 294.222,
+        "prompt_per_token_ms": 4.745516129032258,
+        "prompt_per_second": 210.72523468673316,
+        "predicted_n": 1172,
+        "predicted_ms": 17110.623,
+        "predicted_per_token_ms": 14.611975234842015,
+        "predicted_per_second": 68.43701716763908,
+        "draft_n": 1288,
+        "draft_n_accepted": 850
+      },
+      "finish": "stop",
+      "verdict": {
+        "passed": true,
+        "expected": [
+          "teal",
+          "teal",
+          "amber",
+          "amber",
+          "gray",
+          "gray",
+          "teal",
+          "amber"
+        ],
+        "actual": [
+          "teal",
+          "teal",
+          "amber",
+          "amber",
+          "gray",
+          "gray",
+          "teal",
+          "amber"
+        ]
+      }
+    },
+    {
+      "kind": "json",
+      "name": "pager lookup",
+      "answer": "[\"Teo\", \"Ora\", \"Ivo\", \"Uma\", \"Uma\"]",
+      "timings": {
+        "cache_n": 63245,
+        "prompt_n": 74,
+        "prompt_ms": 361.287,
+        "prompt_per_token_ms": 4.882256756756757,
+        "prompt_per_second": 204.82331221438915,
+        "predicted_n": 1100,
+        "predicted_ms": 15418.79,
+        "predicted_per_token_ms": 14.029836214740675,
+        "predicted_per_second": 71.27666957005057,
+        "draft_n": 1160,
+        "draft_n_accepted": 809
+      },
+      "finish": "stop",
+      "verdict": {
+        "passed": true,
+        "expected": [
+          "Teo",
+          "Ora",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ],
+        "actual": [
+          "Teo",
+          "Ora",
+          "Ivo",
+          "Uma",
+          "Uma"
+        ]
+      }
+    },
+    {
+      "kind": "json",
+      "name": "missing information",
+      "answer": "null",
+      "timings": {
+        "cache_n": 63245,
+        "prompt_n": 35,
+        "prompt_ms": 251.502,
+        "prompt_per_token_ms": 7.185771428571429,
+        "prompt_per_second": 139.16390326915888,
+        "predicted_n": 231,
+        "predicted_ms": 2984.834,
+        "predicted_per_token_ms": 12.977539130434781,
+        "predicted_per_second": 77.05621150120912,
+        "draft_n": 224,
+        "draft_n_accepted": 174
+      },
+      "finish": "stop",
+      "verdict": {
+        "passed": true,
+        "expected": null,
+        "actual": null
+      }
+    },
+    {
+      "kind": "json",
+      "name": "archive conflict",
+      "answer": "[4, 9, 43, \"Lia\"]",
+      "timings": {
+        "cache_n": 63245,
+        "prompt_n": 42,
+        "prompt_ms": 275.414,
+        "prompt_per_token_ms": 6.55747619047619,
+        "prompt_per_second": 152.49769438009687,
+        "predicted_n": 467,
+        "predicted_ms": 6135.47,
+        "predicted_per_token_ms": 13.166244635193134,
+        "predicted_per_second": 75.95180157347357,
+        "draft_n": 460,
+        "draft_n_accepted": 351
+      },
+      "finish": "stop",
+      "verdict": {
+        "passed": true,
+        "expected": [
+          4,
+          9,
+          43,
+          "Lia"
+        ],
+        "actual": [
+          4,
+          9,
+          43,
+          "Lia"
+        ]
+      }
+    },
+    {
+      "kind": "json",
+      "name": "incident timeline",
+      "answer": "48",
+      "timings": {
+        "cache_n": 63245,
+        "prompt_n": 33,
+        "prompt_ms": 250.182,
+        "prompt_per_token_ms": 7.581272727272727,
+        "prompt_per_second": 131.9039739069957,
+        "predicted_n": 90,
+        "predicted_ms": 1172.387,
+        "predicted_per_token_ms": 13.172887640449437,
+        "predicted_per_second": 75.91349955262213,
+        "draft_n": 88,
+        "draft_n_accepted": 67
+      },
+      "finish": "stop",
+      "verdict": {
+        "passed": true,
+        "expected": 48,
+        "actual": 48
+      }
+    }
+  ],
+  "prompt_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+  "prefix": {
+    "cache_n": 0,
+    "prompt_n": 63240,
+    "prompt_ms": 87934.533,
+    "prompt_per_token_ms": 1.3904891366223908,
+    "prompt_per_second": 719.1713862857497,
+    "predicted_n": 8,
+    "predicted_ms": 186.866,
+    "predicted_per_token_ms": 26.69514285714286,
+    "predicted_per_second": 37.45999807348581,
+    "draft_n": 5,
+    "draft_n_accepted": 5
+  },
+  "fresh_answer": "",
+  "saved": {
+    "id_slot": 0,
+    "filename": "tiled-bulk-64-think-own.bin",
+    "n_saved": 63247,
+    "n_written": 1965904940,
+    "timings": {
+      "save_ms": 340.423
+    }
+  },
+  "restored": {
+    "id_slot": 0,
+    "filename": "tiled-bulk-64-think-own.bin",
+    "n_restored": 63247,
+    "n_read": 1965904940,
+    "timings": {
+      "restore_ms": 590.736
+    }
+  }
+}
