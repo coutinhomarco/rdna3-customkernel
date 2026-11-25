@@ -17,6 +17,19 @@ python3 outputs/hardware-tuning/measure.py \
   --window 64 --cap 253 --mem 1250 --offset -40
 ```
 
+## Power versus memory clock
+
+At 1,275 MHz memory and a −50 mV core offset, raising PPT from 253 W to 282 W increased fresh input throughput by 4.4% at 64K and 4.0% at 128K. Coding generation rose by 2.9% and 3.0%. The GPU delivered 6.5% and 5.8% fewer coding tokens per joule at the higher cap. Each cap has one fresh direct run per window at these settings. Both passed the separate 128K held-out and thinking suites. [Comparisons by setting](comparisons.json)
+
+At 253 W and −50 mV, the memory-clock experiment ran two 64K sessions per setting, in order 1,275, 1,300, 1,300, 1,275 MHz. A separate 128K qualification ran at 1,275 MHz between the first control and the first 1,300 MHz session. All four 64K sessions had 13 identical direct answers and three exact 512-token copies. Rates below pool tokens and server time across sessions.
+
+| Driver memory clock | Fresh input tok/s | Coding tok/s | Copy tok/s | Best streaming median, GB/s |
+|---|---:|---:|---:|---:|
+| 1,275 MHz | 745.05 | 85.60 | 98.22 | 768.6 |
+| 1,300 MHz | 743.38 | 86.15 | 98.70 | 785.6 |
+
+The read-only shader gained 2.2% on the actual 874 MB vocabulary matrix. In serving, the changes were -0.22% for prompt processing, +0.64% for coding and +0.48% for copying. [Pooled and per-session results](memory-comparison.json) · [Recompute from raw samples](memory-comparison.py) · [1,275 MHz streaming samples](tuned-253-64/read-bandwidth.txt) · [1,300 MHz streaming samples](memory-1300-64/read-bandwidth.txt)
+
 ## Long-context answer checks
 
 At 282 W, 1,275 MHz memory and a −50 mV offset, the 128K run processed 128,000 uncached prompt tokens and matched all 13 direct answers. It passed 290 primary coding cases, 189 held-out coding cases, all three 512-token copies, the incident handoff and eight thinking-enabled structured questions. With thinking disabled, two of eight structured answers passed, matching the software reference. The held-out run restored the state from that hardware profile’s own fresh prompt. The thinking run started a separate uncached prompt. These checks cover the tested inference workloads. [Direct results](offset-50-128/128-direct.json.gz) · [Held-out answers](offset-50-128/128-holdout.json.gz) · [Thinking answers](offset-50-128/128-thinking.json.gz)
@@ -30,6 +43,7 @@ The 253 W profile with the same 1,275 MHz memory and −50 mV offset also passed
 | [baseline-64](baseline-64/summary.json) | 253 | 1250 | -40 | 736.6 | 84.85 | 97.46 | 252.4 | 245.6 | 0.317 |
 | [factory-cap-64](factory-cap-64/summary.json) | 282 | 1250 | -40 | 767.6 | 87.47 | 100.05 | 280.1 | 273.8 | 0.293 |
 | [memory-1275-64](memory-1275-64/summary.json) | 282 | 1275 | -40 | 770.3 | 87.87 | 101.02 | 279.6 | 273.6 | 0.294 |
+| [memory-1275-repeat-64](memory-1275-repeat-64/summary.json) | 253 | 1275 | -50 | 745.8 | 85.52 | 98.11 | 251.2 | 245.9 | 0.319 |
 | [memory-1300-64](memory-1300-64/summary.json) | 253 | 1300 | -50 | 743.4 | 86.16 | 98.60 | 251.1 | 241.6 | 0.327 |
 | [memory-1300-repeat-64](memory-1300-repeat-64/summary.json) | 253 | 1300 | -50 | 743.3 | 86.13 | 98.79 | 251.1 | 239.8 | 0.330 |
 | [offset-50-128](offset-50-128/summary.json) | 282 | 1275 | -50 | 595.6 | 76.82 | 87.94 | 280.5 | 272.7 | 0.249 |

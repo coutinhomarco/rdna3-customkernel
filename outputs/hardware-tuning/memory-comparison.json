@@ -1,0 +1,67 @@
+{
+  "order": [
+    "tuned-253-64",
+    "memory-1300-64",
+    "memory-1300-repeat-64",
+    "memory-1275-repeat-64"
+  ],
+  "clocks": {
+    "1275": {
+      "fresh": {
+        "per_session_tok_s": [
+          744.2831955163061,
+          745.8180993791053
+        ],
+        "pooled_tok_s": 745.0498569209556,
+        "request_tokens_per_joule": 2.951433995797785
+      },
+      "coding": {
+        "per_session_tok_s": [
+          85.67076436161074,
+          85.5232445843725
+        ],
+        "pooled_tok_s": 85.5969409132771,
+        "request_tokens_per_joule": 0.31678002647906006
+      },
+      "copy": {
+        "per_session_tok_s": [
+          98.32989905630878,
+          98.11102673861475
+        ],
+        "pooled_tok_s": 98.22034096489793,
+        "request_tokens_per_joule": 0.34297776320952367
+      }
+    },
+    "1300": {
+      "fresh": {
+        "per_session_tok_s": [
+          743.4347244196874,
+          743.3261164443649
+        ],
+        "pooled_tok_s": 743.3804164651164,
+        "request_tokens_per_joule": 2.954355252325328
+      },
+      "coding": {
+        "per_session_tok_s": [
+          86.16379020258844,
+          86.13096514531499
+        ],
+        "pooled_tok_s": 86.14737454708816,
+        "request_tokens_per_joule": 0.3285217926851194
+      },
+      "copy": {
+        "per_session_tok_s": [
+          98.60165106631608,
+          98.7908591711492
+        ],
+        "pooled_tok_s": 98.69616443720959,
+        "request_tokens_per_joule": 0.34461842409154336
+      }
+    }
+  },
+  "percent_change": {
+    "fresh": -0.22407097193984926,
+    "coding": 0.6430529268198315,
+    "copy": 0.4844449404647344
+  }
+}
