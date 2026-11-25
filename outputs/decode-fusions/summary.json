@@ -1,0 +1,372 @@
+{
+  "windows": {
+    "64": {
+      "rmsnorm": {
+        "order": [
+          0,
+          1,
+          1,
+          0
+        ],
+        "quality": [
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          }
+        ],
+        "all_exact": true,
+        "control_top5_sha256": "0ff9c33328f64371e561a6d0b19e9130a9428b4b7fec5121d2d3a040742219b7",
+        "coding": {
+          "control": 83.18866037911025,
+          "control_sessions": [
+            83.29028288259236,
+            83.08728555274176
+          ],
+          "candidate": 83.6867635435662,
+          "candidate_sessions": [
+            83.370243821939,
+            84.00569579359627
+          ],
+          "ratio": 1.0059876329560542
+        },
+        "copy": {
+          "control": 94.95141528707876,
+          "control_sessions": [
+            95.17881728057418,
+            94.72509732493978
+          ],
+          "candidate": 95.49418505508528,
+          "candidate_sessions": [
+            95.10038239286831,
+            95.89126268588862
+          ],
+          "ratio": 1.0057162893924803
+        },
+        "eligible": true,
+        "geometric_mean_ratio": 1.0058519520243956
+      },
+      "gate": {
+        "order": [
+          0,
+          2,
+          2,
+          0
+        ],
+        "quality": [
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          }
+        ],
+        "all_exact": true,
+        "control_top5_sha256": "0ff9c33328f64371e561a6d0b19e9130a9428b4b7fec5121d2d3a040742219b7",
+        "coding": {
+          "control": 83.1252664583837,
+          "control_sessions": [
+            83.17779428098238,
+            83.07280493787488
+          ],
+          "candidate": 83.5445641316782,
+          "candidate_sessions": [
+            83.64267354202559,
+            83.4466846082762
+          ],
+          "ratio": 1.0050441663667258
+        },
+        "copy": {
+          "control": 94.77533500654356,
+          "control_sessions": [
+            94.86377920217149,
+            94.6870555753721
+          ],
+          "candidate": 95.65330898052915,
+          "candidate_sessions": [
+            95.38519815854924,
+            95.92293127462993
+          ],
+          "ratio": 1.0092637390722488
+        },
+        "eligible": true,
+        "geometric_mean_ratio": 1.0071517429265726
+      },
+      "both": {
+        "order": [
+          0,
+          1,
+          1,
+          0
+        ],
+        "quality": [
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          }
+        ],
+        "all_exact": true,
+        "control_top5_sha256": "0ff9c33328f64371e561a6d0b19e9130a9428b4b7fec5121d2d3a040742219b7",
+        "coding": {
+          "control": 83.40581000753707,
+          "control_sessions": [
+            83.00606285847603,
+            83.80942605649543
+          ],
+          "candidate": 83.83491105115937,
+          "candidate_sessions": [
+            83.84409222104863,
+            83.82573189177911
+          ],
+          "ratio": 1.005144738041433
+        },
+        "copy": {
+          "control": 95.14209018110977,
+          "control_sessions": [
+            94.49614507506803,
+            95.7969270120526
+          ],
+          "candidate": 95.1839527678972,
+          "candidate_sessions": [
+            95.66379063745408,
+            94.70890449042533
+          ],
+          "ratio": 1.0004400007053422
+        },
+        "eligible": true,
+        "geometric_mean_ratio": 1.002789610254884
+      }
+    },
+    "128": {
+      "rmsnorm": {
+        "order": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "quality": [
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          }
+        ],
+        "all_exact": true,
+        "control_top5_sha256": "1221b39a6486538d410269ee0f456381450228150724c901fb6129e2c2f1610c",
+        "coding": {
+          "control": 72.35962761380965,
+          "control_sessions": [
+            72.31890707754206,
+            72.40039403285746
+          ],
+          "candidate": 72.46623050474584,
+          "candidate_sessions": [
+            72.53375935977222,
+            72.39882727135438
+          ],
+          "ratio": 1.0014732371413675
+        },
+        "copy": {
+          "control": 82.64446770493564,
+          "control_sessions": [
+            82.67353595845809,
+            82.61541988519205
+          ],
+          "candidate": 82.72850816026612,
+          "candidate_sessions": [
+            82.67103480353495,
+            82.78606148417641
+          ],
+          "ratio": 1.0010168914830515
+        },
+        "eligible": true,
+        "geometric_mean_ratio": 1.0012450383131597
+      },
+      "gate": {
+        "order": [
+          2,
+          0,
+          0,
+          2
+        ],
+        "quality": [
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          }
+        ],
+        "all_exact": true,
+        "control_top5_sha256": "1221b39a6486538d410269ee0f456381450228150724c901fb6129e2c2f1610c",
+        "coding": {
+          "control": 72.37945198963108,
+          "control_sessions": [
+            72.36578297065111,
+            72.39312617341052
+          ],
+          "candidate": 72.68471526477019,
+          "candidate_sessions": [
+            72.61230465282259,
+            72.75727043983832
+          ],
+          "ratio": 1.00421754056915
+        },
+        "copy": {
+          "control": 82.56572255752091,
+          "control_sessions": [
+            82.69483088259767,
+            82.43701674794305
+          ],
+          "candidate": 82.92431263223162,
+          "candidate_sessions": [
+            82.902811946571,
+            82.9458244731087
+          ],
+          "ratio": 1.0043430864964682
+        },
+        "eligible": true,
+        "geometric_mean_ratio": 1.004280311570984
+      },
+      "both": {
+        "order": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "quality": [
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          },
+          {
+            "coding_answers_and_scores": true,
+            "top_five": true,
+            "copies": true
+          }
+        ],
+        "all_exact": true,
+        "control_top5_sha256": "1221b39a6486538d410269ee0f456381450228150724c901fb6129e2c2f1610c",
+        "coding": {
+          "control": 72.31085258989845,
+          "control_sessions": [
+            72.34972189004985,
+            72.27202503175279
+          ],
+          "candidate": 72.90671509165337,
+          "candidate_sessions": [
+            72.88049982965683,
+            72.93294921980078
+          ],
+          "ratio": 1.0082402914695845
+        },
+        "copy": {
+          "control": 82.65484337567665,
+          "control_sessions": [
+            82.55612281550736,
+            82.75380031848067
+          ],
+          "candidate": 83.11239153710919,
+          "candidate_sessions": [
+            83.0469261721494,
+            83.17796019535805
+          ],
+          "ratio": 1.0055356485203526
+        },
+        "eligible": true,
+        "geometric_mean_ratio": 1.0068870618630563
+      }
+    }
+  },
+  "selection": {
+    "64": "gate",
+    "128": "both"
+  }
+}

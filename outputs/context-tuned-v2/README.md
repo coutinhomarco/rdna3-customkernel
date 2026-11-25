@@ -1,8 +1,19 @@
-# Combined decode kernel candidate for the RX 7900 XT
+# Combined weighted RMSNorm and state-space gate on the RX 7900 XT
 
-This candidate adds the weighted RMSNorm and fused state-space gate to the released context-tuned HIP build. It uses a 512-token microbatch for the 64K window and 256 for the 128K window. On fresh 63,200- and 128,000-token projects, it processed 720.6 and 555.1 input tok/s and generated the four coding answers at 83.92 and 72.72 tok/s. All 13 direct answers matched the released build at each window. The code passed all 290 checks, the three copies were exact, and direct structured scores were 1/8 and 2/8 with thinking disabled. Thinking-enabled structured answers scored 8/8, and held-out coding scored 189/189, at each window. Both sets of generated answers matched the earlier release. [Fresh answers and timings](qualification.json.gz) · [Input speed by prompt position](prompt-depth/README.md) · [Released build and completed quality suite](../context-tuned/README.md) · [GPU contributions for both windows](../gpu-profile/cycles/README.md)
+This HIP build adds the weighted RMSNorm kernel and fused softplus gate to the earlier context-tuned runtime. Both specializations run in four- and five-column decode. The launcher uses a 512-token prompt microbatch at 64K and 256 at 128K. The table gives one fresh direct request at each window, four coding completions, three 512-token exact copies, and a separate fresh thinking run with eight structured questions. Generation pools timed steps after the first token across answers of the same kind. [Numerical summary](summary.json) · [Input speed by prompt position](prompt-depth/README.md) · [All answers, scores, timings and package hashes](qualification.json.gz)
 
-The archive contains the server, HIP libraries, original license, launcher, cumulative source patch and SHA-256 manifest. It uses the benchmark workstation’s locally installed fast-128 model profile, ROCm and jemalloc. [Experimental runtime archive](../rdna3-context-tuned-v2.tar.zst) · [Archive checksum](../rdna3-context-tuned-v2.sha256) · [Cumulative patch](llama-gfx1100.patch)
+| Window | Fresh input tokens | Input tok/s | Coding tok/s | Exact-copy tok/s | Thinking tok/s |
+|---|---:|---:|---:|---:|---:|
+| 64K | 63,200 | 720.6 | 83.92 | 96.06 | 75.02 |
+| 128K | 128,000 | 555.1 | 72.72 | 83.33 | 64.03 |
+
+At each window, all 13 direct answers matched the earlier context-tuned release. The code passed 290/290 primary test cases and 189/189 held-out test cases. The incident handoff and all three exact copies passed. The eight thinking-enabled answers matched the release and passed all eight structured checks. With thinking disabled, the structured scores were 1/8 at 64K and 2/8 at 128K.
+
+The matched decode experiment restored one common prompt state per window and used the same binary with both fusions switched on or off. Compared with its contemporaneous controls, enabling both changed coding and exact-copy throughput by +0.51% and +0.04% at 64K, and by +0.82% and +0.55% at 128K. Each mode had two server sessions per window. [Paired results and per-run rates](../decode-fusions/README.md) · [Measured GPU contributions](../gpu-profile/cycles/README.md)
+
+## Run on the benchmark workstation
+
+From the repository root, extract the archive. The launcher uses the locally installed fast-128 target and draft models, ROCm, and jemalloc. [Runtime archive](../rdna3-context-tuned-v2.tar.zst) · [Archive checksum](../rdna3-context-tuned-v2.sha256)
 
 ```sh
 (cd outputs && sha256sum -c rdna3-context-tuned-v2.sha256)
@@ -11,4 +22,4 @@ tar --zstd -xf outputs/rdna3-context-tuned-v2.tar.zst -C /tmp/rdna-context-v2
 /tmp/rdna-context-v2/rdna3-context-tuned-v2/fast-128 --ctx-size 131072
 ```
 
-Use `65536` for the smaller window. Build the patch against llama.cpp revision `e6d624b9a4b95c6b52f5ca384d70b75581f9821a` with the [gfx1100 CMake configuration](../rdna3-decode-v2/README.md#reproduction).
+Use `65536` for the smaller window. To use the earlier decode paths, set `GGML_RDNA3_RMS_WAVE=0 GGML_RDNA3_SOFTPLUS_GATE=0`. The [cumulative source patch](llama-gfx1100.patch) applies to llama.cpp revision `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`. Use the [gfx1100 build flags](../rdna3-decode-v2/README.md#reproduction) and the [long-context benchmark](../context-tuned/README.md#reproduce) with this launcher to repeat the measurements.

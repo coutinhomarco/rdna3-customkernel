@@ -9,6 +9,8 @@ This repository contains the Vulkan prefill experiments and native HIP prefill a
 
 The combined build processed the same 63,200- and 128,000-token projects from scratch. At each window it passed 290 primary coding cases, 189 held-out coding cases, all three exact copies and all eight thinking-enabled structured tasks. Direct structured answers with thinking disabled scored 1/8 and 2/8. Generation on the eight thinking-enabled tasks averaged 74.62 and 63.66 tok/s, including reasoning tokens. [Raw serving and quality measurements](outputs/context-tuned/README.md) · [Generation GPU profile](outputs/gpu-profile/context-tuned/README.md)
 
+The [context-tuned v2 package](outputs/context-tuned-v2/README.md) also passed the full 64K and 128K answer suite. Its weighted RMSNorm and state-space gate changed 128K coding throughput from 72.31 to 72.91 tok/s and exact copying from 82.65 to 83.11 tok/s in matched sessions. [Independent and combined fusion comparisons](outputs/decode-fusions/README.md)
+
 ## Run the tested HIP build
 
 On the original RX 7900 XT workstation, extract the packaged HIP runtime and invoke its launcher. It uses the installed fast-128 model profile, ROCm and jemalloc. The model weights are supplied separately.

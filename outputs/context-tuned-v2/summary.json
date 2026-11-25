@@ -1,0 +1,51 @@
+{
+  "package": {
+    "base": "e6d624b9a4b95c6b52f5ca384d70b75581f9821a",
+    "archive_sha256": "8320a9a4a23e0ac6c8512bf731f708db65fe53a5701f8922e19f87c0873ca3e1",
+    "hip_sha256": "80813de1bd656cad15d03ee2e92325ce834ad7f93101cecd08213edbdc1c81d0",
+    "launcher_sha256": "3c2904b96743f217cffc81bf427976e97e40b49dd42ff596c4d65f9a0c809cc2",
+    "source_sha256": "99ac41facc9c284cd24224e1b8c34add650b03f0ea88faabe00b2e7cd5c9e2d4"
+  },
+  "windows": {
+    "64": {
+      "input_tokens": 63200,
+      "direct_fresh_tok_s": 720.6412767793063,
+      "coding_tok_s": 83.92172361820465,
+      "copy_tok_s": 96.05662791985833,
+      "thinking_input_tokens": 63240,
+      "thinking_input_tok_s": 718.5501131267619,
+      "thinking_output_tok_s": 75.0242092950621,
+      "thinking_output_tokens": 5908,
+      "direct_scores": {
+        "code": 290,
+        "json": 1,
+        "prose": 1
+      },
+      "thinking_json": 8,
+      "heldout_code": 189,
+      "copies_exact": 3,
+      "matched_coding_percent": 0.5144738041432895,
+      "matched_copy_percent": 0.0440000705342225
+    },
+    "128": {
+      "input_tokens": 128000,
+      "direct_fresh_tok_s": 555.0709285243838,
+      "coding_tok_s": 72.72322140205851,
+      "copy_tok_s": 83.32804266395783,
+      "thinking_input_tokens": 128040,
+      "thinking_input_tok_s": 555.9337618729893,
+      "thinking_output_tok_s": 64.02738528307717,
+      "thinking_output_tokens": 5967,
+      "direct_scores": {
+        "code": 290,
+        "json": 2,
+        "prose": 1
+      },
+      "thinking_json": 8,
+      "heldout_code": 189,
+      "copies_exact": 3,
+      "matched_coding_percent": 0.8240291469584493,
+      "matched_copy_percent": 0.5535648520352598
+    }
+  }
+}

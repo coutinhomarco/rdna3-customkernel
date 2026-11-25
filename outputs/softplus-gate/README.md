@@ -30,11 +30,19 @@ g++ -O2 -shared -fPIC -D__HIP_PLATFORM_AMD__ -I/opt/rocm/include observe.cpp \
 python3 screen.py --bench /tmp/softplus-bench --observer /tmp/softplus-observe.so --runtime "$HIP_LIBDIR" --out /tmp/softplus-results
 ```
 
-## In-server kernel time
 
-The normal model graph dispatched the fused gate at both speculative widths. Each control observation covers the original addition, softplus and multiplication, while each candidate observation covers one fused HIP launch. Both traces sampled 16,384 launches during long-context generation with graphs disabled. The counts differ because the fusion changes how many gates fit in a fixed-length trace. [GPU timings by token width](serving-profile.json)
+## Server generation
 
-| Window | Control / candidate gate instances | Mean GPU µs per gate, control → candidate |
+Each window ran two control and two candidate sessions using the same HIP binary and a shared long-prompt state. The order was control, candidate, candidate, control at 64K and reversed at 128K. Each session generated three 512-token copies, four complete coding answers and four 48-position probability samples. Rates pool generated steps after the first token over server decode time. The exact-session count requires all four code answers to match the integrated release and every sampled top-five token distribution to match the control. [Per-session throughput](serving-summary.json) · [Generated answers, log probabilities and individual timings](serving-runs.json.gz)
+
+| Window | Exact-copy tok/s, control → candidate | Coding tok/s, control → candidate | Exact sessions |
+|---|---:|---:|---:|
+| 64K | 94.78 → 95.65 | 83.13 → 83.54 | 4/4 |
+| 128K | 82.57 → 82.92 | 72.38 → 72.68 | 4/4 |
+
+Separate HIP event traces sampled 16,384 launches per configuration with graphs disabled. One observation covers all launches implementing the target operation. Means divide by the observed operation count for that configuration. [GPU timings](serving-profile.json)
+
+| Window | Control / candidate observations | Mean GPU time per operation, µs |
 |---|---:|---:|
 | 64K | 299 / 312 | 24.76 → 8.42 |
 | 128K | 298 / 312 | 24.76 → 8.44 |
