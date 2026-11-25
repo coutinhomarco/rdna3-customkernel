@@ -16,3 +16,14 @@ python3 screen.py --bench "$BENCH" --control "$V3_RUNTIME" --candidate "$PANEL_R
 ```
 
 The environment variable `GGML_RDNA3_IQ4_PANEL=2` enables the selected variant on supported four- and five-column matrices in this research build.
+
+## Answer generation in the server
+
+Two control and two candidate sessions ran at each window, with the order reversed between windows. Each session generated three 512-token copies and answered four coding questions. The two builds restored the same prefix, used four draft tokens and used the v3 attention path. Rates pool generated steps after the first token over server generation time. The six copy answers and all eight coding answers per build and window matched their counterparts byte for byte. Every session passed the same 290 hidden coding cases. [Complete session records](serving-results.json)
+
+| Window | v3 copy tok/s | Panel copy tok/s | v3 coding tok/s | Panel coding tok/s |
+|---|---:|---:|---:|---:|
+| 64K | 93.39 | 94.73 | 80.18 | 81.34 |
+| 128K | 80.69 | 81.95 | 71.72 | 73.09 |
+
+The gains ranged from 1.4% to 1.9% on these two generation workloads. They were measured in the experimental binary with mode 2 selected.
