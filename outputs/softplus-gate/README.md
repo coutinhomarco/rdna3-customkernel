@@ -29,3 +29,12 @@ g++ -O2 -shared -fPIC -D__HIP_PLATFORM_AMD__ -I/opt/rocm/include observe.cpp \
   -L/opt/rocm/lib -lamdhip64 -ldl -o /tmp/softplus-observe.so
 python3 screen.py --bench /tmp/softplus-bench --observer /tmp/softplus-observe.so --runtime "$HIP_LIBDIR" --out /tmp/softplus-results
 ```
+
+## In-server kernel time
+
+The normal model graph dispatched the fused gate at both speculative widths. Each control observation covers the original addition, softplus and multiplication, while each candidate observation covers one fused HIP launch. Both traces sampled 16,384 launches during long-context generation with graphs disabled. The counts differ because the fusion changes how many gates fit in a fixed-length trace. [GPU timings by token width](serving-profile.json)
+
+| Window | Control / candidate gate instances | Mean GPU µs per gate, control → candidate |
+|---|---:|---:|
+| 64K | 299 / 312 | 24.76 → 8.42 |
+| 128K | 298 / 312 | 24.76 → 8.44 |
