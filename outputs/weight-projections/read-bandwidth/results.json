@@ -1,0 +1,27 @@
+{
+  "weight_bytes": 874086400,
+  "workgroup_threads": 128,
+  "samples_per_layout": 14,
+  "launches_per_sample": 32,
+  "median_GB_s": {
+    "4": 755.3965000000001,
+    "8": 756.877
+  },
+  "control_read_ms": 1.1548592439722702,
+  "historical_projection": {
+    "64": {
+      "count": 10,
+      "weight_bytes": 874086400,
+      "mean_kernel_ms": 1.4119228,
+      "weight_bytes_per_ns": 619.075207228044,
+      "trace_sha256": "20c8de6ab16a7965e4e57e8b449c0e8d6a4d25a99bd990f6905350625d51df12"
+    },
+    "128": {
+      "count": 10,
+      "weight_bytes": 874086400,
+      "mean_kernel_ms": 1.4096186,
+      "weight_bytes_per_ns": 620.0871640030857,
+      "trace_sha256": "b49d6c2d5d8765cb86735e8b9c056da865c7e42d6d000a3e7feac3ffd58559d0"
+    }
+  }
+}

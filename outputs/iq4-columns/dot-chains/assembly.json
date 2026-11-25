@@ -1,0 +1,287 @@
+[
+  {
+    "width": 4,
+    "chains": 1,
+    "assembly": {
+      "full_instruction_count": 335,
+      "dot4": 32,
+      "ds_permutes": 20,
+      "cross_row_permlane": 0,
+      "dpp_row_xor": 0,
+      "dpp_rotate": 0,
+      "dpp8": 0,
+      "lgkm_waits_after_first_permute": {
+        "0": 20
+      },
+      "permutes_between_lgkm_waits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "conditional_store_branches": 4,
+      "disassembled_words_sha256": "7109d4e89206a1063540a4e2f28d6ef8bbdba37a55026a281c84f63ea1a64b00",
+      "vgpr": 73,
+      "spills": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "width": 4,
+    "chains": 2,
+    "assembly": {
+      "full_instruction_count": 339,
+      "dot4": 32,
+      "ds_permutes": 20,
+      "cross_row_permlane": 0,
+      "dpp_row_xor": 0,
+      "dpp_rotate": 0,
+      "dpp8": 0,
+      "lgkm_waits_after_first_permute": {
+        "0": 20
+      },
+      "permutes_between_lgkm_waits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "conditional_store_branches": 4,
+      "disassembled_words_sha256": "93ee350893580c0a46100fa432747d10ea28f03b9c94e2ca7cec45d7f7f13d4d",
+      "vgpr": 73,
+      "spills": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "width": 4,
+    "chains": 4,
+    "assembly": {
+      "full_instruction_count": 341,
+      "dot4": 32,
+      "ds_permutes": 20,
+      "cross_row_permlane": 0,
+      "dpp_row_xor": 0,
+      "dpp_rotate": 0,
+      "dpp8": 0,
+      "lgkm_waits_after_first_permute": {
+        "0": 20
+      },
+      "permutes_between_lgkm_waits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "conditional_store_branches": 4,
+      "disassembled_words_sha256": "07be4a0087edf6195b95d1b94e45c3032a1afcc30c74c83f7d81cd78da70bc01",
+      "vgpr": 73,
+      "spills": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "width": 5,
+    "chains": 1,
+    "assembly": {
+      "full_instruction_count": 373,
+      "dot4": 40,
+      "ds_permutes": 25,
+      "cross_row_permlane": 0,
+      "dpp_row_xor": 0,
+      "dpp_rotate": 0,
+      "dpp8": 0,
+      "lgkm_waits_after_first_permute": {
+        "0": 25
+      },
+      "permutes_between_lgkm_waits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "conditional_store_branches": 5,
+      "disassembled_words_sha256": "401424956a484ddd7085bc575cbca650865e42dd2fdeeae3d01ca9a3c8814483",
+      "vgpr": 83,
+      "spills": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "width": 5,
+    "chains": 2,
+    "assembly": {
+      "full_instruction_count": 385,
+      "dot4": 40,
+      "ds_permutes": 25,
+      "cross_row_permlane": 0,
+      "dpp_row_xor": 0,
+      "dpp_rotate": 0,
+      "dpp8": 0,
+      "lgkm_waits_after_first_permute": {
+        "0": 25
+      },
+      "permutes_between_lgkm_waits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "conditional_store_branches": 5,
+      "disassembled_words_sha256": "cbdd7ae08b9e6db3c0b07f93d5a53facc0ab89606a65c9c8def24a2aec359761",
+      "vgpr": 83,
+      "spills": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "width": 5,
+    "chains": 4,
+    "assembly": {
+      "full_instruction_count": 383,
+      "dot4": 40,
+      "ds_permutes": 25,
+      "cross_row_permlane": 0,
+      "dpp_row_xor": 0,
+      "dpp_rotate": 0,
+      "dpp8": 0,
+      "lgkm_waits_after_first_permute": {
+        "0": 25
+      },
+      "permutes_between_lgkm_waits": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "conditional_store_branches": 5,
+      "disassembled_words_sha256": "abfd43f4b3710b0a8a40cf3fad0e0ddffb94968edef52b7f17cf7bac7341ba72",
+      "vgpr": 83,
+      "spills": [
+        0,
+        0
+      ]
+    }
+  }
+]

@@ -1,0 +1,48 @@
+--- a/ggml/src/ggml-hip/rdna3/panel.cuh
++++ b/ggml/src/ggml-hip/rdna3/panel.cuh
+@@ -28,7 +28,7 @@
+ 
+ constexpr int waves = 4;
+ 
+-template <int cols>
++template <int cols, int chains>
+ static __global__ __launch_bounds__(waves * 32) void dot(const block_iq4_xs * __restrict__ weights,
+                                                          const unsigned * __restrict__ packed,
+                                                          float * __restrict__ output,
+@@ -59,11 +59,19 @@
+             __builtin_memcpy(words + 4, panel + 4 * (groups + lane), 16);
+             const float a_scale = __uint_as_float(panel[features / 4 + lane]);
+ 
+-            int acc = 0;
++            // Each 8-bit product goes into one of up to four exact int32 partial sums.
++            int partial[chains]{};
+ #pragma unroll
+             for (int j = 0; j < 4; ++j) {
+-                acc = ggml_cuda_dp4a(decoded[j].x, words[j], acc);
+-                acc = ggml_cuda_dp4a(decoded[j].y, words[4 + j], acc);
++                partial[(2*j) % chains] = ggml_cuda_dp4a(decoded[j].x, words[j], partial[(2*j) % chains]);
++                partial[(2*j+1) % chains] = ggml_cuda_dp4a(decoded[j].y, words[4+j], partial[(2*j+1) % chains]);
++            }
++            int acc = partial[0];
++            if constexpr (chains == 2) {
++                acc += partial[1];
++            }
++            if constexpr (chains == 4) {
++                acc = (partial[0] + partial[1]) + (partial[2] + partial[3]);
+             }
+             sums[c] += (d * a_scale) * float(factor * acc);
+         }
+@@ -86,7 +94,12 @@
+     const int k = w->ne[0], rows = w->ne[1];
+     if (write_panel)
+         pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), panel, k, x->nb[1] / 4);
+-    dot<cols><<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
++    static const unsigned chains = []() -> unsigned {
++        const char *value = std::getenv("GGML_RDNA3_DOT_CHAINS");
++        return value && value[0] && !value[1] && (value[0] == '2' || value[0] == '4') ? value[0] - '0' : 1;
++    }();
++    auto kernel = chains == 2 ? dot<cols, 2> : chains == 4 ? dot<cols, 4> : dot<cols, 1>;
++    kernel<<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
+                                                        static_cast<float *>(dst->data), k / features,
+                                                        w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / 4);
+ }
