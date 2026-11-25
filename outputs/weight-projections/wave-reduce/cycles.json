@@ -1,0 +1,346 @@
+{
+  "64": {
+    "families": {
+      "Other kernels": {
+        "calls_per_cycle": 2203,
+        "control_ms": 28.822840400000036,
+        "candidate_ms": 28.811325400000058,
+        "delta_ms": -0.01151499999997796
+      },
+      "IQ4_XS projection": {
+        "calls_per_cycle": 171,
+        "control_ms": 9.311284199999998,
+        "candidate_ms": 9.264246599999998,
+        "delta_ms": -0.04703759999999946
+      },
+      "Multi-row projection": {
+        "calls_per_cycle": 148,
+        "control_ms": 14.1001586,
+        "candidate_ms": 14.1672162,
+        "delta_ms": 0.06705760000000005
+      },
+      "Split-wave SwiGLU": {
+        "calls_per_cycle": 31,
+        "control_ms": 5.16477,
+        "candidate_ms": 5.1929974,
+        "delta_ms": 0.028227400000000458
+      }
+    },
+    "control_cycles": [
+      {
+        "ms": {
+          "Other kernels": 28.459132000000054,
+          "IQ4_XS projection": 9.334413999999997,
+          "Multi-row projection": 13.860915999999998,
+          "Split-wave SwiGLU": 5.157275
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 28.572231999999968,
+          "IQ4_XS projection": 9.296648999999993,
+          "Multi-row projection": 13.966318000000001,
+          "Split-wave SwiGLU": 5.156395
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 28.996503000000057,
+          "IQ4_XS projection": 9.290686999999995,
+          "Multi-row projection": 14.174318999999995,
+          "Split-wave SwiGLU": 5.172231999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 29.028087000000053,
+          "IQ4_XS projection": 9.308336000000002,
+          "Multi-row projection": 14.239677,
+          "Split-wave SwiGLU": 5.202112999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 29.05824800000004,
+          "IQ4_XS projection": 9.326334999999997,
+          "Multi-row projection": 14.259563000000007,
+          "Split-wave SwiGLU": 5.135834999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      }
+    ],
+    "candidate_cycles": [
+      {
+        "ms": {
+          "Other kernels": 28.36878900000003,
+          "IQ4_XS projection": 9.229042999999997,
+          "Multi-row projection": 13.877059999999995,
+          "Split-wave SwiGLU": 5.1450260000000005
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 28.58274000000009,
+          "IQ4_XS projection": 9.227367999999998,
+          "Multi-row projection": 14.095806000000003,
+          "Split-wave SwiGLU": 5.204549000000001
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 29.000727000000126,
+          "IQ4_XS projection": 9.283489000000005,
+          "Multi-row projection": 14.301388000000001,
+          "Split-wave SwiGLU": 5.189628999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 28.980349,
+          "IQ4_XS projection": 9.246808999999997,
+          "Multi-row projection": 14.242957000000002,
+          "Split-wave SwiGLU": 5.246953000000001
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 29.124022000000043,
+          "IQ4_XS projection": 9.334523999999993,
+          "Multi-row projection": 14.31887,
+          "Split-wave SwiGLU": 5.1788300000000005
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      }
+    ]
+  },
+  "128": {
+    "families": {
+      "Other kernels": {
+        "calls_per_cycle": 2203,
+        "control_ms": 35.79752420000004,
+        "candidate_ms": 35.3504344,
+        "delta_ms": -0.44708980000004317
+      },
+      "IQ4_XS projection": {
+        "calls_per_cycle": 171,
+        "control_ms": 9.3551052,
+        "candidate_ms": 9.301479800000001,
+        "delta_ms": -0.0536253999999996
+      },
+      "Multi-row projection": {
+        "calls_per_cycle": 148,
+        "control_ms": 14.338907200000001,
+        "candidate_ms": 14.163254599999998,
+        "delta_ms": -0.17565260000000293
+      },
+      "Split-wave SwiGLU": {
+        "calls_per_cycle": 31,
+        "control_ms": 5.2089745999999995,
+        "candidate_ms": 5.2261098,
+        "delta_ms": 0.01713520000000024
+      }
+    },
+    "control_cycles": [
+      {
+        "ms": {
+          "Other kernels": 35.11943100000007,
+          "IQ4_XS projection": 9.330525999999999,
+          "Multi-row projection": 13.980899000000004,
+          "Split-wave SwiGLU": 5.23903
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 35.39663800000008,
+          "IQ4_XS projection": 9.363650000000003,
+          "Multi-row projection": 14.13279,
+          "Split-wave SwiGLU": 5.185749999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 36.00013699999998,
+          "IQ4_XS projection": 9.333580999999999,
+          "Multi-row projection": 14.548274999999997,
+          "Split-wave SwiGLU": 5.226309
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 36.48853800000007,
+          "IQ4_XS projection": 9.403855000000002,
+          "Multi-row projection": 14.522988000000005,
+          "Split-wave SwiGLU": 5.204390999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 35.98287699999999,
+          "IQ4_XS projection": 9.343914000000003,
+          "Multi-row projection": 14.509584,
+          "Split-wave SwiGLU": 5.189392999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      }
+    ],
+    "candidate_cycles": [
+      {
+        "ms": {
+          "Other kernels": 34.69544299999994,
+          "IQ4_XS projection": 9.300059000000006,
+          "Multi-row projection": 13.845199000000001,
+          "Split-wave SwiGLU": 5.190550000000001
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 35.15292999999996,
+          "IQ4_XS projection": 9.275804000000004,
+          "Multi-row projection": 14.086245999999994,
+          "Split-wave SwiGLU": 5.233673
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 35.56772100000003,
+          "IQ4_XS projection": 9.336378999999999,
+          "Multi-row projection": 14.247003000000001,
+          "Split-wave SwiGLU": 5.21359
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 35.68420400000001,
+          "IQ4_XS projection": 9.315239000000002,
+          "Multi-row projection": 14.374513999999996,
+          "Split-wave SwiGLU": 5.248865999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      },
+      {
+        "ms": {
+          "Other kernels": 35.65187400000005,
+          "IQ4_XS projection": 9.279917999999997,
+          "Multi-row projection": 14.263311,
+          "Split-wave SwiGLU": 5.243869999999999
+        },
+        "calls": {
+          "Other kernels": 2203,
+          "IQ4_XS projection": 171,
+          "Multi-row projection": 148,
+          "Split-wave SwiGLU": 31
+        }
+      }
+    ]
+  }
+}
