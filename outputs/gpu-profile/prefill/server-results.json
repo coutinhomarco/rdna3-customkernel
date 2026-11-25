@@ -1,0 +1,226 @@
+{
+  "v3-64": {
+    "window": 64,
+    "mode": 0,
+    "prefix_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+    "suffix_sha256": "278007f90a9d28a3b6a1bf210cc334028097f55f0180c7ce65cb67c450fd3207",
+    "runs": [
+      {
+        "traced": false,
+        "timings": {
+          "cache_n": 63201,
+          "prompt_n": 1463,
+          "prompt_ms": 3999.956,
+          "prompt_per_token_ms": 2.734077922077922,
+          "prompt_per_second": 365.75402329425617,
+          "predicted_n": 1,
+          "predicted_ms": 0.001,
+          "predicted_per_token_ms": 0.0,
+          "predicted_per_second": 0.0
+        },
+        "restored": {
+          "id_slot": 0,
+          "filename": "63200.bin",
+          "n_restored": 63201,
+          "n_read": 1807796104,
+          "timings": {
+            "restore_ms": 270.366
+          }
+        },
+        "output": "The"
+      },
+      {
+        "traced": true,
+        "timings": {
+          "cache_n": 63201,
+          "prompt_n": 1463,
+          "prompt_ms": 3877.539,
+          "prompt_per_token_ms": 2.6504025974025978,
+          "prompt_per_second": 377.3011696336258,
+          "predicted_n": 1,
+          "predicted_ms": 0.001,
+          "predicted_per_token_ms": 0.0,
+          "predicted_per_second": 0.0
+        },
+        "restored": {
+          "id_slot": 0,
+          "filename": "63200.bin",
+          "n_restored": 63201,
+          "n_read": 1807796104,
+          "timings": {
+            "restore_ms": 300.285
+          }
+        },
+        "output": "0"
+      }
+    ]
+  },
+  "tiled-64": {
+    "window": 64,
+    "mode": 12,
+    "prefix_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+    "suffix_sha256": "278007f90a9d28a3b6a1bf210cc334028097f55f0180c7ce65cb67c450fd3207",
+    "runs": [
+      {
+        "traced": false,
+        "timings": {
+          "cache_n": 63201,
+          "prompt_n": 1463,
+          "prompt_ms": 3046.316,
+          "prompt_per_token_ms": 2.0822392344497604,
+          "prompt_per_second": 480.252212836751,
+          "predicted_n": 1,
+          "predicted_ms": 0.001,
+          "predicted_per_token_ms": 0.0,
+          "predicted_per_second": 0.0
+        },
+        "restored": {
+          "id_slot": 0,
+          "filename": "63200.bin",
+          "n_restored": 63201,
+          "n_read": 1807796104,
+          "timings": {
+            "restore_ms": 272.471
+          }
+        },
+        "output": "0"
+      },
+      {
+        "traced": true,
+        "timings": {
+          "cache_n": 63201,
+          "prompt_n": 1463,
+          "prompt_ms": 2917.337,
+          "prompt_per_token_ms": 1.9940786056049213,
+          "prompt_per_second": 501.4847444775835,
+          "predicted_n": 1,
+          "predicted_ms": 0.001,
+          "predicted_per_token_ms": 0.0,
+          "predicted_per_second": 0.0
+        },
+        "restored": {
+          "id_slot": 0,
+          "filename": "63200.bin",
+          "n_restored": 63201,
+          "n_read": 1807796104,
+          "timings": {
+            "restore_ms": 301.598
+          }
+        },
+        "output": "Ticket"
+      }
+    ]
+  },
+  "v3-128": {
+    "window": 128,
+    "mode": 0,
+    "prefix_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+    "suffix_sha256": "278007f90a9d28a3b6a1bf210cc334028097f55f0180c7ce65cb67c450fd3207",
+    "runs": [
+      {
+        "traced": false,
+        "timings": {
+          "cache_n": 128001,
+          "prompt_n": 1463,
+          "prompt_ms": 6039.584,
+          "prompt_per_token_ms": 4.128218728639781,
+          "prompt_per_second": 242.23522679707742,
+          "predicted_n": 1,
+          "predicted_ms": 0.001,
+          "predicted_per_token_ms": 0.0,
+          "predicted_per_second": 0.0
+        },
+        "restored": {
+          "id_slot": 0,
+          "filename": "128000.bin",
+          "n_restored": 128001,
+          "n_read": 3138269704,
+          "timings": {
+            "restore_ms": 1806.184
+          }
+        },
+        "output": "The"
+      },
+      {
+        "traced": true,
+        "timings": {
+          "cache_n": 128001,
+          "prompt_n": 1463,
+          "prompt_ms": 5911.55,
+          "prompt_per_token_ms": 4.0407040328092965,
+          "prompt_per_second": 247.48162495453815,
+          "predicted_n": 1,
+          "predicted_ms": 0.001,
+          "predicted_per_token_ms": 0.0,
+          "predicted_per_second": 0.0
+        },
+        "restored": {
+          "id_slot": 0,
+          "filename": "128000.bin",
+          "n_restored": 128001,
+          "n_read": 3138269704,
+          "timings": {
+            "restore_ms": 480.129
+          }
+        },
+        "output": "The"
+      }
+    ]
+  },
+  "tiled-128": {
+    "window": 128,
+    "mode": 12,
+    "prefix_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+    "suffix_sha256": "278007f90a9d28a3b6a1bf210cc334028097f55f0180c7ce65cb67c450fd3207",
+    "runs": [
+      {
+        "traced": false,
+        "timings": {
+          "cache_n": 128001,
+          "prompt_n": 1463,
+          "prompt_ms": 4048.996,
+          "prompt_per_token_ms": 2.767598086124402,
+          "prompt_per_second": 361.32414060176893,
+          "predicted_n": 1,
+          "predicted_ms": 0.001,
+          "predicted_per_token_ms": 0.0,
+          "predicted_per_second": 0.0
+        },
+        "restored": {
+          "id_slot": 0,
+          "filename": "128000.bin",
+          "n_restored": 128001,
+          "n_read": 3138269704,
+          "timings": {
+            "restore_ms": 486.278
+          }
+        },
+        "output": "The"
+      },
+      {
+        "traced": true,
+        "timings": {
+          "cache_n": 128001,
+          "prompt_n": 1463,
+          "prompt_ms": 3918.73,
+          "prompt_per_token_ms": 2.678557758031442,
+          "prompt_per_second": 373.33523871254204,
+          "predicted_n": 1,
+          "predicted_ms": 0.001,
+          "predicted_per_token_ms": 0.0,
+          "predicted_per_second": 0.0
+        },
+        "restored": {
+          "id_slot": 0,
+          "filename": "128000.bin",
+          "n_restored": 128001,
+          "n_read": 3138269704,
+          "timings": {
+            "restore_ms": 481.859
+          }
+        },
+        "output": "The"
+      }
+    ]
+  }
+}

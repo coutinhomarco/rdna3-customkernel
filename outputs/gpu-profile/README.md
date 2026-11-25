@@ -47,3 +47,5 @@ gzip -dc v3-events.txt.gz > /tmp/gfx1100-v3-events.txt
 python3 summarize.py /tmp/gfx1100-v3-events.txt /tmp/gfx1100-v3.json
 cmp v3.json /tmp/gfx1100-v3.json
 ```
+
+The [prompt-processing trace](prefill/README.md) measures 1,463 newly evaluated tokens at each window and includes HIP module launches from dense matrix multiplication.

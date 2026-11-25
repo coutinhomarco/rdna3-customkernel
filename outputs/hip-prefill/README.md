@@ -44,3 +44,5 @@ GGML_RDNA3_PREFILL=3 python3 outputs/rdna3-decode-v3/bench/compare.py /tmp/fused
 GGML_RDNA3_PREFILL=3 python3 outputs/rdna3-decode-v3/bench/compare.py /tmp/fused-128-think \
   --window 128 --control outputs/rdna3-decode-v3/fast-128 --candidate "$CANDIDATE/fast-128" --own-prefix --expanded --reason
 ```
+
+The [long-prefix GPU trace](../gpu-profile/prefill/README.md) records the attention, matrix multiplication and dequantization contributions for v3 and the tiled kernel during prompt ingestion.
