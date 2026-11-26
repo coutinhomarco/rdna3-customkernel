@@ -17,7 +17,7 @@ def main():
     for key in ("launcher", "states", "out", "lock"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--mask", type=int, choices=range(1, 8), default=7)
-    parser.add_argument("--mode-env", choices=("GGML_RDNA3_WAVE_REDUCE", "GGML_RDNA3_SCORE"), default="GGML_RDNA3_WAVE_REDUCE")
+    parser.add_argument("--mode-env", choices=("GGML_RDNA3_WAVE_REDUCE", "GGML_RDNA3_SCORE", "GGML_RDNA3_CONV_CONCAT"), default="GGML_RDNA3_WAVE_REDUCE")
     args = parser.parse_args()
     launcher = args.launcher.resolve()
     library = launcher.parent / "runtime/libggml-hip.so.1.0.0"

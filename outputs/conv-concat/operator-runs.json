@@ -1,0 +1,330 @@
+[
+  {
+    "mode": 0,
+    "seed": 71,
+    "cases": [
+      {
+        "tokens": 4,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 14.14837
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 14.42608
+      },
+      {
+        "tokens": 4,
+        "channels": 10239,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 22.85
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 7,
+        "nodes": 3,
+        "per_node_us": 22.24667
+      },
+      {
+        "tokens": 6,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 21.91
+      }
+    ]
+  },
+  {
+    "mode": 1,
+    "seed": 71,
+    "cases": [
+      {
+        "tokens": 4,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 7.38106
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 5.00252
+      },
+      {
+        "tokens": 4,
+        "channels": 10239,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 22.06333
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 7,
+        "nodes": 3,
+        "per_node_us": 21.21367
+      },
+      {
+        "tokens": 6,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 20.75667
+      }
+    ]
+  },
+  {
+    "mode": 2,
+    "seed": 71,
+    "cases": [
+      {
+        "tokens": 4,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 5.79271
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 3.59813
+      },
+      {
+        "tokens": 4,
+        "channels": 10239,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 23.1
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 7,
+        "nodes": 3,
+        "per_node_us": 22.37
+      },
+      {
+        "tokens": 6,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 21.96333
+      }
+    ]
+  },
+  {
+    "mode": 3,
+    "seed": 71,
+    "cases": [
+      {
+        "tokens": 4,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 5.80002
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 3.56106
+      },
+      {
+        "tokens": 4,
+        "channels": 10239,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 22.87333
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 7,
+        "nodes": 3,
+        "per_node_us": 21.85667
+      },
+      {
+        "tokens": 6,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 21.38
+      }
+    ]
+  },
+  {
+    "mode": 3,
+    "seed": 157,
+    "cases": [
+      {
+        "tokens": 4,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 5.80333
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 3.65604
+      },
+      {
+        "tokens": 4,
+        "channels": 10239,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 22.94667
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 7,
+        "nodes": 3,
+        "per_node_us": 22.13667
+      },
+      {
+        "tokens": 6,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 21.45333
+      }
+    ]
+  },
+  {
+    "mode": 2,
+    "seed": 157,
+    "cases": [
+      {
+        "tokens": 4,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 5.82731
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 3.71023
+      },
+      {
+        "tokens": 4,
+        "channels": 10239,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 23.00333
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 7,
+        "nodes": 3,
+        "per_node_us": 22.307
+      },
+      {
+        "tokens": 6,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 21.78
+      }
+    ]
+  },
+  {
+    "mode": 1,
+    "seed": 157,
+    "cases": [
+      {
+        "tokens": 4,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 7.14502
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 4.93917
+      },
+      {
+        "tokens": 4,
+        "channels": 10239,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 22.23
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 7,
+        "nodes": 3,
+        "per_node_us": 21.39
+      },
+      {
+        "tokens": 6,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 20.87033
+      }
+    ]
+  },
+  {
+    "mode": 0,
+    "seed": 157,
+    "cases": [
+      {
+        "tokens": 4,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 14.17754
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 48,
+        "per_node_us": 14.34213
+      },
+      {
+        "tokens": 4,
+        "channels": 10239,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 23.11
+      },
+      {
+        "tokens": 5,
+        "channels": 10240,
+        "padding": 7,
+        "nodes": 3,
+        "per_node_us": 22.39667
+      },
+      {
+        "tokens": 6,
+        "channels": 10240,
+        "padding": 0,
+        "nodes": 3,
+        "per_node_us": 22.15
+      }
+    ]
+  }
+]

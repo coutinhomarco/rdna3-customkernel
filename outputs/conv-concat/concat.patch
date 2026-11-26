@@ -1,0 +1,89 @@
+--- a/ggml/src/ggml-cuda/concat.cu
++++ b/ggml/src/ggml-cuda/concat.cu
+@@ -1,6 +1,8 @@
+ #include "concat.cuh"
+ 
+ #include <stdint.h>
++#include <cstdlib>
++#include <type_traits>
+ 
+ // contiguous kernels
+ template <typename T, int dim>
+@@ -193,6 +195,67 @@
+     }
+ }
+ 
++#if defined(GGML_USE_HIP)
++template <int tokens, int mode>
++static __global__ __launch_bounds__(128) void conv_concat(const uint32_t *state, const uint32_t *x, uint32_t *out) {
++    constexpr int channels = 10240, width = 3 + tokens;
++    int lane = threadIdx.x, row = blockIdx.x * 128 + lane;
++    if constexpr (mode == 1) {
++#pragma unroll
++        for (int chunk = 0; chunk < width; ++chunk) {
++            int i = (blockIdx.x * width + chunk) * 128 + lane;
++            int ch = i / width, col = i % width;
++            out[i] = col < 3 ? state[3 * ch + col] : x[(col - 3) * channels + ch];
++        }
++    } else {
++        uint32_t values[width];
++#pragma unroll
++        for (int i = 0; i < 3; ++i) values[i] = state[3 * row + i];
++#pragma unroll
++        for (int i = 0; i < tokens; ++i) values[3+i] = x[i * channels + row];
++        if constexpr (mode == 2) {
++            __builtin_memcpy(out + row * width, values, sizeof(values));
++        } else {
++            __shared__ uint32_t tile[128][width + (width == 8)];
++#pragma unroll
++            for (int i = 0; i < width; ++i) tile[lane][i] = values[i];
++            __syncthreads();
++#pragma unroll
++            for (int chunk = 0; chunk < width; ++chunk) {
++                int idx = chunk * 128 + lane;
++                out[blockIdx.x * 128 * width + idx] = tile[idx / width][idx % width];
++            }
++        }
++    }
++}
++
++static bool try_conv_concat(ggml_backend_cuda_context &ctx, const ggml_tensor *a, const ggml_tensor *b,
++                            ggml_tensor *dst, int dim) {
++    static const int mode = [] {
++        const char *s = std::getenv("GGML_RDNA3_CONV_CONCAT");
++        return s && s[0] >= '1' && s[0] <= '3' && !s[1] ? s[0]-'0' : 0;
++    }();
++    if (!mode || dim != 0 || a->type != GGML_TYPE_F32 || b->type != a->type || dst->type != a->type ||
++        ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3 ||
++        a->ne[0] != 3 || (b->ne[0] != 4 && b->ne[0] != 5) || a->ne[1] != 10240 ||
++        b->ne[1] != 10240 || a->ne[2] != 1 || a->ne[3] != 1 || b->ne[2] != 1 || b->ne[3] != 1 ||
++        !ggml_is_contiguous(a) || !ggml_is_contiguous(dst) || b->nb[0] != 10240 * sizeof(float) ||
++        b->nb[1] != sizeof(float)) return false;
++
++    const auto *state = static_cast<const uint32_t *>(a->data);
++    const auto *x = static_cast<const uint32_t *>(b->data);
++    auto *out = static_cast<uint32_t *>(dst->data);
++    auto launch = [&](auto count) {
++        constexpr int n = decltype(count)::value;
++        auto kernel = mode == 1 ? conv_concat<n,1> : mode == 2 ? conv_concat<n,2> : conv_concat<n,3>;
++        kernel<<<10240 / 128, 128, 0, ctx.stream()>>>(state, x, out);
++    };
++    if (b->ne[0] == 4) launch(std::integral_constant<int,4>{});
++    else                launch(std::integral_constant<int,5>{});
++    return true;
++}
++#endif
++
+ void ggml_cuda_op_concat(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+     const ggml_tensor * src0 = dst->src[0];
+     const ggml_tensor * src1 = dst->src[1];
+@@ -201,6 +264,9 @@
+ 
+     const int32_t dim = ((int32_t *) dst->op_params)[0];
+ 
++#if defined(GGML_USE_HIP)
++    if (try_conv_concat(ctx, src0, src1, dst, dim)) return;
++#endif
+     GGML_ASSERT(src0->type == src1->type);
+     GGML_ASSERT(dst->type  == src0->type);
+ 
