@@ -22,7 +22,7 @@
 +            cache_config.cache_dtype.startswith("octave_")
 +            and vllm_config.speculative_config is not None
 +            and vllm_config.speculative_config.kv_cache_dtype == "auto"
-+            and __import__("os").environ.get("VLLM_KV_CACHE_LAYOUT") == "BLHNC"
++            and os.environ.get("VLLM_KV_CACHE_LAYOUT") == "BLHNC"
 +        ):
 +            if cache_config.enable_prefix_caching:
 +                cache_config.mamba_block_size = cache_config.block_size
