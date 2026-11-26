@@ -31,3 +31,5 @@ python3 outputs/long-context-attention/install.py /tmp/rdna3-long-attention
 Use `65536` for 64K. These windows select the custom prompt kernel. The launcher additionally selects the wave32 decode softmax at 128K. Use `GGML_RDNA3_TUNED_PREFILL=0` or `GGML_RDNA3_SCORE=0` to control each specialization independently. The source applies after the [v2 cumulative patch](../context-tuned-v2/llama-gfx1100.patch) at llama.cpp revision `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`. [Build flags](../rdna3-decode-v2/README.md#reproduction) · [Backend and source hashes](package.json)
 
 For the operator comparison, build `reference.cpp` and `reference64.cpp` using the [prefill benchmark instructions](../hip-prefill/README.md#reproduce). Run `check_operator.py` with the two runtime directories, the two benchmark binaries and a new output directory.
+
+The [convolution input specialization](../conv-concat/README.md) can be installed on top of the attention backend. Add `--with-conv-concat` to the installer command to include it. Both kernel deltas and the launcher are verified against their measured SHA-256 hashes.

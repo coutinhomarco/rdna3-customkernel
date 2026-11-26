@@ -18,3 +18,7 @@ g++ -O3 -std=c++17 bench.cpp -I"$LLAMA_CPP/ggml/include" -L"$RUNTIME" \
   -Wl,-rpath,"$RUNTIME" -lggml-hip -lggml-base -o /tmp/conv-concat
 python3 screen.py --bench /tmp/conv-concat --runtime "$RUNTIME" --out /tmp/conv-concat.json
 ```
+
+## Measured GPU contribution
+
+The instrumented five-query 128K copy made 48 convolution concatenations per complete speculative cycle. The five-cycle mean fell from 0.937 to 0.377 ms. Mean time for all recorded kernels fell from 62.399 to 61.796 ms. The trace used the long-context softmax in both builds. The observer confirmed that the real server dispatched the custom kernel for four and five new values. [Per-cycle measurements](profile.json) · [Actual dispatch](dispatch.txt) · [Candidate events](128-candidate-events.txt.gz) · [Control events](../long-context-attention/decode-5.txt.gz)

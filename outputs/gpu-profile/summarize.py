@@ -34,7 +34,7 @@ def category(symbol):
         return "Elementwise binary operations"
     if "unary_" in symbol or "scale_f32" in symbol:
         return "Activations and scaling"
-    if any(k in symbol for k in ("k_get_rows", "k_set_rows", "concat_", "cpy_scalar", "pad_f32")):
+    if any(k in symbol for k in ("k_get_rows", "k_set_rows", "concat_", "conv_concatI", "cpy_scalar", "pad_f32")):
         return "Row gathers, scatters, copies and concatenation"
     if "gated_delta" in symbol or "ssm_conv" in symbol:
         return "Gated delta and state-space convolution"

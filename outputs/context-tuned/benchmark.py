@@ -21,6 +21,7 @@ parser.add_argument("--window", type=int, choices=(64, 128), required=True)
 parser.add_argument("--phase", choices=("direct", "thinking", "holdout", "paired", "profile"), required=True)
 parser.add_argument("--out", type=Path, required=True)
 parser.add_argument("--state", type=Path, help="Existing direct-run slot state to restore for a paired or held-out run")
+parser.add_argument("--replay-state", type=Path, help="Replay direct or thinking answers on an existing prompt state")
 parser.add_argument("--profile-library", type=Path, help="Compiled HIP event collector for the profile phase")
 parser.add_argument("--port", type=int, default=18758)
 parser.add_argument("--request-trace", type=Path, help="Write monotonic request intervals for external power sampling")
@@ -39,6 +40,11 @@ if result_path.exists():
     raise SystemExit(f"Result already exists at {result_path}")
 state = out / (f"{args.window}-" + ("thinking" if args.phase == "thinking" else "direct") + ".bin")
 restore_only = args.phase in ("holdout", "paired", "profile")
+if args.replay_state is not None:
+    if args.phase not in ("direct", "thinking") or args.state is not None:
+        parser.error("--replay-state applies only to direct or thinking phases and takes one checkpoint")
+    restore_only = True
+    state = args.replay_state.resolve()
 if args.state is not None:
     if not restore_only:
         parser.error("--state applies only to runs that restore a direct prompt")
@@ -95,6 +101,8 @@ def run():
         raise ValueError("The generated benchmark prompt changed")
     prefix = [user(text)]
     result = {"window": args.window * 1024, "phase": args.phase, "prompt_sha256": digest, "tasks": []}
+    if args.replay_state is not None:
+        result["replayed_prefix"] = True
     if not restore_only:
         first = api("v1/chat/completions", {**body(prefix, 8), "cache_prompt": False})
         timing = first["timings"]
