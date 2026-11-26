@@ -7,7 +7,7 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def measure(api, body, history, user, repeats, prefix_tokens):
+def copy_fixture():
     source = "\n".join(
         f"def route_{i:03d}(units, retries):\n    return max(0, units * {2+i%13} - retries * {1+i%7})\n"
         for i in range(40)
@@ -16,6 +16,11 @@ def measure(api, body, history, user, repeats, prefix_tokens):
         "Transcribe the following source file exactly, beginning with def, without markdown. "
         "Continue until the full file has been copied.\n\n" + source
     )
+    return source, question
+
+
+def measure(api, body, history, user, repeats, prefix_tokens):
+    source, question = copy_fixture()
     rows = []
     for _ in range(repeats):
         result = api("v1/chat/completions", body(history + [user(question)], 512))

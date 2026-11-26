@@ -1,0 +1,803 @@
+{
+  "source_sha256": "1a25c56858e1ebe93f2718ac1d49d1151f9323325c1bbfd6209370f4db131ebd",
+  "tensors": [
+    {
+      "gguf": "enc.output_norm.weight",
+      "parameter": "hidden_norm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "fc.weight",
+      "parameter": "fc.weight",
+      "shape": [
+        5120,
+        25600
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "output_norm.weight",
+      "parameter": "norm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "selector_hidden.weight",
+      "parameter": "candidate_selector.hidden_projection.weight",
+      "shape": [
+        256,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "dequantize for dense selector"
+    },
+    {
+      "gguf": "selector_predecessor.weight",
+      "parameter": "candidate_selector.predecessor_codebook",
+      "shape": [
+        248320,
+        256
+      ],
+      "type": "Q4_K",
+      "treatment": "packed selector"
+    },
+    {
+      "gguf": "selector_successor.weight",
+      "parameter": "candidate_selector.successor_codebook",
+      "shape": [
+        248320,
+        256
+      ],
+      "type": "Q4_K",
+      "treatment": "packed selector"
+    },
+    {
+      "gguf": "blk.0.attn_conv_base",
+      "parameter": "layers.0.attention_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.0.attn_conv_proj.weight",
+      "parameter": "layers.0.attention_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.0.attn_k.weight",
+      "parameter": "layers.0.self_attn.k_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.0.attn_k_norm.weight",
+      "parameter": "layers.0.self_attn.k_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.0.attn_norm.weight",
+      "parameter": "layers.0.input_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.0.attn_output.weight",
+      "parameter": "layers.0.self_attn.o_proj.weight",
+      "shape": [
+        5120,
+        4096
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.0.attn_q.weight",
+      "parameter": "layers.0.self_attn.q_proj.weight",
+      "shape": [
+        4096,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.0.attn_q_norm.weight",
+      "parameter": "layers.0.self_attn.q_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.0.attn_v.weight",
+      "parameter": "layers.0.self_attn.v_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.0.ffn_conv_base",
+      "parameter": "layers.0.mlp_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.0.ffn_conv_proj.weight",
+      "parameter": "layers.0.mlp_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.0.ffn_down.weight",
+      "parameter": "layers.0.mlp.down_proj.weight",
+      "shape": [
+        5120,
+        17408
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.0.ffn_gate.weight",
+      "parameter": "layers.0.mlp.gate_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.0.ffn_norm.weight",
+      "parameter": "layers.0.post_attention_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.0.ffn_up.weight",
+      "parameter": "layers.0.mlp.up_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.attn_conv_base",
+      "parameter": "layers.1.attention_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.1.attn_conv_proj.weight",
+      "parameter": "layers.1.attention_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.attn_k.weight",
+      "parameter": "layers.1.self_attn.k_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.attn_k_norm.weight",
+      "parameter": "layers.1.self_attn.k_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.1.attn_norm.weight",
+      "parameter": "layers.1.input_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.1.attn_output.weight",
+      "parameter": "layers.1.self_attn.o_proj.weight",
+      "shape": [
+        5120,
+        4096
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.attn_q.weight",
+      "parameter": "layers.1.self_attn.q_proj.weight",
+      "shape": [
+        4096,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.attn_q_norm.weight",
+      "parameter": "layers.1.self_attn.q_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.1.attn_v.weight",
+      "parameter": "layers.1.self_attn.v_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.ffn_conv_base",
+      "parameter": "layers.1.mlp_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.1.ffn_conv_proj.weight",
+      "parameter": "layers.1.mlp_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.ffn_down.weight",
+      "parameter": "layers.1.mlp.down_proj.weight",
+      "shape": [
+        5120,
+        17408
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.ffn_gate.weight",
+      "parameter": "layers.1.mlp.gate_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.1.ffn_norm.weight",
+      "parameter": "layers.1.post_attention_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.1.ffn_up.weight",
+      "parameter": "layers.1.mlp.up_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.attn_conv_base",
+      "parameter": "layers.2.attention_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.2.attn_conv_proj.weight",
+      "parameter": "layers.2.attention_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.attn_k.weight",
+      "parameter": "layers.2.self_attn.k_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.attn_k_norm.weight",
+      "parameter": "layers.2.self_attn.k_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.2.attn_norm.weight",
+      "parameter": "layers.2.input_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.2.attn_output.weight",
+      "parameter": "layers.2.self_attn.o_proj.weight",
+      "shape": [
+        5120,
+        4096
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.attn_q.weight",
+      "parameter": "layers.2.self_attn.q_proj.weight",
+      "shape": [
+        4096,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.attn_q_norm.weight",
+      "parameter": "layers.2.self_attn.q_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.2.attn_v.weight",
+      "parameter": "layers.2.self_attn.v_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q6_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.ffn_conv_base",
+      "parameter": "layers.2.mlp_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.2.ffn_conv_proj.weight",
+      "parameter": "layers.2.mlp_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.ffn_down.weight",
+      "parameter": "layers.2.mlp.down_proj.weight",
+      "shape": [
+        5120,
+        17408
+      ],
+      "type": "Q6_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.ffn_gate.weight",
+      "parameter": "layers.2.mlp.gate_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.2.ffn_norm.weight",
+      "parameter": "layers.2.post_attention_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.2.ffn_up.weight",
+      "parameter": "layers.2.mlp.up_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.attn_conv_base",
+      "parameter": "layers.3.attention_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.3.attn_conv_proj.weight",
+      "parameter": "layers.3.attention_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.attn_k.weight",
+      "parameter": "layers.3.self_attn.k_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.attn_k_norm.weight",
+      "parameter": "layers.3.self_attn.k_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.3.attn_norm.weight",
+      "parameter": "layers.3.input_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.3.attn_output.weight",
+      "parameter": "layers.3.self_attn.o_proj.weight",
+      "shape": [
+        5120,
+        4096
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.attn_q.weight",
+      "parameter": "layers.3.self_attn.q_proj.weight",
+      "shape": [
+        4096,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.attn_q_norm.weight",
+      "parameter": "layers.3.self_attn.q_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.3.attn_v.weight",
+      "parameter": "layers.3.self_attn.v_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.ffn_conv_base",
+      "parameter": "layers.3.mlp_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.3.ffn_conv_proj.weight",
+      "parameter": "layers.3.mlp_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.ffn_down.weight",
+      "parameter": "layers.3.mlp.down_proj.weight",
+      "shape": [
+        5120,
+        17408
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.ffn_gate.weight",
+      "parameter": "layers.3.mlp.gate_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.3.ffn_norm.weight",
+      "parameter": "layers.3.post_attention_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.3.ffn_up.weight",
+      "parameter": "layers.3.mlp.up_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.attn_conv_base",
+      "parameter": "layers.4.attention_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.4.attn_conv_proj.weight",
+      "parameter": "layers.4.attention_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.attn_k.weight",
+      "parameter": "layers.4.self_attn.k_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.attn_k_norm.weight",
+      "parameter": "layers.4.self_attn.k_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.4.attn_norm.weight",
+      "parameter": "layers.4.input_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.4.attn_output.weight",
+      "parameter": "layers.4.self_attn.o_proj.weight",
+      "shape": [
+        5120,
+        4096
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.attn_q.weight",
+      "parameter": "layers.4.self_attn.q_proj.weight",
+      "shape": [
+        4096,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.attn_q_norm.weight",
+      "parameter": "layers.4.self_attn.q_norm.weight",
+      "shape": [
+        128
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.4.attn_v.weight",
+      "parameter": "layers.4.self_attn.v_proj.weight",
+      "shape": [
+        1024,
+        5120
+      ],
+      "type": "Q6_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.ffn_conv_base",
+      "parameter": "layers.4.mlp_conv.base_kernel",
+      "shape": [
+        2,
+        2,
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.4.ffn_conv_proj.weight",
+      "parameter": "layers.4.mlp_conv.kernel_projection.weight",
+      "shape": [
+        1280,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.ffn_down.weight",
+      "parameter": "layers.4.mlp.down_proj.weight",
+      "shape": [
+        5120,
+        17408
+      ],
+      "type": "Q6_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.ffn_gate.weight",
+      "parameter": "layers.4.mlp.gate_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    },
+    {
+      "gguf": "blk.4.ffn_norm.weight",
+      "parameter": "layers.4.post_attention_layernorm.weight",
+      "shape": [
+        5120
+      ],
+      "type": "F32",
+      "treatment": "copy"
+    },
+    {
+      "gguf": "blk.4.ffn_up.weight",
+      "parameter": "layers.4.mlp.up_proj.weight",
+      "shape": [
+        17408,
+        5120
+      ],
+      "type": "Q4_K",
+      "treatment": "packed GGUF"
+    }
+  ]
+}

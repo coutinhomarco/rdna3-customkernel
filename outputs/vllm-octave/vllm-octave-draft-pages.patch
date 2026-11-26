@@ -1,0 +1,25 @@
+--- a/vllm/platforms/interface.py
++++ b/vllm/platforms/interface.py
+@@ -1104,9 +1104,19 @@
+                         dtype=kv_cache_dtype,
+                         kv_quant_mode=kv_quant_mode,
+                     )
+-                    draft_page_size_1_token = backend_cls.customize_spec(
+-                        draft_spec
+-                    ).page_size_bytes
++                    if cache_config.cache_dtype.startswith("octave_") and spec_config.kv_cache_dtype == "auto":
++                        # The DFlash layers selected regular attention. Their cache has
++                        # two dense K/V tensors, not the target backend's packed slots.
++                        draft_page_size_1_token = AttentionSpec(
++                            block_size=1,
++                            num_kv_heads=draft_config.get_num_kv_heads(draft_parallel_config),
++                            head_size=draft_config.get_head_size(),
++                            dtype=draft_config.dtype,
++                        ).page_size_bytes
++                    else:
++                        draft_page_size_1_token = backend_cls.customize_spec(
++                            draft_spec
++                        ).page_size_bytes
+                     if draft_page_size_1_token > attn_page_size_1_token:
+                         attn_page_size_1_token = lcm(
+                             attn_page_size_1_token, draft_page_size_1_token

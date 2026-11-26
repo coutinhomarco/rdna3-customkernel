@@ -1,0 +1,44 @@
+--- a/vllm/model_executor/models/qwen3_dflash2.py
++++ b/vllm/model_executor/models/qwen3_dflash2.py
+@@ -474,14 +474,19 @@
+         top_k: int,
+         params_dtype: torch.dtype,
+         prefix: str,
++        packed: bool = False,
+     ) -> None:
+         super().__init__()
+         self.top_k = top_k
++        self.packed = packed
++        if packed:
++            import packed_selector  # registers the graph-compatible HIP operator
++        storage_rank, storage_dtype = (144, torch.uint8) if packed else (rank, params_dtype)
+         self.predecessor_codebook = nn.Parameter(
+-            torch.empty(vocab_size, rank, dtype=params_dtype), requires_grad=False
++            torch.empty(vocab_size, storage_rank, dtype=storage_dtype), requires_grad=False
+         )
+         self.successor_codebook = nn.Parameter(
+-            torch.empty(vocab_size, rank, dtype=params_dtype), requires_grad=False
++            torch.empty(vocab_size, storage_rank, dtype=storage_dtype), requires_grad=False
+         )
+         self.hidden_projection = ReplicatedLinear(
+             hidden_size,
+@@ -501,6 +506,11 @@
+         anchor_token_ids: torch.Tensor,
+     ) -> torch.Tensor:
+         hidden = self.hidden_projection(hidden_states)
++        if self.packed:
++            return torch.ops.vllm.rdna3_score_q4(
++                self.predecessor_codebook, self.successor_codebook, candidate_ids,
++                unary_logits, hidden, anchor_token_ids,
++            )
+         return _score_edges(
+             self.predecessor_codebook,
+             self.successor_codebook,
+@@ -540,6 +550,7 @@
+                 top_k=int(draft_config["selector_top_k"]),
+                 params_dtype=vllm_config.model_config.dtype,
+                 prefix=maybe_prefix(prefix, "candidate_selector"),
++                packed=bool(draft_config.get("gfx1100_packed_selector", False)),
+             )
+ 
+     def embed_input_ids(self, input_ids: torch.Tensor) -> torch.Tensor:

@@ -1,0 +1,329 @@
+diff --git a/vllm_gguf_plugin/gguf_files.py b/vllm_gguf_plugin/gguf_files.py
+index f9eb38e..d387667 100644
+--- a/vllm_gguf_plugin/gguf_files.py
++++ b/vllm_gguf_plugin/gguf_files.py
+@@ -4,6 +4,10 @@
+ from __future__ import annotations
+ 
+ from dataclasses import dataclass
++from functools import lru_cache
++from pathlib import Path
++
++import gguf
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -12,6 +16,7 @@ class GGUFModelFiles:
+ 
+     backbone: tuple[str, ...]
+     mm_proj: str | None = None
++    language_model_only: bool = False
+ 
+     def __post_init__(self) -> None:
+         if not self.backbone:
+@@ -26,3 +31,14 @@ class GGUFModelFiles:
+         if self.mm_proj is None:
+             return self.backbone
+         return (*self.backbone, self.mm_proj)
++
++
++@lru_cache(maxsize=1)
++def _cached_reader(path: str, size: int, modified_ns: int):
++    return gguf.GGUFReader(path)
++
++
++def readonly_gguf_reader(path):
++    source = Path(path).resolve()
++    stat = source.stat()
++    return _cached_reader(str(source), stat.st_size, stat.st_mtime_ns)
+diff --git a/vllm_gguf_plugin/gguf_utils.py b/vllm_gguf_plugin/gguf_utils.py
+index 03dd9be..12bd891 100644
+--- a/vllm_gguf_plugin/gguf_utils.py
++++ b/vllm_gguf_plugin/gguf_utils.py
+@@ -7,6 +7,7 @@ from os import PathLike
+ from pathlib import Path
+ 
+ import gguf
++from .gguf_files import readonly_gguf_reader
+ import regex as re
+ from gguf.constants import Keys, LlamaFileType, VisionProjectorType
+ from gguf.quants import GGMLQuantizationType
+@@ -263,7 +264,7 @@ def extract_vision_config_from_gguf(mmproj_path: str) -> "SiglipVisionConfig | N
+         Exception: Exceptions from GGUF reading (file not found, corrupted
+             file, etc.) propagate directly from gguf.GGUFReader
+     """
+-    reader = gguf.GGUFReader(str(mmproj_path))
++    reader = readonly_gguf_reader(str(mmproj_path))
+ 
+     # Detect projector type to apply model-specific parameters
+     projector_type = None
+@@ -334,7 +335,7 @@ def extract_vocab_size_from_gguf(model_path: str | Path) -> int | None:
+     if not check_gguf_file(model_path):
+         return None
+ 
+-    reader = gguf.GGUFReader(str(model_path))
++    reader = readonly_gguf_reader(str(model_path))
+     field = reader.get_field(Keys.Tokenizer.LIST)
+     if field is None:
+         logger.warning("Missing tokenizer token list in GGUF file: %s", model_path)
+@@ -347,7 +348,7 @@ def extract_lm_head_from_gguf(model_path: str | Path) -> bool:
+     if not check_gguf_file(model_path):
+         return None
+ 
+-    reader = gguf.GGUFReader(str(model_path))
++    reader = readonly_gguf_reader(str(model_path))
+     return any(tensor.name == "output.weight" for tensor in reader.tensors)
+ 
+ 
+diff --git a/vllm_gguf_plugin/loader.py b/vllm_gguf_plugin/loader.py
+index ddea77f..3f678b9 100644
+--- a/vllm_gguf_plugin/loader.py
++++ b/vllm_gguf_plugin/loader.py
+@@ -18,7 +18,7 @@ from vllm.model_executor.model_loader.utils import (
+ )
+ from vllm.utils.torch_utils import set_default_torch_dtype
+ 
+-from .gguf_files import GGUFModelFiles
++from .gguf_files import GGUFModelFiles, _cached_reader
+ from .gguf_utils import (
+     detect_gguf_multimodal,
+     get_remote_gguf_repo_id,
+@@ -154,6 +154,7 @@ class GGUFModelLoader(BaseModelLoader):
+         return GGUFModelFiles(
+             backbone=tuple(get_gguf_shard_files(model_path)),
+             mm_proj=mm_proj,
++            language_model_only=bool(getattr(model_config.multimodal_config, "language_model_only", False)),
+         )
+ 
+     def _prepare_adapter(
+@@ -230,4 +231,5 @@ class GGUFModelLoader(BaseModelLoader):
+                 self._iter_weights(adapter, plan, model_config),
+             )
+             process_weights_after_loading(model, model_config, target_device)
++        _cached_reader.cache_clear()
+         return model
+diff --git a/vllm_gguf_plugin/quantization/diffusion_config.py b/vllm_gguf_plugin/quantization/diffusion_config.py
+index 775b2da..4b2a593 100644
+--- a/vllm_gguf_plugin/quantization/diffusion_config.py
++++ b/vllm_gguf_plugin/quantization/diffusion_config.py
+@@ -14,7 +14,7 @@ from vllm.model_executor.layers.quantization.base_config import QuantizeMethodBa
+ 
+ from .. import ops
+ from .config import GGUFConfig
+-from .linear import GGUFLinearMethod
++from .linear import GGUFLinearMethod, gguf_shard_view
+ from .utils import UNQUANTIZED_TYPES, is_layer_skipped_gguf
+ 
+ 
+@@ -59,13 +59,12 @@ class DiffusionGGUFLinearMethod(GGUFLinearMethod):
+                 return out
+             result = []
+             for idx in shard_id:
+-                start, end, offset = layer.weight.shard_offset_map[idx]
+                 weight_type = layer.weight_type.shard_weight_type.get(
+                     idx, fallback_wtype
+                 )
+                 result.append(
+                     dequant_gemm_gguf(
+-                        x, weight[start:end, :offset].contiguous(), weight_type
++                        x, gguf_shard_view(weight, idx), weight_type
+                     )
+                 )
+             out = torch.cat(result, axis=1)
+diff --git a/vllm_gguf_plugin/quantization/linear.py b/vllm_gguf_plugin/quantization/linear.py
+index c18c1a7..407c51c 100644
+--- a/vllm_gguf_plugin/quantization/linear.py
++++ b/vllm_gguf_plugin/quantization/linear.py
+@@ -1,6 +1,8 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ 
++import os
++
+ import gguf
+ import torch
+ from gguf import GGMLQuantizationType as WeightType
+@@ -77,6 +79,13 @@ except AttributeError as error:
+     raise error
+ 
+ 
++def gguf_shard_view(weight, idx):
++    start, end, size = weight.shard_offset_map[idx]
++    if getattr(weight, "gguf_compact_shards", False):
++        return weight[start:end].view(-1, size)
++    return weight[start:end, :size].contiguous()
++
++
+ @register_weight_loader_v2_supported_method
+ class GGUFLinearMethod(LinearMethodBase):
+     """Linear method for GGUF."""
+@@ -184,9 +193,16 @@ class GGUFLinearMethod(LinearMethodBase):
+             dtype = next(iter(dtype))
+             padded_side = max(x.size(1) for x in data_container)
+             concat_side = sum(x.size(0) for x in data_container)
+-            padded_data = torch.zeros(
+-                (concat_side, padded_side), dtype=dtype, device=weight.device
++            compact = os.environ.get("VLLM_GGUF_COMPACT_SHARDS") == "1" and any(
++                x.size(1) != padded_side for x in data_container
+             )
++            if compact:
++                padded_data = torch.empty(sum(x.numel() for x in data_container),
++                                          dtype=dtype, device=weight.device)
++            else:
++                padded_data = torch.zeros(
++                    (concat_side, padded_side), dtype=dtype, device=weight.device
++                )
+             shard_offset_map = dict[str, tuple[int, int, int]]()
+             ordered_shard_ids = _gguf_ordered_shard_ids(shard_id)
+             current_offset = 0
+@@ -195,7 +211,12 @@ class GGUFLinearMethod(LinearMethodBase):
+                 start = current_offset
+                 end = start + data_container[id_in_container].size(0)
+                 size = data_container[id_in_container].size(1)
+-                padded_data[start:end, :size] = data_container[id_in_container]
++                shard = data_container[id_in_container]
++                if compact:
++                    end = start + shard.numel()
++                    padded_data[start:end].view_as(shard).copy_(shard)
++                else:
++                    padded_data[start:end, :size] = shard
+                 shard_offset_map[idx] = (start, end, size)
+                 current_offset = end
+             padded_param = GGUFWeightParameter(
+@@ -210,7 +231,7 @@ class GGUFLinearMethod(LinearMethodBase):
+             padded_param.shard_id_map = dict(weight.shard_id_map)
+             if hasattr(weight, "ignore_warning"):
+                 padded_param.ignore_warning = weight.ignore_warning
+-            set_weight_attrs(padded_param, {"shard_offset_map": shard_offset_map})
++            set_weight_attrs(padded_param, {"shard_offset_map": shard_offset_map, "gguf_compact_shards": compact})
+             weight.data_container.clear()
+             weight.shard_id.clear()
+             weight.shard_id_map.clear()
+@@ -248,13 +269,12 @@ class GGUFLinearMethod(LinearMethodBase):
+                 return out.view(*lead_shape, -1)
+             result = []
+             for idx in shard_id:
+-                start, end, offset = layer.weight.shard_offset_map[idx]
+                 weight_type = layer.weight_type.shard_weight_type.get(
+                     idx, fallback_wtype
+                 )
+                 result.append(
+                     fused_mul_mat_gguf_op(
+-                        x, weight[start:end, :offset].contiguous(), weight_type
++                        x, gguf_shard_view(weight, idx), weight_type
+                     )
+                 )
+             out = torch.cat(result, axis=1)
+diff --git a/vllm_gguf_plugin/quantization/params.py b/vllm_gguf_plugin/quantization/params.py
+index d6e343f..9d00193 100644
+--- a/vllm_gguf_plugin/quantization/params.py
++++ b/vllm_gguf_plugin/quantization/params.py
+@@ -9,6 +9,7 @@ from vllm.distributed import (
+     get_tensor_model_parallel_world_size,
+ )
+ from vllm.model_executor.layers.fused_moe import RoutedExperts
++from vllm.model_executor.layers.linear import ReplicatedLinear
+ from vllm.model_executor.layers.vocab_parallel_embedding import VocabParallelEmbedding
+ from vllm.model_executor.parameter import BasevLLMParameter
+ 
+@@ -19,10 +20,16 @@ def _clone_loaded_weight(loaded_weight: torch.Tensor) -> torch.Tensor:
+     return loaded_weight.detach().clone()
+ 
+ 
++def _load_replicated_gguf(param, loaded_weight):
++    param._store(loaded_weight)
++
++
+ def _resolve_gguf_weight_loader(
+     layer: torch.nn.Module,
+     fallback_weight_loader=None,
+ ):
++    if isinstance(layer, ReplicatedLinear):
++        return _load_replicated_gguf
+     return (
+         layer.weight_loader_v2
+         if hasattr(layer, "weight_loader_v2")
+diff --git a/vllm_gguf_plugin/weight_utils.py b/vllm_gguf_plugin/weight_utils.py
+index 681e06d..c98b096 100644
+--- a/vllm_gguf_plugin/weight_utils.py
++++ b/vllm_gguf_plugin/weight_utils.py
+@@ -8,6 +8,7 @@ from collections.abc import Generator, Iterable
+ from pathlib import Path
+ 
+ import gguf
++from .gguf_files import readonly_gguf_reader
+ import numpy as np
+ import torch
+ from huggingface_hub import hf_hub_download, snapshot_download
+@@ -153,7 +154,7 @@ def get_gguf_tensor_names(gguf_files: Iterable[str]) -> set[str]:
+     return {
+         tensor.name
+         for gguf_file in gguf_files
+-        for tensor in gguf.GGUFReader(gguf_file).tensors
++        for tensor in readonly_gguf_reader(gguf_file).tensors
+     }
+ 
+ 
+@@ -177,7 +178,7 @@ def gguf_quant_weights_iterator_multi(
+     _QUANT_TYPES = ("F32", "BF16", "F16")
+ 
+     for gguf_file in gguf_files:
+-        reader = gguf.GGUFReader(gguf_file)
++        reader = readonly_gguf_reader(gguf_file)
+         for tensor in reader.tensors:
+             if gguf_to_hf_name_map is not None:
+                 if tensor.name not in gguf_to_hf_name_map:
+@@ -220,7 +221,7 @@ def get_gguf_unquantized_params(gguf_files: list[str]) -> list[str]:
+         {
+             tensor.name
+             for gguf_file in gguf_files
+-            for tensor in gguf.GGUFReader(gguf_file).tensors
++            for tensor in readonly_gguf_reader(gguf_file).tensors
+             if tensor.tensor_type.name in _QUANT_TYPES
+         }
+     )
+diff --git a/vllm_gguf_plugin/weights_adapter/qwen3_5.py b/vllm_gguf_plugin/weights_adapter/qwen3_5.py
+index 30797ae..16d7cfa 100644
+--- a/vllm_gguf_plugin/weights_adapter/qwen3_5.py
++++ b/vllm_gguf_plugin/weights_adapter/qwen3_5.py
+@@ -8,11 +8,11 @@ from collections.abc import Iterable
+ from typing import TYPE_CHECKING
+ 
+ import gguf
++from ..gguf_files import readonly_gguf_reader
+ import torch
+ from vllm.logger import init_logger
+ from vllm.model_executor.models.utils import WeightsMapper
+-from vllm.transformers_utils.configs.qwen3_5 import Qwen3_5Config
+-from vllm.transformers_utils.configs.qwen3_5_moe import Qwen3_5MoeConfig
++from transformers import Qwen3_5Config, Qwen3_5MoeConfig
+ 
+ from ..gguf_files import GGUFModelFiles
+ from ..gguf_utils import maybe_patch_hf_config_from_gguf
+@@ -100,7 +100,7 @@ def _find_nextn_block_index_from_names(
+ def _find_nextn_block_index(gguf_files: Iterable[str]) -> int | None:
+     for gguf_file in gguf_files:
+         block_index = _find_nextn_block_index_from_names(
+-            tensor.name for tensor in gguf.GGUFReader(gguf_file).tensors
++            tensor.name for tensor in readonly_gguf_reader(gguf_file).tensors
+         )
+         if block_index is not None:
+             return block_index
+@@ -207,7 +207,7 @@ class Qwen35GGUFAdapter(BaseGGUFWeightsAdapter):
+         )
+         has_vision = getattr(patched, "vision_config", None) is not None
+ 
+-        if has_vision and files.mm_proj is None:
++        if has_vision and files.mm_proj is None and not files.language_model_only:
+             raise RuntimeError(
+                 "Could not find mm_proj for multimodal Qwen3.5/3.6 GGUF. "
+                 "Place *mmproj*.gguf beside the backbone or pass "
+@@ -231,7 +231,7 @@ class Qwen35GGUFAdapter(BaseGGUFWeightsAdapter):
+         model_config: ModelConfig,
+     ) -> dict[str, str]:
+         config = model_config.hf_config
+-        is_multimodal = files.mm_proj is not None
++        is_multimodal = files.mm_proj is not None or (files.language_model_only and getattr(config, "vision_config", None) is not None)
+         is_moe = config.model_type in QWEN35_MOE_MODEL_TYPES
+         text_mapper = build_qwen35_text_mapper(is_multimodal, is_moe)
+         vision_mapper = build_qwen35_vision_mapper()
