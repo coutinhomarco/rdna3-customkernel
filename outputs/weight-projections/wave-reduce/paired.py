@@ -17,6 +17,7 @@ def main():
     for key in ("launcher", "states", "out", "lock"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--mask", type=int, choices=range(1, 8), default=7)
+    parser.add_argument("--mode-env", choices=("GGML_RDNA3_WAVE_REDUCE", "GGML_RDNA3_SCORE"), default="GGML_RDNA3_WAVE_REDUCE")
     args = parser.parse_args()
     launcher = args.launcher.resolve()
     library = launcher.parent / "runtime/libggml-hip.so.1.0.0"
@@ -32,6 +33,8 @@ def main():
             receipt = out / "identity.json"
             identity = dict(window=window, mode=mode, index=index, hip_sha256=binary,
                             launcher_sha256=digest(launcher), state=str(state))
+            if args.mode_env != "GGML_RDNA3_WAVE_REDUCE":
+                identity["mode_env"] = args.mode_env
             if not receipt.exists():
                 if result.exists():
                     raise RuntimeError(f"Unrecorded result at {result}")
@@ -40,7 +43,7 @@ def main():
                     subprocess.run([sys.executable, "-B", benchmark, "--launcher", launcher,
                                     "--out", out, "--state", state, "--window", str(window),
                                     "--phase", "paired"], check=True,
-                                   env={**env, "GGML_RDNA3_WAVE_REDUCE": str(mode)})
+                                   env={**env, args.mode_env: str(mode)})
                 identity["result_sha256"] = digest(result)
                 receipt.write_text(json.dumps(identity, indent=2) + "\n")
             else:

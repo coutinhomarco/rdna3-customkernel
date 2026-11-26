@@ -1,0 +1,173 @@
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -68,7 +68,30 @@
+     }
+ }
+ 
+-template <int waves, int G>
++// The score wave owns one row for the lifetime of a KV partition.
++template <int distance>
++__device__ inline float score_peer(float value) {
++#if defined(__gfx1100__)
++    const unsigned bits = __float_as_uint(value);
++    if constexpr (distance == 16) {
++        return __uint_as_float(__builtin_amdgcn_permlanex16(bits, bits, 0x76543210u, 0xfedcba98u, false, false));
++    } else {
++        return __int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(value), 0x160 + distance, 15, 15, false));
++    }
++#else
++    return __shfl_xor(value, distance);
++#endif
++}
++template <bool maximum, int distance = 16>
++__device__ inline float score_reduce(float value) {
++    float peer = score_peer<distance>(value);
++    if constexpr (maximum) value = fmaxf(value, peer);
++    else value += peer;
++    if constexpr (distance > 1) return score_reduce<maximum, distance / 2>(value);
++    return value;
++}
++
++template <int waves, int G, int mode>
+ __global__ __launch_bounds__(waves * 32) void attention(RdnaAttention in, float *__restrict__ partial,
+                                                         float *__restrict__ stats, int tiles_per_split) {
+     const int n = in.n, nq = in.nq;
+@@ -76,7 +99,10 @@
+     // Padding changes the LDS bank used by consecutive row starts.
+     // Two 16-row WMMA tiles share each dequantized K/V tile in verification.
+     __shared__ H values[tile * stride], query[Q][D + padding];
+-    __shared__ float scores[Q][tile];
++    constexpr bool native = mode == 1 || mode == 3 || mode == 5;
++    constexpr bool padded = mode == 2 || mode == 3 || mode == 5;
++    constexpr bool carry = mode == 4 || mode == 5;
++    __shared__ float scores[Q][tile + (padded ? 1 : 0)];
+     __shared__ H prob[Q][tile + padding];
+     __shared__ float running_max[Q], running_sum[Q], old_weight[Q];
+ 
+@@ -95,7 +121,11 @@
+                 ? H(in.q[(h / sharing) * in.q_token + (kvhead * sharing + h % sharing) * in.q_head + i % D])
+                 : H(0);
+     }
+-    if (tid < Q) {
++    float local_max[Q / waves], local_sum[Q / waves]{};
++    if constexpr (carry) {
++#pragma unroll
++        for (int r = 0; r < Q / waves; ++r) local_max[r] = -INFINITY;
++    } else if (tid < Q) {
+         running_max[tid] = -INFINITY;
+         running_sum[tid] = 0;
+     }
+@@ -127,26 +157,41 @@
+         }
+         __syncthreads();
+         for (int h = wave; h < Q; h += waves) {
+-            float mx = running_max[h];
++            float previous = carry ? local_max[h / waves] : running_max[h];
++            float mx = previous;
+             for (int j = lane; j < tile; j += 32)
+                 mx = fmaxf(mx, scores[h][j]);
+-#pragma unroll
+-            for (int delta = 16; delta; delta /= 2)
+-                mx = fmaxf(mx, __shfl_xor(mx, delta));
+-            float factor = isfinite(mx) ? expf(running_max[h] - mx) : 0.0f;
++            if constexpr (native) {
++                mx = score_reduce<true>(mx);
++            } else {
++#pragma unroll
++                for (int delta = 16; delta; delta /= 2)
++                    mx = fmaxf(mx, __shfl_xor(mx, delta));
++            }
++            float factor = isfinite(mx) ? expf(previous - mx) : 0.0f;
+             float sum = 0;
+             for (int j = lane; j < tile; j += 32) {
+                 float p = isfinite(mx) ? expf(scores[h][j] - mx) : 0.0f;
+                 prob[h][j] = H(p);
+                 sum += p;
+             }
+-#pragma unroll
+-            for (int delta = 16; delta; delta /= 2)
+-                sum += __shfl_xor(sum, delta);
++            if constexpr (native) {
++                sum = score_reduce<false>(sum);
++            } else {
++#pragma unroll
++                for (int delta = 16; delta; delta /= 2)
++                    sum += __shfl_xor(sum, delta);
++            }
++            if constexpr (carry) {
++                local_max[h / waves] = mx;
++                local_sum[h / waves] = local_sum[h / waves] * factor + sum;
++            }
+             if (lane == 0) {
+                 old_weight[h] = factor;
+-                running_sum[h] = running_sum[h] * factor + sum;
+-                running_max[h] = mx;
++                if constexpr (!carry) {
++                    running_sum[h] = running_sum[h] * factor + sum;
++                    running_max[h] = mx;
++                }
+             }
+         }
+         expand<false, tile, threads>(in.v, values, start, n, kvhead, in.v_token, in.v_head);
+@@ -171,7 +216,18 @@
+         }
+         __syncthreads();
+     }
+-    if (tid < Q && group * Q + tid < nq * sharing) {
++    if constexpr (carry) {
++#pragma unroll
++        for (int r = 0; r < Q / waves; ++r) {
++            int h = group * Q + r * waves + wave;
++            if (lane == 0 && h < nq * sharing) {
++                int head = h / sharing * heads + kvhead * sharing + h % sharing;
++                size_t idx = size_t(head) * splits + split;
++                stats[2 * idx] = local_max[r];
++                stats[2 * idx + 1] = local_sum[r];
++            }
++        }
++    } else if (tid < Q && group * Q + tid < nq * sharing) {
+         int h = group * Q + tid;
+         int head = h / sharing * heads + kvhead * sharing + h % sharing;
+         size_t idx = size_t(head) * splits + split;
+@@ -228,11 +284,32 @@
+ #include "prefill.cuh"
+ #include "tile-prefill.cuh"
+ 
++#ifdef RDNA_SCORE_BENCH
++int score_bench_mode = 0;
++#endif
++
+ template <int waves, int G>
+ void launch(RdnaAttention in, float *partial, float *stats, int splits, int repeats, hipStream_t stream) {
+     const int groups = (in.nq * sharing + 16 * G - 1) / (16 * G);
+     dim3 grid(groups * kv_heads, splits);
+-    attention<waves, G><<<grid, waves * 32, 0, stream>>>(in, partial, stats, repeats);
++#ifdef RDNA_SCORE_BENCH
++    extern int score_bench_mode;
++    int mode = score_bench_mode;
++#else
++    static const int mode = [] {
++        const char *v = std::getenv("GGML_RDNA3_SCORE");
++        return v && v[0] >= '1' && v[0] <= '5' && !v[1] ? int(v[0] - '0') : 0;
++    }();
++#endif
++    auto kernel = attention<waves, G, 0>;
++    switch (mode) {
++        case 1: kernel = attention<waves, G, 1>; break;
++        case 2: kernel = attention<waves, G, 2>; break;
++        case 3: kernel = attention<waves, G, 3>; break;
++        case 4: kernel = attention<waves, G, 4>; break;
++        case 5: kernel = attention<waves, G, 5>; break;
++    }
++    kernel<<<grid, waves * 32, 0, stream>>>(in, partial, stats, repeats);
+ }
+ } // namespace
+ 
+@@ -283,3 +360,7 @@
+     }
+     return hipGetLastError();
+ }
++
++#ifdef RDNA_SCORE_BENCH
++void rdna_set_score_bench(int mode) { score_bench_mode = mode; }
++#endif
