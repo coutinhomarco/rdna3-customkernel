@@ -1,0 +1,100 @@
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -280,6 +280,9 @@
+ #include "ordered-merge.cuh"
+ #include "prefill.cuh"
+ #include "tile-prefill.cuh"
++#ifdef RDNA_ORDER_BENCH
++int order_mode;
++#endif
+ 
+ template <int waves, int G>
+ void launch(RdnaAttention in, float *partial, float *stats, int splits, int repeats, hipStream_t stream) {
+@@ -301,12 +304,22 @@
+         if (rdna_prefill_mode() == 3)
+             dispatch_prefill<16, false>(in, partial, stats, splits, stream);
+         else if (rdna_prefill_mode() == 12) {
+-            static const bool tuned = [] {
+-                const char *v = std::getenv("GGML_RDNA3_TUNED_PREFILL");
+-                return v && std::strcmp(v, "1") == 0;
++#ifdef RDNA_ORDER_BENCH
++            int order = order_mode;
++#else
++            static const int order = [] {
++                const char *v = std::getenv("GGML_RDNA3_WG_ORDER");
++                return v && v[0] >= '1' && v[0] <= '5' && !v[1] ? v[0] - '0' : 0;
+             }();
+-            if (tuned) run_bulk_tile<false, false, true>(in, partial, stats, splits, stream);
+-            else run_bulk_tile<false, false>(in, partial, stats, splits, stream);
++#endif
++            switch (order) {
++                case 1: run_bulk_tile<false, false, true, 1>(in, partial, stats, splits, stream); break;
++                case 2: run_bulk_tile<false, false, true, 2>(in, partial, stats, splits, stream); break;
++                case 3: run_bulk_tile<false, false, true, 3>(in, partial, stats, splits, stream); break;
++                case 4: run_bulk_tile<false, false, true, 4>(in, partial, stats, splits, stream); break;
++                case 5: run_bulk_tile<false, false, true, 5>(in, partial, stats, splits, stream); break;
++                default: run_bulk_tile<false, false, true>(in, partial, stats, splits, stream); break;
++            }
+         }
+         else if (rdna_prefill_mode() == 17)
+             run_bulk_tile<true,false>(in, partial, stats, splits, stream);
+@@ -347,3 +360,7 @@
+     }
+     return hipGetLastError();
+ }
++
++#ifdef RDNA_ORDER_BENCH
++void rdna_set_score_bench(int mode) { order_mode = mode; }
++#endif
+--- a/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
++++ b/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
+@@ -69,7 +69,7 @@
+ 
+ // Score several consecutive WMMA key tiles before updating the online softmax.
+ // A configurable fraction of each query resides in LDS to bound register spills.
+-template <bool precise, bool reg_probability, bool tuned = false>
++template <bool precise, bool reg_probability, bool tuned = false, int order = 0>
+ __global__ __launch_bounds__(256) void bulk_tile(RdnaAttention in, float * partial, float * stats) {
+     constexpr int W = 8, T = 32, span = 4;
+     constexpr int shared_d = tuned ? 144 : 128;
+@@ -79,7 +79,26 @@
+     __shared__ H     probability[reg_probability ? 1 : W][reg_probability ? 1 : 16][reg_probability ? 1 : T + (tuned ? 4 : 8)];
+     __shared__ float factors[W][16];
+     const int        lane = threadIdx.x % 32, wave = threadIdx.x / 32, col = lane % 16;
+-    const int        kvh = blockIdx.x % kv_heads, group = blockIdx.x / kv_heads, split = blockIdx.y, splits = gridDim.y;
++    const int splits = gridDim.y, groups = gridDim.x / kv_heads;
++    int kvh = blockIdx.x % kv_heads, group = blockIdx.x / kv_heads, split = blockIdx.y;
++    if constexpr (order == 1) {
++        group = blockIdx.x % groups;
++        kvh = blockIdx.x / groups;
++    } else if constexpr (order >= 2 && order <= 4) {
++        // Grid Y has sixteen KV partitions. Process adjacent partitions in
++        // stripes of 2, 4 or 8 before advancing to the next KV head.
++        constexpr int stripe = 1 << (order - 1);
++        int linear = blockIdx.x + gridDim.x * blockIdx.y;
++        group = linear % groups;
++        int rest = linear / groups;
++        split = rest % stripe + stripe * (rest / (stripe * kv_heads));
++        kvh = rest / stripe % kv_heads;
++    } else if constexpr (order == 5) {
++        int linear = blockIdx.x + gridDim.x * blockIdx.y;
++        split = linear % splits;
++        kvh = linear / splits % kv_heads;
++        group = linear / (splits * kv_heads);
++    }
+     const int        h = group * queries + wave * 16 + col, qi = h / sharing;
+     if constexpr (shared_d) {
+         for (int i = threadIdx.x; i < queries * shared_d; i += W * 32) {
+@@ -265,9 +284,9 @@
+     }
+ }
+ 
+-template <bool precise, bool reg_probability, bool tuned = false>
++template <bool precise, bool reg_probability, bool tuned = false, int order = 0>
+ void run_bulk_tile(RdnaAttention in, float * partial, float * stats, int splits, hipStream_t stream) {
+     constexpr int waves  = 8;
+     const int     groups = (in.nq * sharing + waves * 16 - 1) / (waves * 16);
+-    bulk_tile<precise, reg_probability, tuned><<<dim3(groups * kv_heads, splits), waves * 32, 0, stream>>>(in, partial, stats);
+-}
++    bulk_tile<precise, reg_probability, tuned, order><<<dim3(groups * kv_heads, splits), waves * 32, 0, stream>>>(in, partial, stats);
++}

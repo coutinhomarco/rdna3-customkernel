@@ -1,0 +1,122 @@
+[
+  {
+    "n": 4099,
+    "queries": 129,
+    "head_major": false,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      0.570327,
+      0.5520665,
+      0.559267,
+      0.561687,
+      0.5566065,
+      0.568887
+    ]
+  },
+  {
+    "n": 4099,
+    "queries": 129,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      0.603607,
+      0.586388,
+      0.593387,
+      0.5987075,
+      0.5881075,
+      0.6370279999999999
+    ]
+  },
+  {
+    "n": 8448,
+    "queries": 256,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      1.60686,
+      1.660361,
+      1.6380405,
+      1.6342005,
+      1.60418,
+      1.63656
+    ]
+  },
+  {
+    "n": 32768,
+    "queries": 256,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      5.69051,
+      6.0358355,
+      5.6978314999999995,
+      5.6758915,
+      5.7480715,
+      5.8860535
+    ]
+  },
+  {
+    "n": 123136,
+    "queries": 256,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      17.227654,
+      17.814161,
+      17.860743499999998,
+      17.873424,
+      17.67338,
+      19.1459175
+    ]
+  },
+  {
+    "n": 131072,
+    "queries": 256,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      21.336466,
+      21.731309500000002,
+      21.8145715,
+      21.8169505,
+      21.3807265,
+      23.9342175
+    ]
+  },
+  {
+    "n": 63232,
+    "queries": 512,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      17.70178,
+      17.416218,
+      17.521677,
+      17.482877000000002,
+      17.531498499999998,
+      19.2735005
+    ]
+  },
+  {
+    "n": 65536,
+    "queries": 512,
+    "head_major": false,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      20.79298,
+      20.703339,
+      20.8388195,
+      20.9307805,
+      21.062883,
+      23.678016
+    ]
+  }
+]

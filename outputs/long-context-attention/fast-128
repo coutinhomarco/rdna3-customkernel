@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Run Marco's fast-128 profile using the custom gfx1100 HIP backend."""
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+runtime = Path(__file__).resolve().parent / "runtime"
+server = runtime / "llama-server"
+base = Path.home() / ".local/bin/llm-server"
+env = {**os.environ, "LLAMA_SERVER_BIN": str(server), "LLM_SERVER_SYNC_HERMES": "0"}
+profile = shlex.split(subprocess.check_output([base, "--dry-run", "fast-128"], text=True, env=env))
+args = profile[profile.index(str(server))+1:]
+for flag in ["--device", "--spec-draft-device"]:
+    i = args.index(flag)
+    if args[i+1] != "Vulkan0":
+        raise SystemExit(f"Unexpected device for {flag} in the fast-128 profile")
+    args[i+1] = "ROCm0"
+env["LD_LIBRARY_PATH"] = str(runtime) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+# This host's HIP runtime uses a 32-byte aligned store during queue creation.
+# Its packaged jemalloc provides suitable alignment for the queue allocation.
+allocator = "/usr/lib/libjemalloc.so.2"
+env["LD_PRELOAD"] = allocator + (":" + env["LD_PRELOAD"] if env.get("LD_PRELOAD") else "")
+env.setdefault("GGML_RDNA3_DECODE", "1")
+env.setdefault("GGML_RDNA3_REUSE", "3")
+env.setdefault("GGML_RDNA3_SWIGLU", "4")
+env.setdefault("GGML_RDNA3_MERGE", "1")
+dry_run = sys.argv[1:2] == ["--dry-run"]
+extra = sys.argv[2:] if dry_run else sys.argv[1:]
+# The native profile's last context option wins, including user overrides.
+context = None
+configured = [*args, *extra]
+for i, arg in enumerate(configured):
+    flag, sep, value = arg.partition("=")
+    if flag in ("-c", "--ctx-size") and (sep or i + 1 < len(configured)):
+        context = value if sep else configured[i+1]
+# These exact windows were benchmarked. User-supplied microbatch options follow
+# the profile defaults and retain their normal llama.cpp precedence.
+if context in ("65536", "131072"):
+    env.setdefault("GGML_RDNA3_PREFILL", "12")
+    env.setdefault("GGML_RDNA3_TUNED_PREFILL", "1")
+    if context == "131072":
+        env.setdefault("GGML_RDNA3_SCORE", "5")
+    env.setdefault("GGML_RDNA3_RMS_WAVE", "1")
+    env.setdefault("GGML_RDNA3_SOFTPLUS_GATE", "2")
+    args += ["--ubatch-size", "512" if context == "65536" else "256"]
+command = [str(server), *args, *extra]
+if dry_run:
+    print(shlex.join(command))
+else:
+    os.execve(server, command, env)

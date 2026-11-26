@@ -4,7 +4,7 @@ Five variants change how the gfx1100 decode kernel reduces 32 attention scores a
 
 All 36 operator cases matched the published cooperative-merge build byte for byte, including both KV layouts, all eight query counts, finite masks, fully masked rows and split tails. With the head-major layout at 128,032 positions, mode 5 took 0.761 ms for four queries and 0.788 ms for five, down from 0.830 and 0.855 ms. At 63,232 positions the times were 0.382 and 0.396 ms, down from 0.411 and 0.425 ms. Each long case used 17 HIP event timings per visit with two visits to each variant and three control visits. [Per-shape medians](operator-summary.json) · [Timings and output hashes](operator-runs.json.gz)
 
-Apply the [context-tuned v2 patch](../../context-tuned-v2/llama-gfx1100.patch) to its pinned llama.cpp revision, then apply `score.patch`. Set `LLAMA_CPP` to that tree and `GGML_LIBDIR` to its built runtime. From this directory:
+Apply the [context-tuned v2 patch](../../context-tuned-v2/llama-gfx1100.patch) to its pinned llama.cpp revision, then apply `score.patch`. Set `LLAMA_CPP` to that tree and `GGML_LIBDIR` to its built runtime. Run these commands from this directory.
 
 ```sh
 bash build.sh /tmp/score-op score

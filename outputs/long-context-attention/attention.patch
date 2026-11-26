@@ -1,0 +1,352 @@
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -68,7 +68,30 @@
+     }
+ }
+ 
+-template <int waves, int G>
++// The score wave owns one row for the lifetime of a KV partition.
++template <int distance>
++__device__ inline float score_peer(float value) {
++#if defined(__gfx1100__)
++    const unsigned bits = __float_as_uint(value);
++    if constexpr (distance == 16) {
++        return __uint_as_float(__builtin_amdgcn_permlanex16(bits, bits, 0x76543210u, 0xfedcba98u, false, false));
++    } else {
++        return __int_as_float(__builtin_amdgcn_mov_dpp(__float_as_int(value), 0x160 + distance, 15, 15, false));
++    }
++#else
++    return __shfl_xor(value, distance);
++#endif
++}
++template <bool maximum, int distance = 16>
++__device__ inline float score_reduce(float value) {
++    float peer = score_peer<distance>(value);
++    if constexpr (maximum) value = fmaxf(value, peer);
++    else value += peer;
++    if constexpr (distance > 1) return score_reduce<maximum, distance / 2>(value);
++    return value;
++}
++
++template <int waves, int G, bool tuned>
+ __global__ __launch_bounds__(waves * 32) void attention(RdnaAttention in, float *__restrict__ partial,
+                                                         float *__restrict__ stats, int tiles_per_split) {
+     const int n = in.n, nq = in.nq;
+@@ -76,7 +99,7 @@
+     // Padding changes the LDS bank used by consecutive row starts.
+     // Two 16-row WMMA tiles share each dequantized K/V tile in verification.
+     __shared__ H values[tile * stride], query[Q][D + padding];
+-    __shared__ float scores[Q][tile];
++    __shared__ float scores[Q][tile + (tuned ? 1 : 0)];
+     __shared__ H prob[Q][tile + padding];
+     __shared__ float running_max[Q], running_sum[Q], old_weight[Q];
+ 
+@@ -95,7 +118,11 @@
+                 ? H(in.q[(h / sharing) * in.q_token + (kvhead * sharing + h % sharing) * in.q_head + i % D])
+                 : H(0);
+     }
+-    if (tid < Q) {
++    float local_max[Q / waves], local_sum[Q / waves]{};
++    if constexpr (tuned) {
++#pragma unroll
++        for (int r = 0; r < Q / waves; ++r) local_max[r] = -INFINITY;
++    } else if (tid < Q) {
+         running_max[tid] = -INFINITY;
+         running_sum[tid] = 0;
+     }
+@@ -127,26 +154,41 @@
+         }
+         __syncthreads();
+         for (int h = wave; h < Q; h += waves) {
+-            float mx = running_max[h];
++            float previous = tuned ? local_max[h / waves] : running_max[h];
++            float mx = previous;
+             for (int j = lane; j < tile; j += 32)
+                 mx = fmaxf(mx, scores[h][j]);
+-#pragma unroll
+-            for (int delta = 16; delta; delta /= 2)
+-                mx = fmaxf(mx, __shfl_xor(mx, delta));
+-            float factor = isfinite(mx) ? expf(running_max[h] - mx) : 0.0f;
++            if constexpr (tuned) {
++                mx = score_reduce<true>(mx);
++            } else {
++#pragma unroll
++                for (int delta = 16; delta; delta /= 2)
++                    mx = fmaxf(mx, __shfl_xor(mx, delta));
++            }
++            float factor = isfinite(mx) ? expf(previous - mx) : 0.0f;
+             float sum = 0;
+             for (int j = lane; j < tile; j += 32) {
+                 float p = isfinite(mx) ? expf(scores[h][j] - mx) : 0.0f;
+                 prob[h][j] = H(p);
+                 sum += p;
+             }
+-#pragma unroll
+-            for (int delta = 16; delta; delta /= 2)
+-                sum += __shfl_xor(sum, delta);
++            if constexpr (tuned) {
++                sum = score_reduce<false>(sum);
++            } else {
++#pragma unroll
++                for (int delta = 16; delta; delta /= 2)
++                    sum += __shfl_xor(sum, delta);
++            }
++            if constexpr (tuned) {
++                local_max[h / waves] = mx;
++                local_sum[h / waves] = local_sum[h / waves] * factor + sum;
++            }
+             if (lane == 0) {
+                 old_weight[h] = factor;
+-                running_sum[h] = running_sum[h] * factor + sum;
+-                running_max[h] = mx;
++                if constexpr (!tuned) {
++                    running_sum[h] = running_sum[h] * factor + sum;
++                    running_max[h] = mx;
++                }
+             }
+         }
+         expand<false, tile, threads>(in.v, values, start, n, kvhead, in.v_token, in.v_head);
+@@ -171,7 +213,18 @@
+         }
+         __syncthreads();
+     }
+-    if (tid < Q && group * Q + tid < nq * sharing) {
++    if constexpr (tuned) {
++#pragma unroll
++        for (int r = 0; r < Q / waves; ++r) {
++            int h = group * Q + r * waves + wave;
++            if (lane == 0 && h < nq * sharing) {
++                int head = h / sharing * heads + kvhead * sharing + h % sharing;
++                size_t idx = size_t(head) * splits + split;
++                stats[2 * idx] = local_max[r];
++                stats[2 * idx + 1] = local_sum[r];
++            }
++        }
++    } else if (tid < Q && group * Q + tid < nq * sharing) {
+         int h = group * Q + tid;
+         int head = h / sharing * heads + kvhead * sharing + h % sharing;
+         size_t idx = size_t(head) * splits + split;
+@@ -232,7 +285,12 @@
+ void launch(RdnaAttention in, float *partial, float *stats, int splits, int repeats, hipStream_t stream) {
+     const int groups = (in.nq * sharing + 16 * G - 1) / (16 * G);
+     dim3 grid(groups * kv_heads, splits);
+-    attention<waves, G><<<grid, waves * 32, 0, stream>>>(in, partial, stats, repeats);
++    static const bool tuned = [] {
++        const char *v = std::getenv("GGML_RDNA3_SCORE");
++        return v && std::strcmp(v, "5") == 0;
++    }();
++    auto kernel = tuned ? attention<waves, G, true> : attention<waves, G, false>;
++    kernel<<<grid, waves * 32, 0, stream>>>(in, partial, stats, repeats);
+ }
+ } // namespace
+ 
+@@ -242,8 +300,14 @@
+         const int splits = rdna_split_count(in.n, in.nq);
+         if (rdna_prefill_mode() == 3)
+             dispatch_prefill<16, false>(in, partial, stats, splits, stream);
+-        else if (rdna_prefill_mode() == 12)
+-            run_bulk_tile<false,false>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 12) {
++            static const bool tuned = [] {
++                const char *v = std::getenv("GGML_RDNA3_TUNED_PREFILL");
++                return v && std::strcmp(v, "1") == 0;
++            }();
++            if (tuned) run_bulk_tile<false, false, true>(in, partial, stats, splits, stream);
++            else run_bulk_tile<false, false>(in, partial, stats, splits, stream);
++        }
+         else if (rdna_prefill_mode() == 17)
+             run_bulk_tile<true,false>(in, partial, stats, splits, stream);
+         else if (rdna_prefill_mode() == 18)
+--- a/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
++++ b/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
+@@ -1,12 +1,82 @@
++// Classify only the actual mask entries addressed by this wave. Any
++// nonzero half (including infinities) falls back to the full masking rule.
++__device__ inline bool zero_mask_span(RdnaAttention in, int first_head, int begin, int end) {
++    int first_row = first_head / sharing;
++    int last_row = min((first_head + 15) / sharing, in.nq - 1);
++    end = min(end, in.n);
++    if (!in.mask) return end <= in.n - in.nq + first_row + 1;
++    unsigned bits = 0;
++    int lane = threadIdx.x % 32;
++    for (int row = first_row; row <= last_row; ++row) {
++        const H *p = in.mask + size_t(row) * in.mask_stride;
++        for (int t = begin + 2 * lane; t < end; t += 64) {
++            if (t + 1 < end) bits |= load<unsigned>(p + t);
++            else bits |= __builtin_bit_cast(unsigned short, p[t]);
++        }
++    }
++    return __all((bits & 0x7fff7fffu) == 0);
++}
++
++template <bool native>
++__device__ inline float bulk_peer(float v) {
++#if defined(__gfx1100__)
++    if constexpr (native) {
++        unsigned b = __float_as_uint(v);
++        return __uint_as_float(__builtin_amdgcn_permlanex16(b, b, 0x76543210u, 0xfedcba98u, false, false));
++    }
++#endif
++    return __shfl_xor(v, 16);
++}
++
++// A tile holds adjacent token halves for each value dimension. The Q4_0
++// block format in global memory stays identical for every layout.
++template <int span> __device__ inline int value_offset(int t, int d) {
++    return (t / span) * D * span + d * span + t % span;
++}
++
++template <int span>
++__device__ inline void write_value4(H *data, H4 v, int t, int d) {
++    bool odd = t & 1;
++    H2 own = odd ? v.zw : v.xy;
++    H2 send = odd ? v.xy : v.zw;
++    H2 peer = __builtin_bit_cast(H2, __shfl_xor(__builtin_bit_cast(unsigned, send), 1));
++#pragma unroll
++    for (int j = 0; j < 2; ++j) {
++        H2 vertical = odd ? H2{peer[j], own[j]} : H2{own[j], peer[j]};
++        __builtin_memcpy(data + value_offset<span>(t & ~1, d + (odd ? 2 : 0) + j),
++                         &vertical, sizeof(vertical));
++    }
++}
++
++template <int span>
++__device__ inline void expand_value_tile(RdnaAttention in, H *data, int start, int head) {
++    for (int i = threadIdx.x; i < 32 * 32; i += 256) {
++        int t = i / 64 * 2 + i % 2;
++        int piece = i / 2 % 32;
++        int block = piece / 4, j = piece % 4 * 4;
++        H4 lo{}, hi{};
++        if (start + t < in.n) {
++            const uint8_t *p = in.v + size_t(start + t) * in.v_token + head * in.v_head + block * 18;
++            H scale = load<H>(p);
++            unsigned packed = load<unsigned>(p + 2 + j);
++            lo = unpack4<8>(packed & 0x0f0f0f0fu, scale);
++            hi = unpack4<8>((packed >> 4) & 0x0f0f0f0fu, scale);
++        }
++        write_value4<span>(data, lo, t, block * 32 + j);
++        write_value4<span>(data, hi, t, block * 32 + 16 + j);
++    }
++}
++
+ // Score several consecutive WMMA key tiles before updating the online softmax.
+ // A configurable fraction of each query resides in LDS to bound register spills.
+-template <bool precise, bool reg_probability>
++template <bool precise, bool reg_probability, bool tuned = false>
+ __global__ __launch_bounds__(256) void bulk_tile(RdnaAttention in, float * partial, float * stats) {
+-    constexpr int    W = 8, T = 32, shared_d = 128;
++    constexpr int W = 8, T = 32, span = 4;
++    constexpr int shared_d = tuned ? 144 : 128;
+     constexpr int    queries   = W * 16;
+     constexpr int    fragments = T / 16;
+     __shared__ H     data[T * stride], query[shared_d ? queries : 1][shared_d ? shared_d + 8 : 1];
+-    __shared__ H     probability[reg_probability ? 1 : W][reg_probability ? 1 : 16][reg_probability ? 1 : T + 8];
++    __shared__ H     probability[reg_probability ? 1 : W][reg_probability ? 1 : 16][reg_probability ? 1 : T + (tuned ? 4 : 8)];
+     __shared__ float factors[W][16];
+     const int        lane = threadIdx.x % 32, wave = threadIdx.x / 32, col = lane % 16;
+     const int        kvh = blockIdx.x % kv_heads, group = blockIdx.x / kv_heads, split = blockIdx.y, splits = gridDim.y;
+@@ -34,6 +104,9 @@
+     F8        acc[D / 16]{};
+     float     mx = -INFINITY, denom = 0;
+     const int tiles = (in.n + T - 1) / T;
++    int first_head = group * queries + wave * 16;
++    bool clear_partition = tuned && zero_mask_span(in, first_head, split * tiles / splits * T,
++                                                            (split + 1) * tiles / splits * T);
+     for (int start = (split * tiles / splits) * T; start < ((split + 1) * tiles / splits) * T; start += T) {
+         expand<true, T, W * 32>(in.k, data, start, in.n, kvh, in.k_token, in.k_head);
+         __syncthreads();
+@@ -52,20 +125,31 @@
+             }
+         }
+         float next = mx;
+-#pragma unroll
+-        for (int s = 0; s < fragments; ++s) {
+-#pragma unroll
+-            for (int j = 0; j < 8; ++j) {
+-                const int   t    = start + 16 * s + 2 * j + lane / 16;
+-                const float bias = (t < in.n && qi < in.nq) ?
+-                                       (in.mask ? float(in.mask[size_t(qi) * in.mask_stride + t]) :
+-                                                  (t <= in.n - in.nq + qi ? 0.f : -INFINITY)) :
+-                                       -INFINITY;
+-                scores[s][j]     = scores[s][j] * in.scale + bias;
+-                next             = fmaxf(next, scores[s][j]);
+-            }
+-        }
+-        next                    = fmaxf(next, __shfl_xor(next, 16));
++        if (tuned && clear_partition && start + T <= in.n) {
++#pragma unroll
++            for (int f = 0; f < fragments; ++f) {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    scores[f][j] *= in.scale;
++                    next = fmaxf(next, scores[f][j]);
++                }
++            }
++        } else {
++#pragma unroll
++            for (int s = 0; s < fragments; ++s) {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    const int   t    = start + 16 * s + 2 * j + lane / 16;
++                    const float bias = (t < in.n && qi < in.nq) ?
++                                           (in.mask ? float(in.mask[size_t(qi) * in.mask_stride + t]) :
++                                                      (t <= in.n - in.nq + qi ? 0.f : -INFINITY)) :
++                                           -INFINITY;
++                    scores[s][j]     = scores[s][j] * in.scale + bias;
++                    next             = fmaxf(next, scores[s][j]);
++                }
++            }
++        }
++        next                    = fmaxf(next, bulk_peer<tuned>(next));
+         const float factor      = isfinite(next) ? expf(mx - next) : 0.f;
+         const bool  needs_scale = !__all(factor == 1.f);
+         H16         prob_frag[reg_probability ? fragments : 1];
+@@ -93,13 +177,16 @@
+                 sum += p;
+             }
+         }
+-        denom = denom * factor + (sum + __shfl_xor(sum, 16));
++        denom = denom * factor + (sum + bulk_peer<tuned>(sum));
+         mx    = next;
+         if (lane < 16) {
+             factors[wave][col] = factor;
+         }
+         __syncthreads();
+-        expand<false, T, W * 32>(in.v, data, start, in.n, kvh, in.v_token, in.v_head);
++        if constexpr (!tuned)
++            expand<false, T, W * 32>(in.v, data, start, in.n, kvh, in.v_token, in.v_head);
++        else
++            expand_value_tile<span>(in, data, start, kvh);
+         __syncthreads();
+ #pragma unroll
+         for (int d = 0; d < D; d += 16) {
+@@ -114,8 +201,14 @@
+             for (int s = 0; s < fragments; ++s) {
+                 H16 v;
+ #pragma unroll
+-                for (int j = 0; j < 16; ++j) {
+-                    v[j] = data[(s * 16 + j) * stride + d + col];
++                for (int j = 0; j < 16; j += (tuned ? span : 1)) {
++                    if constexpr (!tuned) v[j] = data[(s * 16 + j) * stride + d + col];
++                    else {
++                        using Segment = H __attribute__((ext_vector_type(span)));
++                        Segment segment = load<Segment>(data + value_offset<span>(s * 16 + j, d + col));
++#pragma unroll
++                        for (int k = 0; k < span; ++k) v[j + k] = segment[k];
++                    }
+                 }
+                 H16 weights;
+                 if constexpr (reg_probability) {
+@@ -172,9 +265,9 @@
+     }
+ }
+ 
+-template <bool precise, bool reg_probability>
++template <bool precise, bool reg_probability, bool tuned = false>
+ void run_bulk_tile(RdnaAttention in, float * partial, float * stats, int splits, hipStream_t stream) {
+     constexpr int waves  = 8;
+     const int     groups = (in.nq * sharing + waves * 16 - 1) / (waves * 16);
+-    bulk_tile<precise, reg_probability><<<dim3(groups * kv_heads, splits), waves * 32, 0, stream>>>(in, partial, stats);
+-}
++    bulk_tile<precise, reg_probability, tuned><<<dim3(groups * kv_heads, splits), waves * 32, 0, stream>>>(in, partial, stats);
++}

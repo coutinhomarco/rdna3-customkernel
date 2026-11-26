@@ -12,6 +12,7 @@ case "${2:-score}" in
     wave-mask) macro=RDNA_MASK_BENCH; shape=(-DRDNA_BULK_BENCH) ;;
     combined-tiles) macro=RDNA_COMBO_BENCH; shape=(-DRDNA_BULK_BENCH) ;;
     query-storage) macro=RDNA_STORAGE_BENCH; shape=(-DRDNA_BULK_BENCH) ;;
+    workgroup-order) macro=RDNA_ORDER_BENCH; shape=(-DRDNA_BULK_BENCH) ;;
     *) exit 2 ;;
 esac
 # Build the same sources as the serving backend with runtime selection enabled for the benchmark.
