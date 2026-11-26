@@ -1,0 +1,122 @@
+[
+  {
+    "n": 4099,
+    "queries": 129,
+    "head_major": false,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      0.577886,
+      0.5548865000000001,
+      0.5610660000000001,
+      0.5522665,
+      0.5684465000000001,
+      0.5666465
+    ]
+  },
+  {
+    "n": 4099,
+    "queries": 129,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      0.620607,
+      0.6381675,
+      0.6179675,
+      0.578567,
+      0.602507,
+      0.600707
+    ]
+  },
+  {
+    "n": 8448,
+    "queries": 256,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      1.610259,
+      1.6380180000000002,
+      1.6333185000000001,
+      1.598678,
+      1.618858,
+      1.597259
+    ]
+  },
+  {
+    "n": 32768,
+    "queries": 256,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      5.712425,
+      5.934648,
+      5.7937265,
+      5.751286,
+      5.7237655,
+      5.7983265
+    ]
+  },
+  {
+    "n": 123136,
+    "queries": 256,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      17.861727,
+      17.4685625,
+      17.675803000000002,
+      17.545502499999998,
+      17.440801999999998,
+      17.6888635
+    ]
+  },
+  {
+    "n": 131072,
+    "queries": 256,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      22.078457,
+      21.433508,
+      21.502947499999998,
+      21.4866085,
+      21.425407999999997,
+      21.805352499999998
+    ]
+  },
+  {
+    "n": 63232,
+    "queries": 512,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      17.734768,
+      17.6950835,
+      17.891868000000002,
+      17.813966,
+      17.654124,
+      17.7786855
+    ]
+  },
+  {
+    "n": 65536,
+    "queries": 512,
+    "head_major": false,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      20.935921,
+      20.8141405,
+      20.899879,
+      20.8570605,
+      20.697279,
+      20.8067595
+    ]
+  }
+]

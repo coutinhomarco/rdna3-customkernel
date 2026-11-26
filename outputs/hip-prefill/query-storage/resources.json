@@ -1,0 +1,66 @@
+{
+  "_ZN12_GLOBAL__N_19bulk_tileILb0ELb0ELi5ELi4ELi1EEEv13RdnaAttentionPfS2_": {
+    "group_segment_fixed_size": 62464,
+    "private_segment_fixed_size": 0,
+    "vgpr_count": 255,
+    "vgpr_spill_count": 0,
+    "sgpr_count": 45,
+    "wavefront_size": 32
+  },
+  "_ZN12_GLOBAL__N_19bulk_tileILb0ELb0ELi5ELi4ELi2EEEv13RdnaAttentionPfS2_": {
+    "group_segment_fixed_size": 62464,
+    "private_segment_fixed_size": 0,
+    "vgpr_count": 249,
+    "vgpr_spill_count": 0,
+    "sgpr_count": 45,
+    "wavefront_size": 32
+  },
+  "_ZN12_GLOBAL__N_19bulk_tileILb0ELb0ELi5ELi4ELi3EEEv13RdnaAttentionPfS2_": {
+    "group_segment_fixed_size": 62464,
+    "private_segment_fixed_size": 0,
+    "vgpr_count": 234,
+    "vgpr_spill_count": 0,
+    "sgpr_count": 45,
+    "wavefront_size": 32
+  },
+  "_ZN12_GLOBAL__N_19bulk_tileILb0ELb0ELi5ELi4ELi4EEEv13RdnaAttentionPfS2_": {
+    "group_segment_fixed_size": 65536,
+    "private_segment_fixed_size": 0,
+    "vgpr_count": 255,
+    "vgpr_spill_count": 0,
+    "sgpr_count": 45,
+    "wavefront_size": 32
+  },
+  "_ZN12_GLOBAL__N_19bulk_tileILb0ELb0ELi5ELi4ELi5EEEv13RdnaAttentionPfS2_": {
+    "group_segment_fixed_size": 65536,
+    "private_segment_fixed_size": 0,
+    "vgpr_count": 249,
+    "vgpr_spill_count": 0,
+    "sgpr_count": 45,
+    "wavefront_size": 32
+  },
+  "_ZN12_GLOBAL__N_19bulk_tileILb0ELb0ELi5ELi4ELi0EEEv13RdnaAttentionPfS2_": {
+    "group_segment_fixed_size": 62464,
+    "private_segment_fixed_size": 40,
+    "vgpr_count": 256,
+    "vgpr_spill_count": 9,
+    "sgpr_count": 45,
+    "wavefront_size": 32
+  },
+  "_ZN12_GLOBAL__N_19attentionILi8ELi1EEEv13RdnaAttentionPfS2_i": {
+    "group_segment_fixed_size": 28864,
+    "private_segment_fixed_size": 0,
+    "vgpr_count": 132,
+    "vgpr_spill_count": 0,
+    "sgpr_count": 40,
+    "wavefront_size": 32
+  },
+  "_ZN12_GLOBAL__N_19attentionILi16ELi2EEEv13RdnaAttentionPfS2_i": {
+    "group_segment_fixed_size": 40832,
+    "private_segment_fixed_size": 0,
+    "vgpr_count": 115,
+    "vgpr_spill_count": 0,
+    "sgpr_count": 39,
+    "wavefront_size": 32
+  }
+}

@@ -1,0 +1,122 @@
+[
+  {
+    "n": 4099,
+    "queries": 129,
+    "head_major": false,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      0.643528,
+      0.581707,
+      0.6015680000000001,
+      0.6361479999999999,
+      0.598328,
+      0.6035075
+    ]
+  },
+  {
+    "n": 4099,
+    "queries": 129,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      0.626728,
+      0.617648,
+      0.6487685,
+      0.6301885,
+      0.6332685,
+      0.656969
+    ]
+  },
+  {
+    "n": 8448,
+    "queries": 256,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      1.794864,
+      1.740743,
+      1.7787025,
+      1.8216445,
+      1.726303,
+      1.762883
+    ]
+  },
+  {
+    "n": 32768,
+    "queries": 256,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      5.699394,
+      5.997599,
+      6.11022,
+      5.6023135,
+      5.849877,
+      6.092420000000001
+    ]
+  },
+  {
+    "n": 123136,
+    "queries": 256,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      19.92646,
+      18.714264,
+      19.083987,
+      19.832179,
+      18.6466635,
+      19.0393085
+    ]
+  },
+  {
+    "n": 131072,
+    "queries": 256,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      21.182035,
+      22.1122275,
+      23.052038,
+      21.1678155,
+      22.0891275,
+      22.912278
+    ]
+  },
+  {
+    "n": 63232,
+    "queries": 512,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": true,
+    "median_gpu_ms": [
+      20.200962,
+      19.08457,
+      19.552916,
+      20.168642,
+      19.1171515,
+      19.534654500000002
+    ]
+  },
+  {
+    "n": 65536,
+    "queries": 512,
+    "head_major": false,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      20.964331,
+      21.717457500000002,
+      22.783507,
+      20.9599315,
+      21.835738999999997,
+      22.8129085
+    ]
+  }
+]

@@ -1,0 +1,5 @@
+# Softmax from WMMA score fragments
+
+The fused kernel consumes both 16-key score fragments in their producer wave and uses the original FP32 denominator reduction order. Other variants skip multiplication by one or omit redundant barriers at partition boundaries. The control for this screen is mode 5 of the [wave32 softmax experiment](../softmax/README.md). Apply the [experimental patch](fragment.patch) after its score patch, then use that experiment’s build and screen commands.
+
+All five variants matched the control across all 36 fixtures. For five queries at 128,032 keys, the producer-wave fusion took 0.958 ms versus 0.806 ms for the control. Skipping unit factors took 0.806 ms. Omitting boundary barriers took 0.802 ms. These results favored keeping the score work distributed across waves. Modes 1 and 3 use the producer-wave fusion. Modes 2, 3 and 5 skip unit factors. Modes 4 and 5 adjust boundary barriers. [Operator medians](operator-summary.json) · [Output hashes](operator-runs.json.gz) · [gfx1100 compiler resources](resources.json)

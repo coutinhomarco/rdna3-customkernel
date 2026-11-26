@@ -1,0 +1,238 @@
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -99,9 +99,12 @@
+     // Padding changes the LDS bank used by consecutive row starts.
+     // Two 16-row WMMA tiles share each dequantized K/V tile in verification.
+     __shared__ H values[tile * stride], query[Q][D + padding];
+-    constexpr bool native = mode == 1 || mode == 3 || mode == 5;
+-    constexpr bool padded = mode == 2 || mode == 3 || mode == 5;
+-    constexpr bool carry = mode == 4 || mode == 5;
++    constexpr bool native = true;
++    constexpr bool padded = true;
++    constexpr bool carry = true;
++    constexpr bool fused = mode == 1 || mode == 3;
++    constexpr bool skip_scale = mode == 2 || mode == 3 || mode == 5;
++    constexpr bool boundary = mode == 4 || mode == 5;
+     __shared__ float scores[Q][tile + (padded ? 1 : 0)];
+     __shared__ H prob[Q][tile + padding];
+     __shared__ float running_max[Q], running_sum[Q], old_weight[Q];
+@@ -129,68 +132,118 @@
+         running_max[tid] = -INFINITY;
+         running_sum[tid] = 0;
+     }
+-    __syncthreads();
++    if constexpr (!boundary) __syncthreads();
++    float fragment_max = -INFINITY, fragment_sum = 0.f;
+     F8 acc[Q / waves]{};
+     for (int start = first; start < end; start += tile) {
+         expand<true, tile, threads>(in.k, values, start, n, kvhead, in.k_token, in.k_head);
+         __syncthreads();
+-        for (int task = wave; task < G * (tile / 16); task += waves) {
+-            int g = task / (tile / 16), piece = task % (tile / 16);
+-            F8 dot{};
+-#pragma unroll
+-            for (int d = 0; d < D; d += 16) {
+-                H16 a = load<H16>(values + (piece * 16 + col) * stride + d);
+-                H16 b = load<H16>(&query[g * 16 + col][d]);
+-                dot = mma(a, b, dot);
+-            }
+-            int qi = (group * Q + g * 16 + col) / sharing;
+-#pragma unroll
+-            for (int j = 0; j < 8; ++j) {
+-                int token = piece * 16 + 2 * j + lane / 16;
+-                float bias = -INFINITY;
+-                if (start + token < n && qi < nq) {
+-                    bias = in.mask ? float(in.mask[qi * in.mask_stride + start + token])
+-                                   : (start + token <= n - nq + qi ? 0.f : -INFINITY);
+-                }
+-                scores[g * 16 + col][token] = dot[j] * in.scale + bias;
+-            }
+-        }
+-        __syncthreads();
+-        for (int h = wave; h < Q; h += waves) {
+-            float previous = carry ? local_max[h / waves] : running_max[h];
+-            float mx = previous;
+-            for (int j = lane; j < tile; j += 32)
+-                mx = fmaxf(mx, scores[h][j]);
+-            if constexpr (native) {
+-                mx = score_reduce<true>(mx);
+-            } else {
+-#pragma unroll
+-                for (int delta = 16; delta; delta /= 2)
+-                    mx = fmaxf(mx, __shfl_xor(mx, delta));
+-            }
+-            float factor = isfinite(mx) ? expf(previous - mx) : 0.0f;
+-            float sum = 0;
+-            for (int j = lane; j < tile; j += 32) {
+-                float p = isfinite(mx) ? expf(scores[h][j] - mx) : 0.0f;
+-                prob[h][j] = H(p);
+-                sum += p;
+-            }
+-            if constexpr (native) {
+-                sum = score_reduce<false>(sum);
+-            } else {
+-#pragma unroll
+-                for (int delta = 16; delta; delta /= 2)
+-                    sum += __shfl_xor(sum, delta);
+-            }
+-            if constexpr (carry) {
+-                local_max[h / waves] = mx;
+-                local_sum[h / waves] = local_sum[h / waves] * factor + sum;
+-            }
+-            if (lane == 0) {
+-                old_weight[h] = factor;
+-                if constexpr (!carry) {
+-                    running_sum[h] = running_sum[h] * factor + sum;
+-                    running_max[h] = mx;
++        if constexpr (fused) {
++            if (wave < G) {
++                F8 dots[2]{};
++#pragma unroll
++                for (int d = 0; d < D; d += 16) {
++                    H16 q = load<H16>(&query[wave * 16 + col][d]);
++#pragma unroll
++                    for (int f = 0; f < 2; ++f)
++                        dots[f] = mma(load<H16>(values + (16 * f + col) * stride + d), q, dots[f]);
++                }
++                int row = wave * 16 + col, qi = (group * Q + row) / sharing;
++                float next = fragment_max;
++#pragma unroll
++                for (int f = 0; f < 2; ++f) {
++#pragma unroll
++                    for (int j = 0; j < 8; ++j) {
++                        int t = start + f * 16 + 2 * j + lane / 16;
++                        float bias = -INFINITY;
++                        if (t < n && qi < nq)
++                            bias = in.mask ? float(in.mask[size_t(qi) * in.mask_stride + t])
++                                           : (t <= n - nq + qi ? 0.f : -INFINITY);
++                        dots[f][j] = dots[f][j] * in.scale + bias;
++                        next = fmaxf(next, dots[f][j]);
++                    }
++                }
++                next = fmaxf(next, score_peer<16>(next));
++                float factor = isfinite(next) ? expf(fragment_max - next) : 0.f;
++                F8 sums{};
++#pragma unroll
++                for (int f = 0; f < 2; ++f) {
++#pragma unroll
++                    for (int j = 0; j < 8; ++j) {
++                        float p = isfinite(next) ? expf(dots[f][j] - next) : 0.f;
++                        prob[row][16 * f + 2 * j + lane / 16] = H(p);
++                        sums[j] += p;
++                    }
++                }
++                // Reproduce the reference XOR tree in token order. The other
++                // half-wave supplies the odd or even tokens of this query.
++#pragma unroll
++                for (int step = 4; step; step /= 2)
++                    for (int j = 0; j < step; ++j) sums[j] += sums[j + step];
++                fragment_sum = fragment_sum * factor + (sums[0] + score_peer<16>(sums[0]));
++                fragment_max = next;
++                if (lane < 16) old_weight[row] = factor;
++            }
++            __syncthreads(); // The value expansion overwrites the key tile.
++        } else {
++            for (int task = wave; task < G * (tile / 16); task += waves) {
++                int g = task / (tile / 16), piece = task % (tile / 16);
++                F8 dot{};
++#pragma unroll
++                for (int d = 0; d < D; d += 16) {
++                    H16 a = load<H16>(values + (piece * 16 + col) * stride + d);
++                    H16 b = load<H16>(&query[g * 16 + col][d]);
++                    dot = mma(a, b, dot);
++                }
++                int qi = (group * Q + g * 16 + col) / sharing;
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    int token = piece * 16 + 2 * j + lane / 16;
++                    float bias = -INFINITY;
++                    if (start + token < n && qi < nq) {
++                        bias = in.mask ? float(in.mask[qi * in.mask_stride + start + token])
++                                       : (start + token <= n - nq + qi ? 0.f : -INFINITY);
++                    }
++                    scores[g * 16 + col][token] = dot[j] * in.scale + bias;
++                }
++            }
++            __syncthreads();
++            for (int h = wave; h < Q; h += waves) {
++                float previous = carry ? local_max[h / waves] : running_max[h];
++                float mx = previous;
++                for (int j = lane; j < tile; j += 32)
++                    mx = fmaxf(mx, scores[h][j]);
++                if constexpr (native) {
++                    mx = score_reduce<true>(mx);
++                } else {
++#pragma unroll
++                    for (int delta = 16; delta; delta /= 2)
++                        mx = fmaxf(mx, __shfl_xor(mx, delta));
++                }
++                float factor = isfinite(mx) ? expf(previous - mx) : 0.0f;
++                float sum = 0;
++                for (int j = lane; j < tile; j += 32) {
++                    float p = isfinite(mx) ? expf(scores[h][j] - mx) : 0.0f;
++                    prob[h][j] = H(p);
++                    sum += p;
++                }
++                if constexpr (native) {
++                    sum = score_reduce<false>(sum);
++                } else {
++#pragma unroll
++                    for (int delta = 16; delta; delta /= 2)
++                        sum += __shfl_xor(sum, delta);
++                }
++                if constexpr (carry) {
++                    local_max[h / waves] = mx;
++                    local_sum[h / waves] = local_sum[h / waves] * factor + sum;
++                }
++                if (lane == 0) {
++                    old_weight[h] = factor;
++                    if constexpr (!carry) {
++                        running_sum[h] = running_sum[h] * factor + sum;
++                        running_max[h] = mx;
++                    }
+                 }
+             }
+         }
+@@ -201,8 +254,10 @@
+             int pos = b * waves + wave, g = pos / 16, d = (pos % 16) * 16 + col;
+             F8 a = acc[b];
+ #pragma unroll
+-            for (int j = 0; j < 8; ++j)
+-                a[j] *= old_weight[g * 16 + 2 * j + lane / 16];
++            for (int j = 0; j < 8; ++j) {
++                float factor = old_weight[g * 16 + 2 * j + lane / 16];
++                if (!skip_scale || factor != 1.f) a[j] *= factor;
++            }
+ #pragma unroll
+             for (int t = 0; t < tile; t += 16) {
+                 H16 weights = load<H16>(&prob[g * 16 + col][t]);
+@@ -214,9 +269,17 @@
+             }
+             acc[b] = a;
+         }
+-        __syncthreads();
+-    }
+-    if constexpr (carry) {
++        if (!boundary || start + tile < end) __syncthreads();
++    }
++    if constexpr (fused) {
++        int h = group * Q + wave * 16 + col;
++        if (wave < G && lane < 16 && h < nq * sharing) {
++            int head = h / sharing * heads + kvhead * sharing + h % sharing;
++            size_t idx = size_t(head) * splits + split;
++            stats[2 * idx] = fragment_max;
++            stats[2 * idx + 1] = fragment_sum;
++        }
++    } else if constexpr (carry) {
+ #pragma unroll
+         for (int r = 0; r < Q / waves; ++r) {
+             int h = group * Q + r * waves + wave;
+@@ -297,7 +360,7 @@
+     int mode = score_bench_mode;
+ #else
+     static const int mode = [] {
+-        const char *v = std::getenv("GGML_RDNA3_SCORE");
++        const char *v = std::getenv("GGML_RDNA3_FRAGMENT_SCORE");
+         return v && v[0] >= '1' && v[0] <= '5' && !v[1] ? int(v[0] - '0') : 0;
+     }();
+ #endif

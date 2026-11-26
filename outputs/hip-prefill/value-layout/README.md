@@ -1,0 +1,7 @@
+# Q4_0 value tile layout for prompt attention
+
+The packed Q4_0 cache stays in its original format. The workgroup changes the layout of the dequantized tile in shared memory so each WMMA input fragment can read consecutive tokens. Modes 1–4 store runs of 2, 4, 8 and 16 half values. Mode 5 exchanges values between neighboring wave lanes so each producer can write a packed pair into a four-token run. AMD documents the register fragment mapping and half-wave replication used for this implementation. [AMD RDNA 3 WMMA guide](https://gpuopen.com/learn/wmma_on_rdna3/) · [Source patch](layouts.patch)
+
+Five candidates preserved every FP32 output in eight complete-operator fixtures. At 123,136 keys and 256 queries with implicit causal masking, paired stores reduced the median from 19.12 to 17.92 ms. With 131,072 keys and a finite bias mask with holes, they reduced it from 21.34 to 20.63 ms. The 16-token layout with scalar producers took 29.65 and 31.66 ms. [Operator medians](operator-summary.json) · [Complete hashes and timings](operator-runs.json.gz) · [Compiler resources](resources.json)
+
+Apply the patch to context-tuned v2. Use the [operator build script](../../decode-attention/softmax/build.sh) with the second argument `value-layout`, then run `LD_PRELOAD=/usr/lib/libjemalloc.so.2 python3 screen.py --bench /tmp/value-op/bench --out /tmp/value-run`. Each of the 13 interleaved visits has three warmups and nine timed operators.

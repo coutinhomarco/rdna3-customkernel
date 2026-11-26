@@ -1,0 +1,122 @@
+[
+  {
+    "n": 4099,
+    "queries": 129,
+    "head_major": false,
+    "bias": false,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      0.636488,
+      0.587348,
+      0.6075280000000001,
+      0.6776695,
+      0.851131,
+      0.590708
+    ]
+  },
+  {
+    "n": 4099,
+    "queries": 129,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      0.629689,
+      0.6120085,
+      0.6163485,
+      0.69335,
+      0.8806525000000001,
+      0.5965285
+    ]
+  },
+  {
+    "n": 8448,
+    "queries": 256,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      1.749505,
+      1.7565845,
+      1.756685,
+      1.9569874999999999,
+      2.484355,
+      1.653804
+    ]
+  },
+  {
+    "n": 32768,
+    "queries": 256,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      5.77196,
+      5.9477395,
+      5.890241,
+      6.4010875,
+      8.4605955,
+      5.542196
+    ]
+  },
+  {
+    "n": 123136,
+    "queries": 256,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      19.116182,
+      18.641154999999998,
+      18.8924995,
+      21.3989335,
+      29.651086999999997,
+      17.917985
+    ]
+  },
+  {
+    "n": 131072,
+    "queries": 256,
+    "head_major": true,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      21.339493,
+      21.298112,
+      21.426732,
+      23.823125,
+      31.661713499999998,
+      20.6308835
+    ]
+  },
+  {
+    "n": 63232,
+    "queries": 512,
+    "head_major": true,
+    "bias": false,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      19.404224,
+      18.9712785,
+      19.341324,
+      22.028999,
+      29.754288000000003,
+      18.381850999999997
+    ]
+  },
+  {
+    "n": 65536,
+    "queries": 512,
+    "head_major": false,
+    "bias": true,
+    "explicit_causal": false,
+    "median_gpu_ms": [
+      21.044724,
+      20.663000500000003,
+      20.921242499999998,
+      23.6976795,
+      31.6678285,
+      20.170703
+    ]
+  }
+]

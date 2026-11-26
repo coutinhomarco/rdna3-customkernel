@@ -1,0 +1,146 @@
+--- a/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
++++ b/ggml/src/ggml-hip/rdna3/tile-prefill.cuh
+@@ -1,7 +1,53 @@
++// A tile holds adjacent token halves for each value dimension. The Q4_0
++// block format in global memory stays identical for every layout.
++template <int span> __device__ inline int value_offset(int t, int d) {
++    return (t / span) * D * span + d * span + t % span;
++}
++
++template <int span, bool pairs>
++__device__ inline void write_value4(H *data, H4 v, int t, int d) {
++    if constexpr (pairs) {
++        bool odd = t & 1;
++        H2 own = odd ? v.zw : v.xy;
++        H2 send = odd ? v.xy : v.zw;
++        H2 peer = __builtin_bit_cast(H2, __shfl_xor(__builtin_bit_cast(unsigned, send), 1));
++#pragma unroll
++        for (int j = 0; j < 2; ++j) {
++            H2 vertical = odd ? H2{peer[j], own[j]} : H2{own[j], peer[j]};
++            __builtin_memcpy(data + value_offset<span>(t & ~1, d + (odd ? 2 : 0) + j),
++                             &vertical, sizeof(vertical));
++        }
++    } else {
++#pragma unroll
++        for (int j = 0; j < 4; ++j)
++            data[value_offset<span>(t, d + j)] = v[j];
++    }
++}
++
++template <int span, bool pairs>
++__device__ inline void expand_value_tile(RdnaAttention in, H *data, int start, int head) {
++    for (int i = threadIdx.x; i < 32 * 32; i += 256) {
++        int t = pairs ? i / 64 * 2 + i % 2 : i / 32;
++        int piece = pairs ? i / 2 % 32 : i % 32;
++        int block = piece / 4, j = piece % 4 * 4;
++        H4 lo{}, hi{};
++        if (start + t < in.n) {
++            const uint8_t *p = in.v + size_t(start + t) * in.v_token + head * in.v_head + block * 18;
++            H scale = load<H>(p);
++            unsigned packed = load<unsigned>(p + 2 + j);
++            lo = unpack4<8>(packed & 0x0f0f0f0fu, scale);
++            hi = unpack4<8>((packed >> 4) & 0x0f0f0f0fu, scale);
++        }
++        write_value4<span, pairs>(data, lo, t, block * 32 + j);
++        write_value4<span, pairs>(data, hi, t, block * 32 + 16 + j);
++    }
++}
++
+ // Score several consecutive WMMA key tiles before updating the online softmax.
+ // A configurable fraction of each query resides in LDS to bound register spills.
+-template <bool precise, bool reg_probability>
++template <bool precise, bool reg_probability, int layout = 0>
+ __global__ __launch_bounds__(256) void bulk_tile(RdnaAttention in, float * partial, float * stats) {
++    constexpr int span = layout == 1 ? 2 : layout == 2 || layout == 5 ? 4 : layout == 3 ? 8 : 16;
+     constexpr int    W = 8, T = 32, shared_d = 128;
+     constexpr int    queries   = W * 16;
+     constexpr int    fragments = T / 16;
+@@ -99,7 +145,10 @@
+             factors[wave][col] = factor;
+         }
+         __syncthreads();
+-        expand<false, T, W * 32>(in.v, data, start, in.n, kvh, in.v_token, in.v_head);
++        if constexpr (layout == 0)
++            expand<false, T, W * 32>(in.v, data, start, in.n, kvh, in.v_token, in.v_head);
++        else
++            expand_value_tile<span, layout == 5>(in, data, start, kvh);
+         __syncthreads();
+ #pragma unroll
+         for (int d = 0; d < D; d += 16) {
+@@ -114,8 +163,14 @@
+             for (int s = 0; s < fragments; ++s) {
+                 H16 v;
+ #pragma unroll
+-                for (int j = 0; j < 16; ++j) {
+-                    v[j] = data[(s * 16 + j) * stride + d + col];
++                for (int j = 0; j < 16; j += (layout ? span : 1)) {
++                    if constexpr (layout == 0) v[j] = data[(s * 16 + j) * stride + d + col];
++                    else {
++                        using Segment = H __attribute__((ext_vector_type(span)));
++                        Segment segment = load<Segment>(data + value_offset<span>(s * 16 + j, d + col));
++#pragma unroll
++                        for (int k = 0; k < span; ++k) v[j + k] = segment[k];
++                    }
+                 }
+                 H16 weights;
+                 if constexpr (reg_probability) {
+@@ -172,9 +227,9 @@
+     }
+ }
+ 
+-template <bool precise, bool reg_probability>
++template <bool precise, bool reg_probability, int layout = 0>
+ void run_bulk_tile(RdnaAttention in, float * partial, float * stats, int splits, hipStream_t stream) {
+     constexpr int waves  = 8;
+     const int     groups = (in.nq * sharing + waves * 16 - 1) / (waves * 16);
+-    bulk_tile<precise, reg_probability><<<dim3(groups * kv_heads, splits), waves * 32, 0, stream>>>(in, partial, stats);
+-}
++    bulk_tile<precise, reg_probability, layout><<<dim3(groups * kv_heads, splits), waves * 32, 0, stream>>>(in, partial, stats);
++}
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -227,6 +227,9 @@
+ #include "ordered-merge.cuh"
+ #include "prefill.cuh"
+ #include "tile-prefill.cuh"
++#ifdef RDNA_VALUE_BENCH
++int value_mode;
++#endif
+ 
+ template <int waves, int G>
+ void launch(RdnaAttention in, float *partial, float *stats, int splits, int repeats, hipStream_t stream) {
+@@ -242,8 +245,24 @@
+         const int splits = rdna_split_count(in.n, in.nq);
+         if (rdna_prefill_mode() == 3)
+             dispatch_prefill<16, false>(in, partial, stats, splits, stream);
+-        else if (rdna_prefill_mode() == 12)
+-            run_bulk_tile<false,false>(in, partial, stats, splits, stream);
++        else if (rdna_prefill_mode() == 12) {
++#ifdef RDNA_VALUE_BENCH
++            int layout = value_mode;
++#else
++            static const int layout = [] {
++                const char *v = std::getenv("GGML_RDNA3_VALUE_LAYOUT");
++                return v && v[0] >= '1' && v[0] <= '5' && !v[1] ? v[0] - '0' : 0;
++            }();
++#endif
++            switch (layout) {
++                case 1: run_bulk_tile<false, false, 1>(in, partial, stats, splits, stream); break;
++                case 2: run_bulk_tile<false, false, 2>(in, partial, stats, splits, stream); break;
++                case 3: run_bulk_tile<false, false, 3>(in, partial, stats, splits, stream); break;
++                case 4: run_bulk_tile<false, false, 4>(in, partial, stats, splits, stream); break;
++                case 5: run_bulk_tile<false, false, 5>(in, partial, stats, splits, stream); break;
++                default: run_bulk_tile<false, false>(in, partial, stats, splits, stream); break;
++            }
++        }
+         else if (rdna_prefill_mode() == 17)
+             run_bulk_tile<true,false>(in, partial, stats, splits, stream);
+         else if (rdna_prefill_mode() == 18)
+@@ -283,3 +302,7 @@
+     }
+     return hipGetLastError();
+ }
++
++#ifdef RDNA_VALUE_BENCH
++void rdna_set_score_bench(int mode) { value_mode = mode; }
++#endif
