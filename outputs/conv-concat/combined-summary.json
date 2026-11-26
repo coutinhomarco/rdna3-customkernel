@@ -1,0 +1,48 @@
+{
+  "64": {
+    "v2": {
+      "fresh_tokens": 63200,
+      "fresh_seconds": 85.032549,
+      "input_tok_s": 743.2448014700818,
+      "coding_tok_s": 86.20038289997244,
+      "copy_tok_s": 98.62671467658157
+    },
+    "attention": {
+      "fresh_tokens": 63200,
+      "fresh_seconds": 82.675806,
+      "input_tok_s": 764.4316161852719,
+      "coding_tok_s": 86.10914245216159,
+      "copy_tok_s": 98.88239032988275
+    },
+    "both": {
+      "fresh_tokens": 63200,
+      "fresh_seconds": 82.680345,
+      "input_tok_s": 764.3896502850829,
+      "coding_tok_s": 87.16732661539888,
+      "copy_tok_s": 99.92307943506763
+    }
+  },
+  "128": {
+    "v2": {
+      "fresh_tokens": 128000,
+      "fresh_seconds": 223.793805,
+      "input_tok_s": 571.9550637248426,
+      "coding_tok_s": 75.22165635611995,
+      "copy_tok_s": 86.0917754050343
+    },
+    "attention": {
+      "fresh_tokens": 128000,
+      "fresh_seconds": 212.90013000000002,
+      "input_tok_s": 601.220863510041,
+      "coding_tok_s": 76.18832723791894,
+      "copy_tok_s": 87.08454904234831
+    },
+    "both": {
+      "fresh_tokens": 128000,
+      "fresh_seconds": 213.02927400000002,
+      "input_tok_s": 600.8563874653208,
+      "coding_tok_s": 77.01935924539615,
+      "copy_tok_s": 88.06348567339786
+    }
+  }
+}

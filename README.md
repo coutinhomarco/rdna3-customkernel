@@ -2,6 +2,8 @@
 
 This repository contains the Vulkan prefill experiments and native HIP prefill and decode kernels for Qwen3.8-27B UD-IQ4_XS on an AMD Radeon RX 7900 XT. The source patches target llama.cpp commit `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`. Measurements use a Q4_K_M DFlash2 draft, Q5_0 keys and Q4_0 values.
 
+The [combined attention and convolution build](outputs/conv-concat/README.md) reached **764.4 prompt, 87.17 coding and 99.92 exact-copy tok/s at 64K**, and **600.9 prompt, 77.02 coding and 88.06 exact-copy tok/s at 128K** on the 253 W profile. Both windows passed 290 primary coding cases, 189 held-out cases and all eight thinking-enabled structured questions. [Installation](outputs/conv-concat/README.md#run-both-kernels) · [Fresh serving measurements](outputs/conv-concat/combined-summary.json) · [Counterbalanced generation trials](outputs/conv-concat/serving-summary.json)
+
 The [long-context attention build](outputs/long-context-attention/README.md) processed 63,200 fresh tokens at 764.4 tok/s and 128,000 at 601.2 tok/s on the 253 W profile. The contemporaneous v2 controls reached 743.2 and 572.0 tok/s. Both windows passed the same primary, held-out, copy and thinking-enabled checks. [Fresh prompt and generation results](outputs/long-context-attention/summary.json) · [Profile by prompt depth](outputs/gpu-profile/prompt-depth/README.md)
 
 | Context window | Fresh input, original Vulkan → combined HIP | Coding output, Vulkan → HIP | Exact-copy output, Vulkan → HIP |
