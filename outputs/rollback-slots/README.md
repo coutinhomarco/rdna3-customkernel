@@ -47,6 +47,17 @@ python3 outputs/long-context-attention/install.py --with-shared-slots /tmp/rdna3
 
 Use `65536` for the 64K window. To repeat the control on the same binary, set `LLAMA_SHARE_RS_SLOTS=0`. The installer verifies the host-library delta against its base and reconstructed SHA-256 digests. To rebuild from source, apply the patch to the combined llama.cpp checkout at revision `e6d624b9a4b95c6b52f5ca384d70b75581f9821a` and rebuild the `llama` target. The graph-input header changes, so compilation must include translation units that depend on it. [Package identities](package.json) · [Base build and prerequisites](../conv-concat/README.md)
 
+## Interactive 64K coding with omp-local
+
+On Marco's workstation the verified shared-index package is installed under `~/.local/share/rdna3-customkernel/shared-slots`. Start `llm-hip-64` in one terminal and `omp-local --thinking low` in another. The launcher sets a 65,536-token window, enables thinking, sets the Qwen template's effort to low, and gives the reasoning sampler a 2,048-token budget. The 8,192-token client output allowance leaves room for a final answer as well as reasoning. The client already targets `127.0.0.1:8080/v1`. Its existing Q4_K_XL model ID is accepted as an alias for the IQ4_XS target.
+
+To install the same interactive launcher from this repository on that host, run the following from the repository root with a fresh destination directory.
+
+```sh
+python3 outputs/long-context-attention/install.py --with-shared-slots "$HOME/.local/share/rdna3-customkernel/shared-slots"
+install -m 755 outputs/rollback-slots/llm-hip-64 "$HOME/.local/bin/llm-hip-64"
+```
+
 ## Repeating the serving comparison
 
 Supply a new output directory, the benchmark GPU lock and the directory holding the previously saved 64K and 128K direct prompt states. The trial order is control, shared, shared, control at 64K and the reverse at 128K. The same executable and libraries run in both modes.

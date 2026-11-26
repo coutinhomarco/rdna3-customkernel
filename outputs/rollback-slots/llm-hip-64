@@ -1,0 +1,13 @@
+#!/bin/sh
+# Interactive 64K coding profile for Marco's existing omp-local provider.
+set -eu
+launcher="$HOME/.local/share/rdna3-customkernel/shared-slots/fast-128"
+dry=
+if [ "${1:-}" = --dry-run ]; then
+    dry=--dry-run
+    shift
+fi
+exec "$launcher" ${dry:+"$dry"} --ctx-size 65536 --host 127.0.0.1 --port 8080 \
+    --alias 'Qwen3.8-27B-UD-IQ4_XS.gguf,Qwen3.8-27B-UD-Q4_K_XL.gguf' \
+    --reasoning on --reasoning-budget 2048 \
+    --chat-template-kwargs '{"reasoning_effort":"low"}' "$@"

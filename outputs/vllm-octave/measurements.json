@@ -1,0 +1,138 @@
+{
+  "status": "Halted at user request. No vLLM 128K requests or completed thinking-enabled vLLM grades.",
+  "units": "tokens/second",
+  "hardware": "XFX RX 7900 XT; 253 W; 1275 MHz memory in driver units; -50 mV",
+  "speculative_tokens": 4,
+  "target": "Qwen3.8-27B-UD-IQ4_XS.gguf",
+  "draft": "Qwen3.8-27B-DFlash2-Q4_K_M.gguf",
+  "windows": {
+    "64": {
+      "stock_fast_128": {
+        "prompt_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+        "input_tokens": 63200,
+        "prefill_seconds": 136.37319,
+        "prefill_tok_s": 463.4341984667221,
+        "code": {
+          "runs": 4,
+          "tokens_after_first": 1580,
+          "decode_seconds": 26.139133,
+          "pooled_tok_s": 60.445769184463764,
+          "accepted": 1205,
+          "proposed": 1508
+        },
+        "copy": {
+          "runs": 3,
+          "tokens_after_first": 1533,
+          "decode_seconds": 21.446303,
+          "pooled_tok_s": 71.48085150153851,
+          "accepted": 1224,
+          "proposed": 1224
+        },
+        "exact_copies": 3,
+        "quality": {
+          "primary_code": [
+            290,
+            290
+          ],
+          "heldout_code": [
+            189,
+            189
+          ],
+          "direct_json": [
+            1,
+            8
+          ],
+          "thinking_json": null,
+          "handoff": [
+            true
+          ]
+        }
+      },
+      "vllm_octave_eager": {
+        "prompt_sha256": "9e714bffb647970d8d7869365a216eb35cb1f8949e54ad0fb4552d4e9cc840ba",
+        "input_tokens": 63200,
+        "prefill_seconds": 334.30670130900035,
+        "prefill_tok_s": 189.047960308711,
+        "code": {
+          "runs": 4,
+          "tokens_after_first": 1055,
+          "decode_seconds": 113.34631368099872,
+          "pooled_tok_s": 9.307757488868907,
+          "accepted": 814.0,
+          "proposed": 980.0
+        },
+        "copy": {
+          "runs": 3,
+          "tokens_after_first": 1533,
+          "decode_seconds": 142.8060850130023,
+          "pooled_tok_s": 10.734836683327762,
+          "accepted": 1236.0,
+          "proposed": 1236.0
+        },
+        "exact_copies": 3,
+        "quality": {
+          "primary_code": [
+            290,
+            290
+          ],
+          "heldout_code": [
+            189,
+            189
+          ],
+          "direct_json": [
+            1,
+            8
+          ],
+          "thinking_json": null,
+          "handoff": [
+            true
+          ]
+        }
+      }
+    },
+    "128": {
+      "stock_fast_128": {
+        "prompt_sha256": "05d5425aab0f70d82384f84db796d87023f2c66a23601d0fecc20c615df565f9",
+        "input_tokens": 128000,
+        "prefill_seconds": 408.799836,
+        "prefill_tok_s": 313.1116716005727,
+        "code": {
+          "runs": 4,
+          "tokens_after_first": 1367,
+          "decode_seconds": 30.079039,
+          "pooled_tok_s": 45.44693066823046,
+          "accepted": 1049,
+          "proposed": 1272
+        },
+        "copy": {
+          "runs": 3,
+          "tokens_after_first": 1533,
+          "decode_seconds": 29.196849999999998,
+          "pooled_tok_s": 52.50566413842589,
+          "accepted": 1224,
+          "proposed": 1224
+        },
+        "exact_copies": 3,
+        "quality": {
+          "primary_code": [
+            290,
+            290
+          ],
+          "heldout_code": [
+            189,
+            189
+          ],
+          "direct_json": [
+            1,
+            8
+          ],
+          "thinking_json": null,
+          "handoff": [
+            true
+          ]
+        }
+      },
+      "vllm_octave_eager": null
+    }
+  }
+}
