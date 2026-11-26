@@ -28,6 +28,14 @@ Each window ran two sessions per mode with ordinary graph replay and the same re
 
 Every session reproduced the four coding answers and 290/290 test verdicts from the previously shipped attention and convolution build. All three 512-token copy hashes matched. The top-five token IDs and log probabilities matched at all 192 sampled positions in every session. [Previous reference runs](../conv-concat/serving-runs.json.gz)
 
+## Fresh prompt processing
+
+Both modes started a new server and processed the full prompt with zero cached tokens. Each window has one cold prompt per mode, so these differences have fewer repeats than the decode measurements. At 64K, 63,200 input tokens ran at 765.43 tok/s with sharing off and 761.38 with it on (−0.53%). At 128K, 128,000 input tokens ran at 598.82 and 596.70 tok/s (−0.35%). Sharing is an opt-in for generation on an established context. The existing attention and convolution build remains the default recommendation for fresh long prompts. [Cold control sessions](cold-controls.json.gz) · [Fresh input comparison](prefill-summary.json)
+
+## Quality on fresh and held-out prompts
+
+At both windows the packaged launcher returned the same 13 direct answers as the previous release from a fresh prompt. Its own saved prompt state reproduced all four held-out answers and 189/189 held-out coding cases. All three 512-token copies matched at each window. The eight thinking-enabled structured answers matched the reference and scored 8/8 on replay of the existing thinking prefix. Direct structured answers with thinking disabled scored 1/8 at 64K and 2/8 at 128K, matching the previous release. [Answers and timings](qualification.json.gz) · [Grades](qualification-summary.json)
+
 ## Installation
 
 From the repository root, install to a new directory. The launcher includes the previously measured prompt attention, decode and state-convolution optimizations.

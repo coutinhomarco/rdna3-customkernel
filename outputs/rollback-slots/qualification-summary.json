@@ -1,0 +1,44 @@
+{
+  "64": {
+    "direct": {
+      "answers_equal": 13,
+      "test_cases": 290,
+      "structured_passes": 1,
+      "prompt_tok_s": 761.3782131094246,
+      "prompt_tokens": 63200,
+      "exact_copies": 3,
+      "initial_answer_equal": true
+    },
+    "holdout": {
+      "answers_equal": 4,
+      "test_cases": 189,
+      "structured_passes": 0
+    },
+    "thinking": {
+      "answers_equal": 8,
+      "test_cases": 0,
+      "structured_passes": 8
+    }
+  },
+  "128": {
+    "direct": {
+      "answers_equal": 13,
+      "test_cases": 290,
+      "structured_passes": 2,
+      "prompt_tok_s": 596.6976736883438,
+      "prompt_tokens": 128000,
+      "exact_copies": 3,
+      "initial_answer_equal": true
+    },
+    "holdout": {
+      "answers_equal": 4,
+      "test_cases": 189,
+      "structured_passes": 0
+    },
+    "thinking": {
+      "answers_equal": 8,
+      "test_cases": 0,
+      "structured_passes": 8
+    }
+  }
+}
