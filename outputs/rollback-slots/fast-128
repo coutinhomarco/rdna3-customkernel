@@ -1,0 +1,3 @@
+#!/bin/sh
+export LLAMA_SHARE_RS_SLOTS="${LLAMA_SHARE_RS_SLOTS:-1}"
+exec "$(dirname "$0")/fast-128-combined" "$@"

@@ -1,0 +1,86 @@
+{
+  "64": {
+    "coding": {
+      "control": {
+        "pooled_tok_s": 86.68798905804938,
+        "sessions_tok_s": [
+          86.82586504645077,
+          86.55055025847983
+        ]
+      },
+      "shared": {
+        "pooled_tok_s": 87.21091421263348,
+        "sessions_tok_s": [
+          87.39919420100952,
+          87.0234436859836
+        ]
+      },
+      "percent_change": 0.6032267679366043
+    },
+    "copy": {
+      "control": {
+        "pooled_tok_s": 98.70468928401242,
+        "sessions_tok_s": [
+          98.96662190896349,
+          98.44413950093252
+        ]
+      },
+      "shared": {
+        "pooled_tok_s": 99.61345042798044,
+        "sessions_tok_s": [
+          99.70983332782642,
+          99.51725368213837
+        ]
+      },
+      "percent_change": 0.9206869000450091
+    },
+    "quality_per_session": {
+      "coding_cases_passed": 290,
+      "exact_512_token_copies": 3,
+      "positions_with_identical_top5": 192,
+      "coding_answers_byte_identical": 4
+    }
+  },
+  "128": {
+    "coding": {
+      "control": {
+        "pooled_tok_s": 76.05256859208274,
+        "sessions_tok_s": [
+          76.23742788019463,
+          75.86860362309336
+        ]
+      },
+      "shared": {
+        "pooled_tok_s": 76.70905262532,
+        "sessions_tok_s": [
+          76.76376862389718,
+          76.65441457257877
+        ]
+      },
+      "percent_change": 0.8631977136214664
+    },
+    "copy": {
+      "control": {
+        "pooled_tok_s": 86.65680749990078,
+        "sessions_tok_s": [
+          86.69578280155866,
+          86.61786722627949
+        ]
+      },
+      "shared": {
+        "pooled_tok_s": 87.26171872798712,
+        "sessions_tok_s": [
+          87.35659457667695,
+          87.16704874036792
+        ]
+      },
+      "percent_change": 0.6980539042902523
+    },
+    "quality_per_session": {
+      "coding_cases_passed": 290,
+      "exact_512_token_copies": 3,
+      "positions_with_identical_top5": 192,
+      "coding_answers_byte_identical": 4
+    }
+  }
+}

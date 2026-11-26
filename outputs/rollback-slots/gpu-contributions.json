@@ -1,0 +1,164 @@
+{
+  "control": {
+    "mean_gpu_ms": 61.96864419999999,
+    "complete_cycles": 5,
+    "families": [
+      {
+        "name": "Quantized weight matvec",
+        "mean_ms": 27.016638199999996,
+        "percent": 43.59727173117659
+      },
+      {
+        "name": "Native attention",
+        "mean_ms": 11.7208,
+        "percent": 18.914081712312182
+      },
+      {
+        "name": "Fused IQ4_XS gate, up and SwiGLU",
+        "mean_ms": 5.1225727999999995,
+        "percent": 8.266394829403094
+      },
+      {
+        "name": "Q8 activation quantization",
+        "mean_ms": 3.802093599999997,
+        "percent": 6.13551199817923
+      },
+      {
+        "name": "Row gathers, scatters, copies and concatenation",
+        "mean_ms": 3.3881814000000006,
+        "percent": 5.4675738734332375
+      },
+      {
+        "name": "Elementwise binary operations",
+        "mean_ms": 1.8674967999999994,
+        "percent": 3.0136157150264062
+      },
+      {
+        "name": "Other kernels",
+        "mean_ms": 1.7175576,
+        "percent": 2.7716559272406998
+      },
+      {
+        "name": "RMSNorm",
+        "mean_ms": 1.6146002000000008,
+        "percent": 2.6055115790317727
+      },
+      {
+        "name": "Activations and scaling",
+        "mean_ms": 1.5361417999999998,
+        "percent": 2.478901741084082
+      },
+      {
+        "name": "Gated delta and state-space convolution",
+        "mean_ms": 1.4129102,
+        "percent": 2.2800405241075135
+      },
+      {
+        "name": "Specialized weighted RMSNorm",
+        "mean_ms": 1.1565326000000002,
+        "percent": 1.8663190310689424
+      },
+      {
+        "name": "Native attention merge",
+        "mean_ms": 0.7688346,
+        "percent": 1.240683268006693
+      },
+      {
+        "name": "State-space softplus gate",
+        "mean_ms": 0.3936424,
+        "percent": 0.6352283563434813
+      },
+      {
+        "name": "Other attention",
+        "mean_ms": 0.2983052,
+        "percent": 0.48138087229605714
+      },
+      {
+        "name": "Draft top-k",
+        "mean_ms": 0.1523368,
+        "percent": 0.2458288412900278
+      }
+    ]
+  },
+  "shared": {
+    "mean_gpu_ms": 61.078707599999994,
+    "complete_cycles": 5,
+    "families": [
+      {
+        "name": "Quantized weight matvec",
+        "mean_ms": 26.992181599999995,
+        "percent": 44.19245701263004
+      },
+      {
+        "name": "Native attention",
+        "mean_ms": 11.794682400000001,
+        "percent": 19.310628635501782
+      },
+      {
+        "name": "Fused IQ4_XS gate, up and SwiGLU",
+        "mean_ms": 5.173775,
+        "percent": 8.470668753966892
+      },
+      {
+        "name": "Q8 activation quantization",
+        "mean_ms": 3.822761399999998,
+        "percent": 6.258746378582506
+      },
+      {
+        "name": "Row gathers, scatters, copies and concatenation",
+        "mean_ms": 3.049578000000001,
+        "percent": 4.992865959069509
+      },
+      {
+        "name": "Elementwise binary operations",
+        "mean_ms": 1.8780550000000003,
+        "percent": 3.074811294795636
+      },
+      {
+        "name": "RMSNorm",
+        "mean_ms": 1.6154758000000002,
+        "percent": 2.644908288792935
+      },
+      {
+        "name": "Gated delta and state-space convolution",
+        "mean_ms": 1.4135252,
+        "percent": 2.3142683523316725
+      },
+      {
+        "name": "Other kernels",
+        "mean_ms": 1.3702282,
+        "percent": 2.2433811287781737
+      },
+      {
+        "name": "Activations and scaling",
+        "mean_ms": 1.171172,
+        "percent": 1.9174799959257818
+      },
+      {
+        "name": "Specialized weighted RMSNorm",
+        "mean_ms": 1.1537948,
+        "percent": 1.8890294921695432
+      },
+      {
+        "name": "Native attention merge",
+        "mean_ms": 0.7933394,
+        "percent": 1.2988804628865462
+      },
+      {
+        "name": "State-space softplus gate",
+        "mean_ms": 0.3941854,
+        "percent": 0.6453728565795653
+      },
+      {
+        "name": "Other attention",
+        "mean_ms": 0.30024080000000003,
+        "percent": 0.4915637736905881
+      },
+      {
+        "name": "Draft top-k",
+        "mean_ms": 0.1557126,
+        "percent": 0.25493761429883305
+      }
+    ]
+  }
+}

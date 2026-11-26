@@ -1,0 +1,56 @@
+--- a/src/llama-graph.h
++++ b/src/llama-graph.h
+@@ -322,6 +322,10 @@
+     // and shared across layers which use build_rs
+     ggml_tensor * s_copy_main; // I32 [n_seqs]
+     ggml_tensor * s_copy_tail; // I32 [n_rs - 1]
++
++    // Reuse rollback indices only between state tensors in the same backend buffer.
++    ggml_tensor * conv_slot_reverse = nullptr;
++    ggml_backend_buffer_t conv_slot_buffer = nullptr;
+ 
+     const llama_memory_recurrent_context * mctx;
+ 
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -21,6 +21,7 @@
+ #include <cmath>
+ #include <algorithm>
+ #include <array>
++#include <cstdlib>
+ #include <cstring>
+ #include <numeric>
+ #include <random>
+@@ -4217,12 +4218,26 @@
+     const int64_t K  = (int64_t) cparams.n_rs_seq + 1;
+     const int64_t Kw = std::min(n, K);
+ 
+-    // each conv layer builds its own slot order {K-1, ..., 0}, on the device of the layer, and takes its tail
+-    // {Kw-1, ..., 0}; the size K never depends on the ubatch, so the reserved graph covers them all
+-    ggml_tensor * s_slot_rev = ggml_arange(ctx0, 0.0f, (float) K, 1.0f);
+-    s_slot_rev = ggml_scale_bias(ctx0, s_slot_rev, -1.0f, (float) (K - 1));
+-    s_slot_rev = ggml_cast(ctx0, s_slot_rev, GGML_TYPE_I32);
+-    cb(s_slot_rev, "s_slot_rev", -1);
++    // The reverse slot table depends only on K. Keep its original arithmetic
++    // and take a separate tail view for each layer's actual window length.
++    static const bool share_slots = [] {
++        const char * value = std::getenv("LLAMA_SHARE_RS_SLOTS");
++        return value && std::strcmp(value, "1") == 0;
++    }();
++    ggml_tensor * s_slot_rev = nullptr;
++    if (share_slots && s->buffer && inp->conv_slot_buffer == s->buffer) {
++        s_slot_rev = inp->conv_slot_reverse;
++    }
++    if (!s_slot_rev || s_slot_rev->ne[0] != K) {
++        s_slot_rev = ggml_arange(ctx0, 0.0f, (float) K, 1.0f);
++        s_slot_rev = ggml_scale_bias(ctx0, s_slot_rev, -1.0f, (float) (K - 1));
++        s_slot_rev = ggml_cast(ctx0, s_slot_rev, GGML_TYPE_I32);
++        cb(s_slot_rev, "s_slot_rev", -1);
++        if (share_slots && s->buffer) {
++            inp->conv_slot_buffer = s->buffer;
++            inp->conv_slot_reverse = s_slot_rev;
++        }
++    }
+ 
+     ggml_tensor * slot_order = ggml_view_1d(ctx0, s_slot_rev, Kw, ggml_row_size(GGML_TYPE_I32, K - Kw));
+ 
