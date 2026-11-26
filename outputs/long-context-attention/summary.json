@@ -1,0 +1,34 @@
+{
+  "64": {
+    "v2": {
+      "input_tokens": 63200,
+      "input_seconds": 85.032549,
+      "input_tok_s": 743.2448014700818,
+      "coding_tok_s": 86.20038289997244,
+      "copy_tok_s": 98.62671467658157
+    },
+    "tuned": {
+      "input_tokens": 63200,
+      "input_seconds": 82.675806,
+      "input_tok_s": 764.4316161852719,
+      "coding_tok_s": 86.10914245216159,
+      "copy_tok_s": 98.88239032988275
+    }
+  },
+  "128": {
+    "v2": {
+      "input_tokens": 128000,
+      "input_seconds": 223.793805,
+      "input_tok_s": 571.9550637248426,
+      "coding_tok_s": 75.22165635611995,
+      "copy_tok_s": 86.0917754050343
+    },
+    "tuned": {
+      "input_tokens": 128000,
+      "input_seconds": 212.90013000000002,
+      "input_tok_s": 601.220863510041,
+      "coding_tok_s": 76.18832723791894,
+      "copy_tok_s": 87.08454904234831
+    }
+  }
+}
