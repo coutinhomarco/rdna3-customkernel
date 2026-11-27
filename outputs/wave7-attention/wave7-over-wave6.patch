@@ -1,0 +1,479 @@
+diff --git a/ggml/src/ggml-cuda/fattn.cu b/ggml/src/ggml-cuda/fattn.cu
+index b3c3ffeec..9cd451256 100644
+--- a/ggml/src/ggml-cuda/fattn.cu
++++ b/ggml/src/ggml-cuda/fattn.cu
+@@ -806,7 +806,7 @@ static bool rdna_eligible(int device, const ggml_tensor * dst) {
+            q->ne[2]==24 && k->ne[2]==4 && v->ne[2]==4 &&
+            q->ne[3]==1 && k->ne[3]==1 && v->ne[3]==1 && mask->ne[3]==1 &&
+            ((q->ne[1]>=1 && q->ne[1]<=8) ||
+-            (rdna_prefill_mode() && q->ne[1]>=128 && q->ne[1]<=512 && q->ne[1]<=k->ne[1] && k->ne[1]>=4096)) &&
++            (rdna_prefill_mode() && q->ne[1]>=rdna_prefill_min_nq() && q->ne[1]<=512 && q->ne[1]<=k->ne[1] && k->ne[1]>=4096)) &&
+            k->ne[1]>=1024 && k->ne[1]<=131072 &&
+            k->ne[1]==v->ne[1] && mask->ne[0]==k->ne[1] && mask->ne[1]>=q->ne[1] && mask->ne[2]==1 &&
+            q->nb[0]==sizeof(float) && k->nb[0]==22 && v->nb[0]==18 && mask->nb[0]==2;
+@@ -839,7 +839,7 @@ static void rdna_run(ggml_backend_cuda_context &ctx,ggml_tensor *dst) {
+     auto *midstats=layout.groups>1 ? mid+layout.groups*layout.elements : nullptr;
+     CUDA_CHECK(rdna_decode(args,out,p,s,mid,midstats,ctx.stream()));
+     static std::atomic<unsigned> observed{0};
+-    const unsigned bit=args.nq >= 128 ? (1u << 16) : (1u << args.nq);
++    const unsigned bit=args.nq >= 16 ? (1u << 16) : (1u << args.nq);
+     if (!(observed.load(std::memory_order_relaxed)&bit) && !(observed.fetch_or(bit)&bit)) {
+         GGML_LOG_INFO("gfx1100 packed wave32 attention: %d queries, %d KV positions, explicit mask\n",args.nq,args.n);
+     }
+diff --git a/ggml/src/ggml-hip/rdna3/decode-v7.cuh b/ggml/src/ggml-hip/rdna3/decode-v7.cuh
+new file mode 100644
+index 000000000..4dd2b2672
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/decode-v7.cuh
+@@ -0,0 +1,390 @@
++// Wave 7 optimized gfx1100 decode attention for G=2 (nq = 3..8, 16 waves = 512 threads).
++// Eliminates 16.9 KB query LDS (register-resident Q quarters), runs all 16 waves in QxK^T (d_splits=4),
++// uses 1-pass 512-thread mask check, transposed span=4 V loads (4x H4 ds_load_b64 vs 16x ds_load_u16),
++// coalesced float4 Q load & partial output epilogue, and locks 12 waves/SIMD (3 WGs/WGP, 0 spills).
++
++template <int pf_mode, bool fast_exp2>
++__global__ __launch_bounds__(512)
++#if defined(__gfx1100__)
++__attribute__((amdgpu_waves_per_eu(12, 12)))
++#endif
++void attention_v7_d4(RdnaAttention in, float *__restrict__ partial, float *__restrict__ stats, int tiles_per_split) {
++    const int n = in.n, nq = in.nq;
++    constexpr int waves = 16, tile = 32, threads = 512, Q = 32, span = 4;
++    __shared__ H values[tile * stride];              // 16,896 B (also stages Q startup)
++    __shared__ float scores[4][Q][tile + 1];         // 16,896 B (also stages coalesced float4 epilogue)
++    __shared__ H prob[Q][tile + 8];                  //  2,560 B (stride 40 halves = 0-conflict quarter-wave H16)
++    __shared__ float old_weight[Q];                  //    128 B
++    __shared__ unsigned mask_nonzero;                //      4 B
++
++    const int tid = threadIdx.x, wave = tid / 32, lane = tid % 32, col = lane % 16;
++    const int split = blockIdx.y, kvhead = blockIdx.x % 4, group = blockIdx.x / 4, splits = gridDim.y;
++    const int first = split * tiles_per_split * tile, end = min(n, first + tiles_per_split * tile);
++
++    if (tid == 0) mask_nonzero = 0;
++    for (int i = tid; i < Q * (D / 4); i += threads) {
++        int r = i / (D / 4), d4 = (i % (D / 4)) * 4, h = group * Q + r;
++        H4 qh{};
++        if (h < nq * sharing) {
++            float4 qf = *reinterpret_cast<const float4 *>(
++                in.q + size_t(h / sharing) * in.q_token + (kvhead * sharing + h % sharing) * in.q_head + d4);
++            qh = H4{H(qf.x), H(qf.y), H(qf.z), H(qf.w)};
++        }
++        __builtin_memcpy(values + r * stride + d4, &qh, sizeof(qh));
++    }
++    unsigned mask_bits = 0;
++    if (in.mask) {
++        int span_len = end - first, total_pairs = (span_len + 1) / 2;
++        for (int idx = tid; idx < nq * total_pairs; idx += threads) {
++            int row = idx / total_pairs, t = first + (idx % total_pairs) * 2;
++            const H *p = in.mask + size_t(row) * in.mask_stride;
++            if (t + 1 < end) mask_bits |= load<unsigned>(p + t);
++            else mask_bits |= __builtin_bit_cast(unsigned short, p[t]);
++        }
++    } else if (end > n - nq + 1) {
++        mask_bits = 1u;
++    }
++    __syncthreads();
++
++    if ((mask_bits & 0x7fff7fffu) != 0) atomicOr(&mask_nonzero, 1u);
++    const int qk_task = wave >> 2, qk_ds = wave & 3;
++    const int qk_g = qk_task >> 1, qk_piece = qk_task & 1, qk_d0 = qk_ds * 64;
++    H16 qr[4];
++#pragma unroll
++    for (int f = 0; f < 4; ++f)
++        qr[f] = load<H16>(values + (qk_g * 16 + col) * stride + qk_d0 + f * 16);
++
++    const float sc_eff = fast_exp2 ? (in.scale * 1.4426950408889634f) : in.scale;
++    float local_max[2] = {-INFINITY, -INFINITY}, local_sum[2] = {0.f, 0.f};
++    F8 acc[2]{};
++
++    const int kt0 = tid / 32, kblk0 = (tid % 32) / 4, kj0 = (tid % 4) * 4;
++    const int kt1 = kt0 + 16;
++    const size_t k_off_local = kvhead * in.k_head + kblk0 * 22;
++
++    const int vt0 = (tid / 64) * 2 + (tid & 1), vpiece = (tid / 2) % 32;
++    const int vt1 = vt0 + 16;
++    const int vblk = vpiece / 4, vj = (vpiece % 4) * 4;
++    const size_t v_off_local = kvhead * in.v_head + vblk * 18;
++
++    H2 pf_s{};
++    uint32_t pf_p0 = 0, pf_p1 = 0, pf_f0 = 0, pf_f1 = 0;
++
++    auto issue_k = [&](int st) {
++        const uint8_t *p0 = in.k + size_t(st + kt0) * in.k_token + k_off_local;
++        const uint8_t *p1 = in.k + size_t(st + kt1) * in.k_token + k_off_local;
++        if (st + kt0 < n) { pf_s[0] = load<H>(p0); pf_p0 = load<uint32_t>(p0 + 6 + kj0); pf_f0 = load<uint32_t>(p0 + 2); }
++        else              { pf_s[0] = H(0); pf_p0 = 0; pf_f0 = 0; }
++        if (st + kt1 < n) { pf_s[1] = load<H>(p1); pf_p1 = load<uint32_t>(p1 + 6 + kj0); pf_f1 = load<uint32_t>(p1 + 2); }
++        else              { pf_s[1] = H(0); pf_p1 = 0; pf_f1 = 0; }
++    };
++    auto commit_k = [&]() {
++        {
++            uint32_t fifth = pf_f0 >> kj0;
++            uint32_t l   = (pf_p0 & 0x0f0f0f0fu) | ((((fifth & 15) * 0x00204081u) & 0x01010101u) << 4);
++            uint32_t hi4 = ((pf_p0 >> 4) & 0x0f0f0f0fu) | (((((fifth >> 16) & 15) * 0x00204081u) & 0x01010101u) << 4);
++            H4 lo = unpack4<16>(l, pf_s[0]), hi = unpack4<16>(hi4, pf_s[0]);
++            H *dst = values + kt0 * stride + kblk0 * 32 + kj0;
++            __builtin_memcpy(dst, &lo, sizeof(lo)); __builtin_memcpy(dst + 16, &hi, sizeof(hi));
++        }
++        {
++            uint32_t fifth = pf_f1 >> kj0;
++            uint32_t l   = (pf_p1 & 0x0f0f0f0fu) | ((((fifth & 15) * 0x00204081u) & 0x01010101u) << 4);
++            uint32_t hi4 = ((pf_p1 >> 4) & 0x0f0f0f0fu) | (((((fifth >> 16) & 15) * 0x00204081u) & 0x01010101u) << 4);
++            H4 lo = unpack4<16>(l, pf_s[1]), hi = unpack4<16>(hi4, pf_s[1]);
++            H *dst = values + kt1 * stride + kblk0 * 32 + kj0;
++            __builtin_memcpy(dst, &lo, sizeof(lo)); __builtin_memcpy(dst + 16, &hi, sizeof(hi));
++        }
++    };
++    auto issue_v = [&](int st) {
++        const uint8_t *p0 = in.v + size_t(st + vt0) * in.v_token + v_off_local;
++        const uint8_t *p1 = in.v + size_t(st + vt1) * in.v_token + v_off_local;
++        if (st + vt0 < n) { pf_s[0] = load<H>(p0); pf_p0 = load<uint32_t>(p0 + 2 + vj); }
++        else              { pf_s[0] = H(0); pf_p0 = 0; }
++        if (st + vt1 < n) { pf_s[1] = load<H>(p1); pf_p1 = load<uint32_t>(p1 + 2 + vj); }
++        else              { pf_s[1] = H(0); pf_p1 = 0; }
++    };
++    auto commit_v = [&]() {
++        H4 lo0 = unpack4<8>(pf_p0 & 0x0f0f0f0fu, pf_s[0]), hi0 = unpack4<8>((pf_p0 >> 4) & 0x0f0f0f0fu, pf_s[0]);
++        write_value4<span>(values, lo0, vt0, vblk * 32 + vj);
++        write_value4<span>(values, hi0, vt0, vblk * 32 + 16 + vj);
++        H4 lo1 = unpack4<8>(pf_p1 & 0x0f0f0f0fu, pf_s[1]), hi1 = unpack4<8>((pf_p1 >> 4) & 0x0f0f0f0fu, pf_s[1]);
++        write_value4<span>(values, lo1, vt1, vblk * 32 + vj);
++        write_value4<span>(values, hi1, vt1, vblk * 32 + 16 + vj);
++    };
++
++    if constexpr (pf_mode >= 2) {
++        if (first < end) issue_k(first);
++    }
++    __syncthreads();
++    const bool clear_split = (mask_nonzero == 0);
++
++    for (int start = first; start < end; start += tile) {
++        if constexpr (pf_mode < 2) issue_k(start);
++        commit_k();
++        if constexpr (pf_mode >= 1) issue_v(start);
++        __syncthreads();
++
++        {
++            F8 dot{};
++#pragma unroll
++            for (int f = 0; f < 4; ++f)
++                dot = mma(load<H16>(values + (qk_piece * 16 + col) * stride + qk_d0 + f * 16), qr[f], dot);
++#pragma unroll
++            for (int j = 0; j < 8; ++j)
++                scores[qk_ds][qk_g * 16 + col][qk_piece * 16 + 2 * j + (lane >> 4)] = dot[j];
++        }
++        __syncthreads();
++
++#pragma unroll
++        for (int r = 0; r < 2; ++r) {
++            int h = r * waves + wave, qi = (group * Q + h) / sharing;
++            float dot_sum = (scores[0][h][lane] + scores[1][h][lane]) + (scores[2][h][lane] + scores[3][h][lane]);
++            float s;
++            if (clear_split && start + tile <= n && qi < nq) {
++                s = dot_sum * sc_eff;
++            } else {
++                float bias = -INFINITY;
++                if (start + lane < n && qi < nq)
++                    bias = in.mask ? float(in.mask[size_t(qi) * in.mask_stride + start + lane])
++                                   : (start + lane <= n - nq + qi ? 0.f : -INFINITY);
++                if constexpr (fast_exp2)
++                    bias = (bias == 0.f) ? 0.f : (isfinite(bias) ? bias * 1.4426950408889634f : -INFINITY);
++                s = dot_sum * sc_eff + bias;
++            }
++            float previous = local_max[r];
++            float mx = score_reduce<true>(fmaxf(previous, s));
++            float factor = isfinite(mx) ? (fast_exp2 ? exp2f(previous - mx) : expf(previous - mx)) : 0.0f;
++            float p      = isfinite(mx) ? (fast_exp2 ? exp2f(s - mx)        : expf(s - mx))        : 0.0f;
++            prob[h][lane] = H(p);
++            float sum = score_reduce<false>(p);
++            local_max[r] = mx;
++            local_sum[r] = local_sum[r] * factor + sum;
++            if (lane == 0) old_weight[h] = factor;
++        }
++
++        if constexpr (pf_mode == 0) issue_v(start);
++        commit_v();
++        if constexpr (pf_mode >= 2) {
++            if (start + tile < end) issue_k(start + tile);
++        }
++        __syncthreads();
++
++#pragma unroll
++        for (int b = 0; b < 2; ++b) {
++            int pos = b * waves + wave, g = pos / 16, d = (pos % 16) * 16 + col;
++            F8 a = acc[b];
++#pragma unroll
++            for (int j = 0; j < 8; ++j) a[j] *= old_weight[g * 16 + 2 * j + (lane >> 4)];
++#pragma unroll
++            for (int t = 0; t < tile; t += 16) {
++                H16 weights = load<H16>(&prob[g * 16 + col][t]);
++                H16 vals;
++#pragma unroll
++                for (int j = 0; j < 16; j += span) {
++                    H4 seg = load<H4>(values + value_offset<span>(t + j, d));
++                    vals[j + 0] = seg[0]; vals[j + 1] = seg[1];
++                    vals[j + 2] = seg[2]; vals[j + 3] = seg[3];
++                }
++                a = mma(weights, vals, a);
++            }
++            acc[b] = a;
++        }
++        __syncthreads();
++    }
++
++#pragma unroll
++    for (int r = 0; r < 2; ++r) {
++        int h = group * Q + r * waves + wave;
++        if (lane == 0 && h < nq * sharing) {
++            int head = h / sharing * heads + kvhead * sharing + h % sharing;
++            size_t idx = size_t(head) * splits + split;
++            stats[2 * idx] = fast_exp2 ? (isfinite(local_max[r]) ? local_max[r] * 0.6931471805599453f : -INFINITY) : local_max[r];
++            stats[2 * idx + 1] = local_sum[r];
++        }
++    }
++    float *stage = &scores[0][0][0];
++#pragma unroll
++    for (int g = 0; g < 2; ++g) {
++        int d = wave * 16 + col;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) stage[(2 * j + (lane >> 4)) * D + d] = acc[g][j];
++        __syncthreads();
++#pragma unroll
++        for (int it = 0; it < 2; ++it) {
++            int idx4 = tid + it * 512, row = idx4 / 64, d4 = (idx4 % 64) * 4;
++            int h = group * Q + g * 16 + row;
++            if (h < nq * sharing) {
++                int head = h / sharing * heads + kvhead * sharing + h % sharing;
++                *reinterpret_cast<float4 *>(partial + (size_t(head) * splits + split) * D + d4) =
++                    *reinterpret_cast<const float4 *>(stage + row * D + d4);
++            }
++        }
++        if (g == 0) __syncthreads();
++    }
++}
++
++// 0-ULP bit-exact variant (preserves exact d=0..240 WMMA accumulation order + IEEE expf)
++// with 1-pass mask check, transposed span=4 V, and coalesced float4 Q load.
++__global__ __launch_bounds__(512)
++#if defined(__gfx1100__)
++__attribute__((amdgpu_waves_per_eu(12, 12)))
++#endif
++void attention_v7_exact(RdnaAttention in, float *__restrict__ partial, float *__restrict__ stats, int tiles_per_split) {
++    const int n = in.n, nq = in.nq;
++    constexpr int waves = 16, tile = 32, padding = 8, threads = 512, Q = 32, span = 4;
++    __shared__ H values[tile * stride], query[Q][D + padding];
++    __shared__ float scores[Q][tile + 1];
++    __shared__ H prob[Q][tile + padding];
++    __shared__ float old_weight[Q];
++    __shared__ unsigned mask_nonzero;
++
++    const int tid = threadIdx.x, wave = tid / 32, lane = tid % 32, col = lane % 16;
++    const int split = blockIdx.y, kvhead = blockIdx.x % 4, group = blockIdx.x / 4, splits = gridDim.y;
++    const int first = split * tiles_per_split * tile, end = min(n, first + tiles_per_split * tile);
++
++    if (tid == 0) mask_nonzero = 0;
++    for (int i = tid; i < Q * (D / 4); i += threads) {
++        int r = i / (D / 4), d4 = (i % (D / 4)) * 4, h = group * Q + r;
++        H4 qh{};
++        if (h < nq * sharing) {
++            float4 qf = *reinterpret_cast<const float4 *>(
++                in.q + size_t(h / sharing) * in.q_token + (kvhead * sharing + h % sharing) * in.q_head + d4);
++            qh = H4{H(qf.x), H(qf.y), H(qf.z), H(qf.w)};
++        }
++        __builtin_memcpy(&query[r][d4], &qh, sizeof(qh));
++    }
++    unsigned mask_bits = 0;
++    if (in.mask) {
++        int span_len = end - first, total_pairs = (span_len + 1) / 2;
++        for (int idx = tid; idx < nq * total_pairs; idx += threads) {
++            int row = idx / total_pairs, t = first + (idx % total_pairs) * 2;
++            const H *p = in.mask + size_t(row) * in.mask_stride;
++            if (t + 1 < end) mask_bits |= load<unsigned>(p + t);
++            else mask_bits |= __builtin_bit_cast(unsigned short, p[t]);
++        }
++    } else if (end > n - nq + 1) {
++        mask_bits = 1u;
++    }
++    float local_max[2] = {-INFINITY, -INFINITY}, local_sum[2] = {0.f, 0.f};
++    __syncthreads();
++    if ((mask_bits & 0x7fff7fffu) != 0) atomicOr(&mask_nonzero, 1u);
++    __syncthreads();
++    const bool clear_split = (mask_nonzero == 0);
++    F8 acc[2]{};
++
++    const int kt0 = tid / 32, kblk0 = (tid % 32) / 4, kj0 = (tid % 4) * 4, kt1 = kt0 + 16;
++    const size_t k_off_local = kvhead * in.k_head + kblk0 * 22;
++    const int vt0 = (tid / 64) * 2 + (tid & 1), vpiece = (tid / 2) % 32, vt1 = vt0 + 16;
++    const int vblk = vpiece / 4, vj = (vpiece % 4) * 4;
++    const size_t v_off_local = kvhead * in.v_head + vblk * 18;
++
++    for (int start = first; start < end; start += tile) {
++        for (int it = 0; it < 2; ++it) {
++            int t = it == 0 ? kt0 : kt1;
++            H4 lo{}, hi{};
++            if (start + t < n) {
++                const uint8_t *p = in.k + size_t(start + t) * in.k_token + k_off_local;
++                H scale = load<H>(p);
++                uint32_t packed = load<uint32_t>(p + 6 + kj0), fifth = load<uint32_t>(p + 2) >> kj0;
++                uint32_t l   = (packed & 0x0f0f0f0fu) | ((((fifth & 15) * 0x00204081u) & 0x01010101u) << 4);
++                uint32_t hi4 = ((packed >> 4) & 0x0f0f0f0fu) | (((((fifth >> 16) & 15) * 0x00204081u) & 0x01010101u) << 4);
++                lo = unpack4<16>(l, scale); hi = unpack4<16>(hi4, scale);
++            }
++            H *dst = values + t * stride + kblk0 * 32 + kj0;
++            __builtin_memcpy(dst, &lo, sizeof(lo)); __builtin_memcpy(dst + 16, &hi, sizeof(hi));
++        }
++        __syncthreads();
++        if (wave < 4) {
++            int g = wave >> 1, piece = wave & 1;
++            F8 dot{};
++#pragma unroll
++            for (int d = 0; d < D; d += 16)
++                dot = mma(load<H16>(values + (piece * 16 + col) * stride + d), load<H16>(&query[g * 16 + col][d]), dot);
++            int qi = (group * Q + g * 16 + col) / sharing;
++            if (clear_split && start + tile <= n && qi < nq) {
++#pragma unroll
++                for (int j = 0; j < 8; ++j)
++                    scores[g * 16 + col][piece * 16 + 2 * j + (lane >> 4)] = dot[j] * in.scale;
++            } else {
++#pragma unroll
++                for (int j = 0; j < 8; ++j) {
++                    int token = piece * 16 + 2 * j + (lane >> 4);
++                    float bias = -INFINITY;
++                    if (start + token < n && qi < nq)
++                        bias = in.mask ? float(in.mask[size_t(qi) * in.mask_stride + start + token])
++                                       : (start + token <= n - nq + qi ? 0.f : -INFINITY);
++                    scores[g * 16 + col][token] = dot[j] * in.scale + bias;
++                }
++            }
++        }
++        __syncthreads();
++#pragma unroll
++        for (int r = 0; r < 2; ++r) {
++            int h = r * waves + wave;
++            float previous = local_max[r], s = scores[h][lane];
++            float mx = score_reduce<true>(fmaxf(previous, s));
++            float factor = isfinite(mx) ? expf(previous - mx) : 0.0f;
++            float p = isfinite(mx) ? expf(s - mx) : 0.0f;
++            prob[h][lane] = H(p);
++            float sum = score_reduce<false>(p);
++            local_max[r] = mx; local_sum[r] = local_sum[r] * factor + sum;
++            if (lane == 0) old_weight[h] = factor;
++        }
++        for (int it = 0; it < 2; ++it) {
++            int t = it == 0 ? vt0 : vt1;
++            H4 lo{}, hi{};
++            if (start + t < n) {
++                const uint8_t *p = in.v + size_t(start + t) * in.v_token + v_off_local;
++                H scale = load<H>(p); uint32_t packed = load<uint32_t>(p + 2 + vj);
++                lo = unpack4<8>(packed & 0x0f0f0f0fu, scale);
++                hi = unpack4<8>((packed >> 4) & 0x0f0f0f0fu, scale);
++            }
++            write_value4<span>(values, lo, t, vblk * 32 + vj);
++            write_value4<span>(values, hi, t, vblk * 32 + 16 + vj);
++        }
++        __syncthreads();
++#pragma unroll
++        for (int b = 0; b < 2; ++b) {
++            int pos = b * waves + wave, g = pos / 16, d = (pos % 16) * 16 + col;
++            F8 a = acc[b];
++#pragma unroll
++            for (int j = 0; j < 8; ++j) a[j] *= old_weight[g * 16 + 2 * j + (lane >> 4)];
++#pragma unroll
++            for (int t = 0; t < tile; t += 16) {
++                H16 weights = load<H16>(&prob[g * 16 + col][t]);
++                H16 vals;
++#pragma unroll
++                for (int j = 0; j < 16; j += span) {
++                    H4 seg = load<H4>(values + value_offset<span>(t + j, d));
++                    vals[j + 0] = seg[0]; vals[j + 1] = seg[1];
++                    vals[j + 2] = seg[2]; vals[j + 3] = seg[3];
++                }
++                a = mma(weights, vals, a);
++            }
++            acc[b] = a;
++        }
++        __syncthreads();
++    }
++#pragma unroll
++    for (int r = 0; r < 2; ++r) {
++        int h = group * Q + r * waves + wave;
++        if (lane == 0 && h < nq * sharing) {
++            int head = h / sharing * heads + kvhead * sharing + h % sharing;
++            size_t idx = size_t(head) * splits + split;
++            stats[2 * idx] = local_max[r]; stats[2 * idx + 1] = local_sum[r];
++        }
++    }
++#pragma unroll
++    for (int b = 0; b < 2; ++b) {
++        int pos = b * waves + wave, g = pos / 16, d = (pos % 16) * 16 + col;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            int h = group * Q + g * 16 + 2 * j + (lane >> 4);
++            if (h < nq * sharing) {
++                int head = h / sharing * heads + kvhead * sharing + h % sharing;
++                partial[(size_t(head) * splits + split) * D + d] = acc[b][j];
++            }
++        }
++    }
++}
+diff --git a/ggml/src/ggml-hip/rdna3/decode.hip b/ggml/src/ggml-hip/rdna3/decode.hip
+index 59ee9c813..99e2e50d2 100644
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -280,11 +280,22 @@ __global__ void merge(const float *in, const float *stats, float *out, float *ne
+ #include "ordered-merge.cuh"
+ #include "prefill.cuh"
+ #include "tile-prefill.cuh"
++#include "decode-v7.cuh"
+ 
+ template <int waves, int G>
+ void launch(RdnaAttention in, float *partial, float *stats, int splits, int repeats, hipStream_t stream) {
+     const int groups = (in.nq * sharing + 16 * G - 1) / (16 * G);
+     dim3 grid(groups * kv_heads, splits);
++    if constexpr (waves == 16 && G == 2) {
++        static const int v7 = [] {
++            const char *v = std::getenv("GGML_RDNA3_ATTN_V7");
++            return v ? std::atoi(v) : 0;
++        }();
++        if (v7 == 1) { attention_v7_d4<0, true> <<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
++        if (v7 == 2) { attention_v7_d4<0, false><<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
++        if (v7 == 3) { attention_v7_d4<2, true> <<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
++        if (v7 == 4) { attention_v7_exact       <<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
++    }
+     static const bool tuned = [] {
+         const char *v = std::getenv("GGML_RDNA3_SCORE");
+         return v && std::strcmp(v, "5") == 0;
+@@ -296,7 +307,7 @@ void launch(RdnaAttention in, float *partial, float *stats, int splits, int repe
+ 
+ hipError_t rdna_decode(RdnaAttention in, float *out, float *partial, float *stats, float *middle,
+                        float *midstats, hipStream_t stream) {
+-    if (in.n >= 4096 && in.n <= 131072 && in.nq >= 128 && in.nq <= 512 && in.nq <= in.n) {
++    if (in.n >= 4096 && in.n <= 131072 && in.nq >= rdna_prefill_min_nq() && in.nq <= 512 && in.nq <= in.n) {
+         const int splits = rdna_split_count(in.n, in.nq);
+         if (rdna_prefill_mode() == 3)
+             dispatch_prefill<16, false>(in, partial, stats, splits, stream);
+diff --git a/ggml/src/ggml-hip/rdna3/native.hpp b/ggml/src/ggml-hip/rdna3/native.hpp
+index 35944013c..fe1fe39dc 100644
+--- a/ggml/src/ggml-hip/rdna3/native.hpp
++++ b/ggml/src/ggml-hip/rdna3/native.hpp
+@@ -27,9 +27,19 @@ inline int rdna_prefill_mode() {
+     }();
+     return mode;
+ }
++inline int rdna_prefill_min_nq() {
++    static const int min_nq = [] {
++        const char *value = std::getenv("GGML_RDNA3_PREFILL_TAIL");
++        return (value && std::atoi(value) == 1) ? 16 : 128;
++    }();
++    return min_nq;
++}
+ inline int rdna_tiles_per_split(int nq) { return nq == 1 ? 4 : 16; }
+ inline int rdna_split_count(int n, int nq) {
+-    if (nq >= 128) return 16;
++    if (nq >= rdna_prefill_min_nq()) {
++        if (nq < 43) return 32;
++        return 16;
++    }
+     const int tokens = 32 * rdna_tiles_per_split(nq);
+     return (n + tokens - 1) / tokens;
+ }
