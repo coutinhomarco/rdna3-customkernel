@@ -1,0 +1,1648 @@
+diff --git a/ggml/src/ggml-cuda/common.cuh b/ggml/src/ggml-cuda/common.cuh
+index 6d523f651..7c8fea95f 100644
+--- a/ggml/src/ggml-cuda/common.cuh
++++ b/ggml/src/ggml-cuda/common.cuh
+@@ -1506,7 +1506,7 @@ struct ggml_backend_cuda_context {
+             int64_t      ne0       = 0;
+             int64_t      ne1       = 0;
+             size_t       nb1       = 0;
+-            bool         is_panel  = false;
++            uint8_t      is_panel  = 0;
+             bool         valid     = false;
+         };
+ 
+@@ -1551,7 +1551,7 @@ struct ggml_backend_cuda_context {
+             }
+         }
+ 
+-        char * lookup(const void * src_ptr, int64_t ne0, int64_t ne1, size_t nb1, bool is_panel) const {
++        char * lookup(const void * src_ptr, int64_t ne0, int64_t ne1, size_t nb1, uint8_t is_panel) const {
+             if (!enabled || !base) {
+                 return nullptr;
+             }
+@@ -1566,7 +1566,7 @@ struct ggml_backend_cuda_context {
+         }
+ 
+         char * allocate(const void * src_ptr, size_t src_bytes, int64_t ne0, int64_t ne1, size_t nb1,
+-                        bool is_panel, size_t needed_bytes) {
++                        uint8_t is_panel, size_t needed_bytes) {
+             if (!enabled || !base || needed_bytes > SLOT_BYTES) {
+                 return nullptr;
+             }
+diff --git a/ggml/src/ggml-cuda/fwht.cu b/ggml/src/ggml-cuda/fwht.cu
+index 90f06b7e8..edd045627 100644
+--- a/ggml/src/ggml-cuda/fwht.cu
++++ b/ggml/src/ggml-cuda/fwht.cu
+@@ -342,18 +342,28 @@ bool ggml_cuda_rdna3_attn_out_fwht_gate_q8(ggml_backend_cuda_context & ctx,
+ 
+     block_q8_1 * q8_out    = nullptr;
+     unsigned *   panel_out = nullptr;
++    uint4 *      kp_u      = nullptr;
++    rdna_kpanel::Meta32 * kp_m = nullptr;
+     if (ctx.rdna3_cache.enabled && (cols == 4 || cols == 5)) {
+         const size_t row_nb = size_t(total_dim) * sizeof(float);
+         if (emit_q8) {
+             const size_t q8_bytes = size_t(cols) * size_t(total_dim / QK8_1) * sizeof(block_q8_1);
+             q8_out = reinterpret_cast<block_q8_1 *>(ctx.rdna3_cache.allocate(
+-                out_node->data, out_bytes, total_dim, cols, row_nb, false, q8_bytes));
++                out_node->data, out_bytes, total_dim, cols, row_nb, uint8_t(0), q8_bytes));
++            if (q8_out && rdna_kpanel::enabled() && (total_dim % 256 == 0)) {
++                const size_t kp_tot = rdna_kpanel::total_bytes(total_dim, cols);
++                if (char * kp_slot = ctx.rdna3_cache.allocate(
++                        out_node->data, out_bytes, total_dim, cols, row_nb, uint8_t(2), kp_tot)) {
++                    kp_u = reinterpret_cast<uint4 *>(kp_slot);
++                    kp_m = reinterpret_cast<rdna_kpanel::Meta32 *>(kp_slot + rdna_kpanel::pu_bytes(total_dim, cols));
++                }
++            }
+         }
+         if (emit_panel) {
+             const size_t panel_bytes = size_t(cols) * size_t(total_dim / rdna_attn_fuse::panel_features) *
+                                        rdna_attn_fuse::panel_tile_words * sizeof(unsigned);
+             panel_out = reinterpret_cast<unsigned *>(ctx.rdna3_cache.allocate(
+-                out_node->data, out_bytes, total_dim, cols, row_nb, true, panel_bytes));
++                out_node->data, out_bytes, total_dim, cols, row_nb, uint8_t(1), panel_bytes));
+         }
+     }
+ 
+@@ -367,16 +377,16 @@ bool ggml_cuda_rdna3_attn_out_fwht_gate_q8(ggml_backend_cuda_context & ctx,
+ 
+     if (q8_out && panel_out) {
+         rdna_attn_fuse::attn_out_fwht64_gate_q8_kernel<true, true><<<grid, 512, 0, stream>>>(
+-            src_d, gate_d, out_d, q8_out, panel_out, int(total_dim), int(head_dim), g_hs, g_cs);
++            src_d, gate_d, out_d, q8_out, panel_out, kp_u, kp_m, int(total_dim), int(head_dim), g_hs, g_cs);
+     } else if (q8_out) {
+         rdna_attn_fuse::attn_out_fwht64_gate_q8_kernel<true, false><<<grid, 512, 0, stream>>>(
+-            src_d, gate_d, out_d, q8_out, nullptr, int(total_dim), int(head_dim), g_hs, g_cs);
++            src_d, gate_d, out_d, q8_out, nullptr, kp_u, kp_m, int(total_dim), int(head_dim), g_hs, g_cs);
+     } else if (panel_out) {
+         rdna_attn_fuse::attn_out_fwht64_gate_q8_kernel<false, true><<<grid, 512, 0, stream>>>(
+-            src_d, gate_d, out_d, nullptr, panel_out, int(total_dim), int(head_dim), g_hs, g_cs);
++            src_d, gate_d, out_d, nullptr, panel_out, nullptr, nullptr, int(total_dim), int(head_dim), g_hs, g_cs);
+     } else {
+         rdna_attn_fuse::attn_out_fwht64_gate_q8_kernel<false, false><<<grid, 512, 0, stream>>>(
+-            src_d, gate_d, out_d, nullptr, nullptr, int(total_dim), int(head_dim), g_hs, g_cs);
++            src_d, gate_d, out_d, nullptr, nullptr, nullptr, nullptr, int(total_dim), int(head_dim), g_hs, g_cs);
+     }
+     return true;
+ }
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index 67d8d8495..9f3ea27ce 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1373,6 +1373,7 @@ static void mul_mat_vec_q_switch_ncols_dst(
+     }
+ }
+ #ifdef GGML_USE_HIP
++#include "../ggml-hip/rdna3/decode-once.cuh"
+ #include "../ggml-hip/rdna3/rowwave.cuh"
+ #include "../ggml-hip/rdna3/panel.cuh"
+ #include "../ggml-hip/rdna3/swiglu.cuh"
+@@ -1688,13 +1689,6 @@ static void ggml_cuda_mul_mat_vec_q_impl(
+         packed = owned.alloc(ne13*ne12 * ne11*ne10_padded * sizeof(block_q8_1)/QK8_1);
+     }
+ #endif
+-    if (write_packed) {
+-        const int64_t s11 = src1->nb[1] / ts_src1;
+-        const int64_t s12 = src1->nb[2] / ts_src1;
+-        const int64_t s13 = src1->nb[3] / ts_src1;
+-        quantize_row_q8_1_cuda(src1_d, packed, ne10, s11, s12, s13, ne10_padded, ne11, ne12, ne13, stream);
+-    }
+-
+     const int64_t s01 = src0->nb[1] / ts_src0;
+     const int64_t s11 = ne10_padded / QK8_1;
+     const int64_t s1  =  dst->nb[1] / ts_dst;
+@@ -1717,6 +1711,85 @@ static void ggml_cuda_mul_mat_vec_q_impl(
+ 
+     const int64_t ids_stride = ids ? ids->nb[1] / ggml_type_size(ids->type) : 0;
+ 
++#ifdef GGML_USE_HIP
++    static const bool use_k_panel = [] {
++        const char * v = std::getenv("GGML_RDNA3_K_PANEL");
++        return v && strcmp(v, "1") == 0;
++    }();
++    if (use_k_panel && (src0->type == GGML_TYPE_Q4_K || src0->type == GGML_TYPE_Q5_K) &&
++            (ncols_dst == 4 || ncols_dst == 5) && !ids && !fusion &&
++            ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 && ne2 == 1 && ne3 == 1 &&
++            ne00 >= 4096 && ne00 <= 25600 && ne00 % 256 == 0 &&
++            ne01 >= 1024 && ne01 <= 248320 && ne01 % 8 == 0 &&
++            s01 >= ne00 / 256 && int64_t(s01) * ne01 <= INT32_MAX &&
++            stride_col_y >= ne00 / QK8_1 && stride_col_dst >= ne01 &&
++            int64_t(stride_col_dst) * ncols_dst <= INT32_MAX &&
++            ggml_cuda_info().devices[ctx.device].cc == GGML_CUDA_CC_RDNA3) {
++        const int kblocks = int(ne00 / QK_K);
++        const int n_elem  = int(ncols_dst) * kblocks * 16;
++        const size_t pu_bytes = size_t(n_elem) * sizeof(uint4);
++        const size_t pm_bytes = size_t(n_elem) * sizeof(rdna_decode_once::Q8KPanelMeta32);
++        const size_t total_kp = pu_bytes + pm_bytes;
++
++        char * kp_buf = nullptr;
++        bool need_pack_kp = true;
++        if (ctx.rdna3_cache.enabled && src1->type == GGML_TYPE_F32) {
++            if (char * hit = ctx.rdna3_cache.lookup(src1->data, ne10, ne11, src1->nb[1], uint8_t(2))) {
++                kp_buf = hit;
++                need_pack_kp = false;
++            } else if (ne01 >= 2048) {
++                const uintptr_t s_lo = reinterpret_cast<uintptr_t>(src1->data);
++                const uintptr_t d_lo = reinterpret_cast<uintptr_t>(dst->data);
++                const size_t s_nb = ggml_nbytes(src1);
++                const size_t d_nb = ggml_nbytes(dst);
++                if (!(s_lo < d_lo + d_nb && d_lo < s_lo + s_nb)) {
++                    if (char * slot = ctx.rdna3_cache.allocate(src1->data, s_nb, ne10, ne11, src1->nb[1], uint8_t(2), total_kp)) {
++                        kp_buf = slot;
++                    }
++                }
++            }
++        }
++        ggml_cuda_pool_alloc<char> owned_kp(ctx.pool());
++        if (!kp_buf && ne01 >= 2048) {
++            kp_buf = owned_kp.alloc(total_kp);
++        }
++        if (kp_buf) {
++            auto * pu = reinterpret_cast<uint4 *>(kp_buf);
++            auto * pm = reinterpret_cast<rdna_decode_once::Q8KPanelMeta32 *>(kp_buf + pu_bytes);
++            if (write_packed) {
++                if (need_pack_kp && src1->type == GGML_TYPE_F32 && ne10_padded == ne10 &&
++                        (reinterpret_cast<uintptr_t>(src1_d) & 15) == 0 && (src1->nb[1] & 15) == 0) {
++                    const int s11_f4 = int(src1->nb[1] / sizeof(float4));
++                    const dim3 qgrid(((int(ne10) >> 2) + 255) / 256, int(ncols_dst));
++                    rdna_decode_once::quantize_f32_to_q8_and_kpanel<<<qgrid, 256, 0, stream>>>(
++                        src1_d, reinterpret_cast<block_q8_1 *>(packed), pu, pm, int(ne10), s11_f4, int(stride_col_y));
++                    need_pack_kp = false;
++                } else {
++                    const int64_t qs11 = src1->nb[1] / ts_src1;
++                    const int64_t qs12 = src1->nb[2] / ts_src1;
++                    const int64_t qs13 = src1->nb[3] / ts_src1;
++                    quantize_row_q8_1_cuda(src1_d, packed, ne10, qs11, qs12, qs13, ne10_padded, ne11, ne12, ne13, stream);
++                }
++                write_packed = false;
++            }
++            if (need_pack_kp) {
++                rdna_decode_once::pack_q8_k_panel32<<<(n_elem + 255) / 256, 256, 0, stream>>>(
++                    reinterpret_cast<const block_q8_1 *>(packed), pu, pm, kblocks, int(stride_col_y), int(ncols_dst));
++            }
++            const auto run_kp = ncols_dst == 5 ? rdna_decode_once::dispatch_k_panel<5> : rdna_decode_once::dispatch_k_panel<4>;
++            if (run_kp(src0->type, src0->data, pu, pm, dst_d, int(ne00), int(ne01), int(s01), int(stride_col_dst), stream)) {
++                return;
++            }
++        }
++    }
++#endif
++    if (write_packed) {
++        const int64_t qs11 = src1->nb[1] / ts_src1;
++        const int64_t qs12 = src1->nb[2] / ts_src1;
++        const int64_t qs13 = src1->nb[3] / ts_src1;
++        quantize_row_q8_1_cuda(src1_d, packed, ne10, qs11, qs12, qs13, ne10_padded, ne11, ne12, ne13, stream);
++    }
++
+     mul_mat_vec_q_switch_type(
+         src0->data, src0->type, packed, ids_d, fusion_local, dst_d, ne00,
+         ne01,              ncols_dst,     s01, stride_col_y,     stride_col_dst,
+diff --git a/ggml/src/ggml-cuda/norm.cu b/ggml/src/ggml-cuda/norm.cu
+index 9817d372f..ef9ff20ec 100644
+--- a/ggml/src/ggml-cuda/norm.cu
++++ b/ggml/src/ggml-cuda/norm.cu
+@@ -992,16 +992,26 @@ bool ggml_cuda_rdna3_add_rms(ggml_backend_cuda_context & ctx,
+ 
+     block_q8_1 * q8_out    = nullptr;
+     unsigned *   panel_out = nullptr;
++    uint4 *      kp_u      = nullptr;
++    rdna_kpanel::Meta32 * kp_m = nullptr;
+     if (ctx.rdna3_cache.enabled) {
+         if (emit_q8) {
+             const size_t q8_bytes = size_t(rows) * rdna_add_rms::q8_blocks * sizeof(block_q8_1);
+             q8_out = reinterpret_cast<block_q8_1 *>(ctx.rdna3_cache.allocate(
+-                mul_node->data, mat_bytes, rdna_add_rms::features, rows, mul_node->nb[1], false, q8_bytes));
++                mul_node->data, mat_bytes, rdna_add_rms::features, rows, mul_node->nb[1], uint8_t(0), q8_bytes));
++            if (q8_out && rdna_kpanel::enabled() && (rows == 4 || rows == 5)) {
++                const size_t kp_tot = rdna_kpanel::total_bytes(rdna_add_rms::features, rows);
++                if (char * kp_slot = ctx.rdna3_cache.allocate(
++                        mul_node->data, mat_bytes, rdna_add_rms::features, rows, mul_node->nb[1], uint8_t(2), kp_tot)) {
++                    kp_u = reinterpret_cast<uint4 *>(kp_slot);
++                    kp_m = reinterpret_cast<rdna_kpanel::Meta32 *>(kp_slot + rdna_kpanel::pu_bytes(rdna_add_rms::features, rows));
++                }
++            }
+         }
+         if (emit_panel) {
+             const size_t panel_bytes = size_t(rows) * rdna_add_rms::panel_tiles * rdna_add_rms::panel_tile_words * sizeof(unsigned);
+             panel_out = reinterpret_cast<unsigned *>(ctx.rdna3_cache.allocate(
+-                mul_node->data, mat_bytes, rdna_add_rms::features, rows, mul_node->nb[1], true, panel_bytes));
++                mul_node->data, mat_bytes, rdna_add_rms::features, rows, mul_node->nb[1], uint8_t(1), panel_bytes));
+         }
+     }
+ 
+@@ -1013,13 +1023,13 @@ bool ggml_cuda_rdna3_add_rms(ggml_backend_cuda_context & ctx,
+     cudaStream_t  stream = ctx.stream();
+ 
+     if (q8_out && panel_out) {
+-        rdna_add_rms::add_weighted_rms<true, true><<<dim3(rows), 1024, 0, stream>>>(a_d, b_d, w_d, add_d, out_d, q8_out, panel_out, eps);
++        rdna_add_rms::add_weighted_rms<true, true><<<dim3(rows), 1024, 0, stream>>>(a_d, b_d, w_d, add_d, out_d, q8_out, panel_out, kp_u, kp_m, eps);
+     } else if (q8_out) {
+-        rdna_add_rms::add_weighted_rms<true, false><<<dim3(rows), 1024, 0, stream>>>(a_d, b_d, w_d, add_d, out_d, q8_out, nullptr, eps);
++        rdna_add_rms::add_weighted_rms<true, false><<<dim3(rows), 1024, 0, stream>>>(a_d, b_d, w_d, add_d, out_d, q8_out, nullptr, kp_u, kp_m, eps);
+     } else if (panel_out) {
+-        rdna_add_rms::add_weighted_rms<false, true><<<dim3(rows), 1024, 0, stream>>>(a_d, b_d, w_d, add_d, out_d, nullptr, panel_out, eps);
++        rdna_add_rms::add_weighted_rms<false, true><<<dim3(rows), 1024, 0, stream>>>(a_d, b_d, w_d, add_d, out_d, nullptr, panel_out, nullptr, nullptr, eps);
+     } else {
+-        rdna_add_rms::add_weighted_rms<false, false><<<dim3(rows), 1024, 0, stream>>>(a_d, b_d, w_d, add_d, out_d, nullptr, nullptr, eps);
++        rdna_add_rms::add_weighted_rms<false, false><<<dim3(rows), 1024, 0, stream>>>(a_d, b_d, w_d, add_d, out_d, nullptr, nullptr, nullptr, nullptr, eps);
+     }
+     return true;
+ }
+@@ -1071,18 +1081,28 @@ bool ggml_cuda_rdna3_gdn_out(ggml_backend_cuda_context & ctx,
+ 
+     block_q8_1 * q8_out    = nullptr;
+     unsigned *   panel_out = nullptr;
++    uint4 *      kp_u      = nullptr;
++    rdna_kpanel::Meta32 * kp_m = nullptr;
+     if (ctx.rdna3_cache.enabled && (cols == 4 || cols == 5)) {
+         const size_t row_nb = size_t(rdna_gdn_out::total_dim) * sizeof(float);
+         if (emit_q8) {
+             const size_t q8_bytes = size_t(cols) * size_t(rdna_gdn_out::total_dim / QK8_1) * sizeof(block_q8_1);
+             q8_out = reinterpret_cast<block_q8_1 *>(ctx.rdna3_cache.allocate(
+-                out_node->data, mat_bytes, rdna_gdn_out::total_dim, cols, row_nb, false, q8_bytes));
++                out_node->data, mat_bytes, rdna_gdn_out::total_dim, cols, row_nb, uint8_t(0), q8_bytes));
++            if (q8_out && rdna_kpanel::enabled()) {
++                const size_t kp_tot = rdna_kpanel::total_bytes(rdna_gdn_out::total_dim, cols);
++                if (char * kp_slot = ctx.rdna3_cache.allocate(
++                        out_node->data, mat_bytes, rdna_gdn_out::total_dim, cols, row_nb, uint8_t(2), kp_tot)) {
++                    kp_u = reinterpret_cast<uint4 *>(kp_slot);
++                    kp_m = reinterpret_cast<rdna_kpanel::Meta32 *>(kp_slot + rdna_kpanel::pu_bytes(rdna_gdn_out::total_dim, cols));
++                }
++            }
+         }
+         if (emit_panel) {
+             const size_t panel_bytes = size_t(cols) * size_t(rdna_gdn_out::total_dim / rdna_gdn_out::panel_features) *
+                                        rdna_gdn_out::panel_tile_words * sizeof(unsigned);
+             panel_out = reinterpret_cast<unsigned *>(ctx.rdna3_cache.allocate(
+-                out_node->data, mat_bytes, rdna_gdn_out::total_dim, cols, row_nb, true, panel_bytes));
++                out_node->data, mat_bytes, rdna_gdn_out::total_dim, cols, row_nb, uint8_t(1), panel_bytes));
+         }
+     }
+ 
+@@ -1094,13 +1114,13 @@ bool ggml_cuda_rdna3_gdn_out(ggml_backend_cuda_context & ctx,
+     cudaStream_t  stream = ctx.stream();
+ 
+     if (q8_out && panel_out) {
+-        rdna_gdn_out::gdn_out_norm_silu_q8_kernel<true, true><<<grid, 256, 0, stream>>>(x_d, w_d, z_d, out_d, q8_out, panel_out, eps);
++        rdna_gdn_out::gdn_out_norm_silu_q8_kernel<true, true><<<grid, 256, 0, stream>>>(x_d, w_d, z_d, out_d, q8_out, panel_out, kp_u, kp_m, eps);
+     } else if (q8_out) {
+-        rdna_gdn_out::gdn_out_norm_silu_q8_kernel<true, false><<<grid, 256, 0, stream>>>(x_d, w_d, z_d, out_d, q8_out, nullptr, eps);
++        rdna_gdn_out::gdn_out_norm_silu_q8_kernel<true, false><<<grid, 256, 0, stream>>>(x_d, w_d, z_d, out_d, q8_out, nullptr, kp_u, kp_m, eps);
+     } else if (panel_out) {
+-        rdna_gdn_out::gdn_out_norm_silu_q8_kernel<false, true><<<grid, 256, 0, stream>>>(x_d, w_d, z_d, out_d, nullptr, panel_out, eps);
++        rdna_gdn_out::gdn_out_norm_silu_q8_kernel<false, true><<<grid, 256, 0, stream>>>(x_d, w_d, z_d, out_d, nullptr, panel_out, nullptr, nullptr, eps);
+     } else {
+-        rdna_gdn_out::gdn_out_norm_silu_q8_kernel<false, false><<<grid, 256, 0, stream>>>(x_d, w_d, z_d, out_d, nullptr, nullptr, eps);
++        rdna_gdn_out::gdn_out_norm_silu_q8_kernel<false, false><<<grid, 256, 0, stream>>>(x_d, w_d, z_d, out_d, nullptr, nullptr, nullptr, nullptr, eps);
+     }
+     return true;
+ }
+diff --git a/ggml/src/ggml-hip/rdna3/add-rms.cuh b/ggml/src/ggml-hip/rdna3/add-rms.cuh
+index 2dd430686..8fd55c737 100644
+--- a/ggml/src/ggml-hip/rdna3/add-rms.cuh
++++ b/ggml/src/ggml-hip/rdna3/add-rms.cuh
+@@ -1,10 +1,13 @@
+-// Fused Residual Add + Weighted RMSNorm (+ optional direct Q8_1 / IQ4_panel emission) for gfx1100.
++#include "kpanel-emit.cuh"
++
++// Fused Residual Add + Weighted RMSNorm (+ optional direct Q8_1 / IQ4_panel / Q8KPanel32 emission) for gfx1100.
+ // Preserves the exact 1,024-thread reduction tree of rdna_rms::weighted_rms and bit-identical
+-// Q8_1 / act_panel quantization so outputs match the unfused graph.
++// Q8_1 / act_panel / Q8KPanel32 quantization so outputs match the unfused graph.
+ namespace rdna_add_rms {
+ constexpr int features = 5120;
+ constexpr int vectors  = features / 4; // 1280
+ constexpr int q8_blocks = features / 32; // 160
++constexpr int kblocks   = features / 256; // 20
+ constexpr int panel_tiles = features / 1024; // 5
+ constexpr int panel_tile_words = 1024 / 4 + 32; // 288
+ 
+@@ -19,7 +22,8 @@ static __device__ __forceinline__ float squares(float4 v) {
+ template <bool emit_q8, bool emit_panel>
+ static __device__ __forceinline__ void emit_quant_block(
+         float4 y, int row, int block_idx, int sub_lane,
+-        block_q8_1 * __restrict__ q8_out, unsigned * __restrict__ panel_out) {
++        block_q8_1 * __restrict__ q8_out, unsigned * __restrict__ panel_out,
++        uint4 * __restrict__ kp_u, rdna_kpanel::Meta32 * __restrict__ kp_m) {
+     float amax = fmaxf(fmaxf(fabsf(y.x), fabsf(y.y)), fmaxf(fabsf(y.z), fabsf(y.w)));
+     amax = fmaxf(amax, __shfl_xor(amax, 4));
+     amax = fmaxf(amax, __shfl_xor(amax, 2));
+@@ -38,7 +42,8 @@ static __device__ __forceinline__ void emit_quant_block(
+         (uint32_t(uint8_t(int8_t(q3))) << 24);
+ 
+     if constexpr (emit_q8) {
+-        int s = q0 + q1 + q2 + q3;
++        const int s4 = q0 + q1 + q2 + q3;
++        int s = s4;
+         s += __shfl_xor(s, 4);
+         s += __shfl_xor(s, 2);
+         s += __shfl_xor(s, 1);
+@@ -47,6 +52,9 @@ static __device__ __forceinline__ void emit_quant_block(
+         if (sub_lane == 0) {
+             dst_b->ds = make_half2(d, d * float(s));
+         }
++        if (kp_u) {
++            rdna_kpanel::emit_8lane(packed4, s4, d, row, kblocks, block_idx, sub_lane, kp_u, kp_m);
++        }
+     }
+     if constexpr (emit_panel) {
+         const int group = block_idx & 31;
+@@ -68,6 +76,8 @@ static __global__ __launch_bounds__(1024) void add_weighted_rms(
+         float * __restrict__ dst_norm,
+         block_q8_1 * __restrict__ q8_out,
+         unsigned * __restrict__ panel_out,
++        uint4 * __restrict__ kp_u,
++        rdna_kpanel::Meta32 * __restrict__ kp_m,
+         float eps) {
+     const int tid  = threadIdx.x;
+     const int lane = tid & 31;
+@@ -106,7 +116,7 @@ static __global__ __launch_bounds__(1024) void add_weighted_rms(
+     out_norm[tid] = y0;
+ 
+     if constexpr (emit_q8 || emit_panel) {
+-        emit_quant_block<emit_q8, emit_panel>(y0, row, tid >> 3, tid & 7, q8_out, panel_out);
++        emit_quant_block<emit_q8, emit_panel>(y0, row, tid >> 3, tid & 7, q8_out, panel_out, kp_u, kp_m);
+     }
+ 
+     if (has_hi) {
+@@ -115,7 +125,7 @@ static __global__ __launch_bounds__(1024) void add_weighted_rms(
+                                       (scale * v1.z) * w1.z, (scale * v1.w) * w1.w);
+         out_norm[tid + 1024] = y1;
+         if constexpr (emit_q8 || emit_panel) {
+-            emit_quant_block<emit_q8, emit_panel>(y1, row, 128 + (tid >> 3), tid & 7, q8_out, panel_out);
++            emit_quant_block<emit_q8, emit_panel>(y1, row, 128 + (tid >> 3), tid & 7, q8_out, panel_out, kp_u, kp_m);
+         }
+     }
+ }
+diff --git a/ggml/src/ggml-hip/rdna3/attn-fuse.cuh b/ggml/src/ggml-hip/rdna3/attn-fuse.cuh
+index 8d810d55e..a3130eb86 100644
+--- a/ggml/src/ggml-hip/rdna3/attn-fuse.cuh
++++ b/ggml/src/ggml-hip/rdna3/attn-fuse.cuh
+@@ -3,6 +3,7 @@
+ // 2. Fused FWHT<256> + SET_ROWS(Q5_0 / Q4_0) for K/V cache writes directly from wave32 registers.
+ // 3. Fused Attn-Out FWHT<64> + strided gate read from Qcur_full + sigmoid*mul + direct Q8_1 / IQ4_panel cache.
+ #pragma once
++#include "kpanel-emit.cuh"
+ 
+ namespace rdna_attn_fuse {
+ 
+@@ -187,7 +188,7 @@ static __global__ __launch_bounds__(128) void fwht256_set_rows_quant(
+     }
+ }
+ 
+-// Fused Attention-Out FWHT<64> + strided gate read from Qcur_full + sigmoid*mul + Q8_1 / IQ4_panel cache.
++// Fused Attention-Out FWHT<64> + strided gate read from Qcur_full + sigmoid*mul + Q8_1 / IQ4_panel / Q8KPanel32 cache.
+ // Eliminates fwht_cuda<64> + cpy_scalar (gate cont_2d) + gated_quant_kernel (3 launches -> 1 launch).
+ // Grid: (total_dim / 1024, cols), Block: 512 (16 wave32s = 16 x 64 = 1024 floats = 1 exact act_panel tile).
+ constexpr int panel_features   = 1024;
+@@ -203,7 +204,10 @@ static __device__ __forceinline__ void quantize_store_wave32(
+         int col,
+         int total_dim,
+         block_q8_1 * q8_out,
+-        unsigned * panel_out) {
++        unsigned * panel_out,
++        uint32_t & out_v,
++        int & out_s4,
++        float & out_d) {
+     const float amax = warp_reduce_max<32>(fabsf(val));
+     const float d    = amax / 127.0f;
+     const int   qi   = amax == 0.0f ? 0 : int(roundf(val / d));
+@@ -212,6 +216,13 @@ static __device__ __forceinline__ void quantize_store_wave32(
+     v |= __shfl_down(v, 1) << 8;
+     v |= __shfl_down(v, 2) << 16;
+ 
++    int s4 = qi;
++    s4 += __shfl_down(s4, 1);
++    s4 += __shfl_down(s4, 2);
++    out_v  = v;
++    out_s4 = s4;
++    out_d  = d;
++
+     if constexpr (emit_q8) {
+         const int s = warp_reduce_sum<32>(qi);
+         const int q8_blocks_per_col = total_dim >> 5;
+@@ -244,6 +255,8 @@ static __global__ __launch_bounds__(512) void attn_out_fwht64_gate_q8_kernel(
+         float * __restrict__ out_ptr,
+         block_q8_1 * __restrict__ q8_out,
+         unsigned * __restrict__ panel_out,
++        uint4 * __restrict__ kp_u,
++        rdna_kpanel::Meta32 * __restrict__ kp_m,
+         int total_dim,
+         int head_dim,
+         int gate_head_stride,
+@@ -294,8 +307,16 @@ static __global__ __launch_bounds__(512) void attn_out_fwht64_gate_q8_kernel(
+     dst_col[elem1_in_col] = y1;
+ 
+     if constexpr (emit_q8 || emit_panel) {
+-        quantize_store_wave32<emit_q8, emit_panel>(y0, lane, 2 * wave + 0, tile_x, col, total_dim, q8_out, panel_out);
+-        quantize_store_wave32<emit_q8, emit_panel>(y1, lane, 2 * wave + 1, tile_x, col, total_dim, q8_out, panel_out);
++        uint32_t v0, v1;
++        int s4_0, s4_1;
++        float d0, d1;
++        quantize_store_wave32<emit_q8, emit_panel>(y0, lane, 2 * wave + 0, tile_x, col, total_dim, q8_out, panel_out, v0, s4_0, d0);
++        quantize_store_wave32<emit_q8, emit_panel>(y1, lane, 2 * wave + 1, tile_x, col, total_dim, q8_out, panel_out, v1, s4_1, d1);
++        if constexpr (emit_q8) {
++            if (kp_u) {
++                rdna_kpanel::emit_32lane(v0, s4_0, d0, v1, s4_1, d1, lane, col, total_dim >> 8, tile_x * 32 + 2 * wave, kp_u, kp_m);
++            }
++        }
+     }
+ }
+ 
+diff --git a/ggml/src/ggml-hip/rdna3/decode-once.cuh b/ggml/src/ggml-hip/rdna3/decode-once.cuh
+new file mode 100644
+index 000000000..ed10df038
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/decode-once.cuh
+@@ -0,0 +1,820 @@
++// Decode-Once Wave32 MatVec kernels for Q4_K, Q5_K, Q6_K, IQ3_S, and IQ3_XXS on gfx1100 (RDNA 3).
++// Decodes quantized weights, scales, and LUT entries ONCE outside the column loop (cols = 4 or 5),
++// uses single 16B b128 header loads (dm + scales), full-rate __mul24 + FP32 FMA (avoiding quarter-rate
++// v_mul_lo_u32 and half-rate v_fma_mix_f32), and an optional coalesced Q8KPanel32 activation layout
++// cached in rdna3_cache (1x b128 u + 1x b128 meta with precomputed dot2). Bit-exact (0 ULP) with rowwave.
++#pragma once
++
++namespace rdna_decode_once {
++
++// 16-byte aligned Q8_1 panel metadata for Q4_K / Q5_K (1x global_load_b128, full-rate FP32).
++struct alignas(16) Q8KPanelMeta32 {
++    float d8_0;
++    float d8_1;
++    int   dot2_0;
++    int   dot2_1;
++};
++
++static __global__ void pack_q8_k_panel32(const block_q8_1 * __restrict__ y,
++                                         uint4 * __restrict__ out_u,
++                                         Q8KPanelMeta32 * __restrict__ out_m,
++                                         int kblocks,
++                                         int sy,
++                                         int cols) {
++    const int tid = blockIdx.x * blockDim.x + threadIdx.x;
++    if (tid >= cols * kblocks * 16) return;
++    const int sub = tid & 15;
++    const int tmp = tid >> 4;
++    const int b   = tmp % kblocks;
++    const int c   = tmp / kblocks;
++
++    const int bq8_offset = 2 * (sub >> 2);
++    const int q8_off     = sub & 3;
++    const block_q8_1 * bq8_0 = y + c * sy + b * (QK_K / QK8_1) + bq8_offset;
++    const block_q8_1 * bq8_1 = bq8_0 + 1;
++
++    const int * q8_0 = reinterpret_cast<const int *>(bq8_0->qs) + q8_off;
++    const int * q8_1 = reinterpret_cast<const int *>(bq8_1->qs) + q8_off;
++    const int u0_0 = q8_0[0], u1_0 = q8_0[4];
++    const int u0_1 = q8_1[0], u1_1 = q8_1[4];
++
++    out_u[tid] = make_uint4(uint32_t(u0_0), uint32_t(u1_0), uint32_t(u0_1), uint32_t(u1_1));
++    Q8KPanelMeta32 m;
++    m.d8_0   = __low2float(bq8_0->ds);
++    m.d8_1   = __low2float(bq8_1->ds);
++    m.dot2_0 = ggml_cuda_dp4a(0x01010101, u1_0, ggml_cuda_dp4a(0x01010101, u0_0, 0));
++    m.dot2_1 = ggml_cuda_dp4a(0x01010101, u1_1, ggml_cuda_dp4a(0x01010101, u0_1, 0));
++    out_m[tid] = m;
++}
++
++// Direct F32 -> block_q8_1 + Q8KPanel32 fused quantizer (1 launch instead of quantize_q8_1 + pack_q8_k_panel32).
++// Grid: ((k_dim / 4 + 255) / 256, cols), Block: 256. Requires k_dim % 256 == 0, contiguous 16B-aligned F32 rows.
++static __global__ __launch_bounds__(256) void quantize_f32_to_q8_and_kpanel(
++        const float * __restrict__ x,
++        block_q8_1 * __restrict__ q8_out,
++        uint4 * __restrict__ kp_u,
++        Q8KPanelMeta32 * __restrict__ kp_m,
++        int k_dim,
++        int s11_f4,
++        int sy_q8) {
++    const int vec_idx = blockIdx.x * blockDim.x + threadIdx.x;
++    const int n_vec   = k_dim >> 2;
++    if (vec_idx >= n_vec) return;
++    const int col      = blockIdx.y;
++    const int block_idx = vec_idx >> 3; // 0 .. k_dim/32 - 1
++    const int sub_lane  = vec_idx & 7;  // 0 .. 7
++
++    const float4 y = reinterpret_cast<const float4 *>(x)[int64_t(col) * s11_f4 + vec_idx];
++    float amax = fmaxf(fmaxf(fabsf(y.x), fabsf(y.y)), fmaxf(fabsf(y.z), fabsf(y.w)));
++    amax = fmaxf(amax, __shfl_xor(amax, 4));
++    amax = fmaxf(amax, __shfl_xor(amax, 2));
++    amax = fmaxf(amax, __shfl_xor(amax, 1));
++
++    const float d  = amax / 127.0f;
++    const int   q0 = amax == 0.0f ? 0 : int(roundf(y.x / d));
++    const int   q1 = amax == 0.0f ? 0 : int(roundf(y.y / d));
++    const int   q2 = amax == 0.0f ? 0 : int(roundf(y.z / d));
++    const int   q3 = amax == 0.0f ? 0 : int(roundf(y.w / d));
++
++    const uint32_t packed4 =
++        (uint32_t(uint8_t(int8_t(q0)))) |
++        (uint32_t(uint8_t(int8_t(q1))) << 8) |
++        (uint32_t(uint8_t(int8_t(q2))) << 16) |
++        (uint32_t(uint8_t(int8_t(q3))) << 24);
++
++    const int s4 = q0 + q1 + q2 + q3;
++    int s32 = s4 + __shfl_xor(s4, 4);
++    const int dot2_0 = s32;
++    s32 += __shfl_xor(s32, 2);
++    s32 += __shfl_xor(s32, 1);
++
++    block_q8_1 * dst_b = q8_out + col * sy_q8 + block_idx;
++    reinterpret_cast<uint32_t *>(dst_b->qs)[sub_lane] = packed4;
++    if (sub_lane == 0) {
++        dst_b->ds = make_half2(d, d * float(s32));
++    }
++
++    const uint32_t u1_0   = __shfl_xor(packed4, 4);
++    const uint32_t u0_1   = __shfl_xor(packed4, 8);
++    const uint32_t u1_1   = __shfl_xor(u1_0, 8);
++    const int      dot2_1 = __shfl_xor(dot2_0, 8);
++    const float    d8_0   = __half2float(__float2half(d));
++    const float    d8_1   = __shfl_xor(d8_0, 8);
++
++    if (((block_idx & 1) == 0) && (sub_lane < 4)) {
++        const int kblocks = k_dim >> 8;
++        const int b       = block_idx >> 3;
++        const int sub     = ((block_idx & 6) << 1) | sub_lane;
++        const int pidx    = (col * kblocks + b) * 16 + sub;
++        kp_u[pidx] = make_uint4(packed4, u1_0, u0_1, u1_1);
++        kp_m[pidx] = Q8KPanelMeta32{ d8_0, d8_1, dot2_0, dot2_1 };
++    }
++}
++
++// Unpack dm + 6-bit scales/mins from a single 16-byte load of bytes 0..15 of block_q4_K / block_q5_K.
++static __device__ __forceinline__ void unpack_k_hdr(
++        const uint4 hdr, int jm, uint32_t hi,
++        int & sc0, int & sc1, int & m0, int & m1, float & dm_x, float & dm_y) {
++    const uint32_t s0 = jm ? (hdr.y >> 16) : (hdr.y & 0xFFFFu);
++    const uint32_t s2 = jm ? (hdr.z >> 16) : (hdr.z & 0xFFFFu);
++    const uint32_t s4 = jm ? (hdr.w >> 16) : (hdr.w & 0xFFFFu);
++    const uint32_t a0 = ((s0 & 0x3f3f) & ~hi) | ((((s4 >> 0) & 0x0f0f) | ((s0 & 0xc0c0) >> 2)) & hi);
++    const uint32_t a1 = ((s2 & 0x3f3f) & ~hi) | ((((s4 >> 4) & 0x0f0f) | ((s2 & 0xc0c0) >> 2)) & hi);
++    sc0 = int(a0 & 0xFFu);
++    sc1 = int((a0 >> 8) & 0xFFu);
++    m0  = int(a1 & 0xFFu);
++    m1  = int((a1 >> 8) & 0xFFu);
++    half2 dmh;
++    __builtin_memcpy(&dmh, &hdr.x, 4);
++    float2 dmf = __half22float2(dmh);
++    // Keep converted FP32 scalars materialized outside the cols loop to use full-rate v_fma_f32.
++    asm volatile("" : "+v"(dmf.x), "+v"(dmf.y));
++    dm_x = dmf.x;
++    dm_y = dmf.y;
++}
++
++// ---------------- Q4_K (Coalesced Q8KPanel32) ----------------
++template <int cols, int waves, int rows_per_wave>
++static __global__ __launch_bounds__(32 * waves) void project_q4_K_panel(
++        const block_q4_K * __restrict__ x,
++        const uint4 * __restrict__ pu,
++        const Q8KPanelMeta32 * __restrict__ pm,
++        float * __restrict__ dst,
++        int kblocks,
++        int stride_row,
++        int sd) {
++    constexpr int step = 2;
++    const int lane       = threadIdx.x & 31;
++    const int first_row  = blockIdx.x * (waves * rows_per_wave) + (threadIdx.x >> 5);
++    const int sub        = lane & 15;
++    const int bq8_offset = 2 * (sub >> 2);
++    const int q8_off     = sub & 3;
++    const int q4_byte    = 16 * bq8_offset + 4 * q8_off;
++    const int j          = bq8_offset >> 1;
++    const int jm         = j & 1;
++    const uint32_t hi    = uint32_t(-int32_t(j >= 2));
++
++    float sums[rows_per_wave][cols]{};
++
++    for (int b = lane >> 4; b < kblocks; b += step) {
++        int   v0_0[rows_per_wave], v1_0[rows_per_wave];
++        int   v0_1[rows_per_wave], v1_1[rows_per_wave];
++        int   sc0[rows_per_wave],  sc1[rows_per_wave];
++        int   m0[rows_per_wave],   m1[rows_per_wave];
++        float dm_x[rows_per_wave], dm_y[rows_per_wave];
++
++#pragma unroll
++        for (int r = 0; r < rows_per_wave; ++r) {
++            const block_q4_K * bq = x + (first_row + r * waves) * stride_row + b;
++            uint4 hdr;
++            __builtin_memcpy(&hdr, bq, 16);
++            const int * q4 = reinterpret_cast<const int *>(bq->qs + q4_byte);
++            const int w0 = q4[0], w1 = q4[4];
++            v0_0[r] = w0 & 0x0F0F0F0F;
++            v1_0[r] = w1 & 0x0F0F0F0F;
++            v0_1[r] = (w0 >> 4) & 0x0F0F0F0F;
++            v1_1[r] = (w1 >> 4) & 0x0F0F0F0F;
++            unpack_k_hdr(hdr, jm, hi, sc0[r], sc1[r], m0[r], m1[r], dm_x[r], dm_y[r]);
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const int pidx = (c * kblocks + b) * 16 + sub;
++            const uint4 uv = pu[pidx];
++            const Q8KPanelMeta32 mv = pm[pidx];
++            const float d8_0 = mv.d8_0, d8_1 = mv.d8_1;
++            const int dot2_0 = mv.dot2_0, dot2_1 = mv.dot2_1;
++
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++                const int dot1_0 = ggml_cuda_dp4a(v1_0[r], int(uv.y), ggml_cuda_dp4a(v0_0[r], int(uv.x), 0));
++                const int dot1_1 = ggml_cuda_dp4a(v1_1[r], int(uv.w), ggml_cuda_dp4a(v0_1[r], int(uv.z), 0));
++                const float sumf_d = __fmaf_rn(d8_1, float(__mul24(dot1_1, sc1[r])), __fmul_rn(d8_0, float(__mul24(dot1_0, sc0[r]))));
++                const float sumf_m = __fmaf_rn(d8_1, float(__mul24(dot2_1, m1[r])),  __fmul_rn(d8_0, float(__mul24(dot2_0, m0[r]))));
++                sums[r][c] += __fmaf_rn(dm_x[r], sumf_d, -__fmul_rn(dm_y[r], sumf_m));
++            }
++        }
++    }
++
++#pragma unroll
++    for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float sum = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) {
++                dst[c * sd + first_row + r * waves] = sum;
++            }
++        }
++    }
++}
++
++// ---------------- Q5_K (Coalesced Q8KPanel32) ----------------
++template <int cols, int waves, int rows_per_wave>
++static __global__ __launch_bounds__(32 * waves) void project_q5_K_panel(
++        const block_q5_K * __restrict__ x,
++        const uint4 * __restrict__ pu,
++        const Q8KPanelMeta32 * __restrict__ pm,
++        float * __restrict__ dst,
++        int kblocks,
++        int stride_row,
++        int sd) {
++    constexpr int step = 2;
++    const int lane       = threadIdx.x & 31;
++    const int first_row  = blockIdx.x * (waves * rows_per_wave) + (threadIdx.x >> 5);
++    const int sub        = lane & 15;
++    const int bq8_offset = 2 * (sub >> 2);
++    const int q8_off     = sub & 3;
++    const int ql_byte    = 16 * bq8_offset + 4 * q8_off;
++    const int qh_byte    = 4 * q8_off;
++    const int j          = bq8_offset >> 1;
++    const int jm         = j & 1;
++    const uint32_t hi    = uint32_t(-int32_t(j >= 2));
++
++    float sums[rows_per_wave][cols]{};
++
++    for (int b = lane >> 4; b < kblocks; b += step) {
++        int   v0_0[rows_per_wave], v1_0[rows_per_wave];
++        int   v0_1[rows_per_wave], v1_1[rows_per_wave];
++        int   sc0[rows_per_wave],  sc1[rows_per_wave];
++        int   m0[rows_per_wave],   m1[rows_per_wave];
++        float dm_x[rows_per_wave], dm_y[rows_per_wave];
++
++#pragma unroll
++        for (int r = 0; r < rows_per_wave; ++r) {
++            const block_q5_K * bq = x + (first_row + r * waves) * stride_row + b;
++            uint4 hdr;
++            __builtin_memcpy(&hdr, bq, 16);
++            const int * ql = reinterpret_cast<const int *>(bq->qs + ql_byte);
++            const int * qh = reinterpret_cast<const int *>(bq->qh + qh_byte);
++            const int wl0 = ql[0], wl1 = ql[4];
++            const int wh0 = qh[0] >> bq8_offset, wh1 = qh[4] >> bq8_offset;
++            v0_0[r] = (wl0 & 0x0F0F0F0F) | ((wh0 << 4) & 0x10101010);
++            v1_0[r] = (wl1 & 0x0F0F0F0F) | ((wh1 << 4) & 0x10101010);
++            v0_1[r] = ((wl0 >> 4) & 0x0F0F0F0F) | (((wh0 >> 1) << 4) & 0x10101010);
++            v1_1[r] = ((wl1 >> 4) & 0x0F0F0F0F) | (((wh1 >> 1) << 4) & 0x10101010);
++            unpack_k_hdr(hdr, jm, hi, sc0[r], sc1[r], m0[r], m1[r], dm_x[r], dm_y[r]);
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const int pidx = (c * kblocks + b) * 16 + sub;
++            const uint4 uv = pu[pidx];
++            const Q8KPanelMeta32 mv = pm[pidx];
++            const float d8_0 = mv.d8_0, d8_1 = mv.d8_1;
++            const int dot2_0 = mv.dot2_0, dot2_1 = mv.dot2_1;
++
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++                const int dot1_0 = ggml_cuda_dp4a(v0_0[r], int(uv.x), ggml_cuda_dp4a(v1_0[r], int(uv.y), 0));
++                const int dot1_1 = ggml_cuda_dp4a(v0_1[r], int(uv.z), ggml_cuda_dp4a(v1_1[r], int(uv.w), 0));
++                const float sumf_d = __fmaf_rn(d8_1, float(__mul24(dot1_1, sc1[r])), __fmul_rn(d8_0, float(__mul24(dot1_0, sc0[r]))));
++                const float sumf_m = __fmaf_rn(d8_1, float(__mul24(dot2_1, m1[r])),  __fmul_rn(d8_0, float(__mul24(dot2_0, m0[r]))));
++                sums[r][c] += __fmaf_rn(dm_x[r], sumf_d, -__fmul_rn(dm_y[r], sumf_m));
++            }
++        }
++    }
++
++#pragma unroll
++    for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float sum = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) {
++                dst[c * sd + first_row + r * waves] = sum;
++            }
++        }
++    }
++}
++
++template <int cols>
++static bool dispatch_k_panel(ggml_type type,
++                             const void * x,
++                             const uint4 * pu,
++                             const Q8KPanelMeta32 * pm,
++                             float * dst,
++                             int k,
++                             int rows,
++                             int sx,
++                             int sd,
++                             cudaStream_t stream) {
++    const int kblocks = k / QK_K;
++    if (rows % 8 != 0) return false;
++    const bool use_w8 = (rows >= 4096 && (rows % 16 == 0));
++    if (type == GGML_TYPE_Q4_K) {
++        if (use_w8) {
++            project_q4_K_panel<cols, 8, 2><<<rows / 16, 256, 0, stream>>>(
++                static_cast<const block_q4_K *>(x), pu, pm, dst, kblocks, sx, sd);
++        } else {
++            project_q4_K_panel<cols, 4, 2><<<rows / 8, 128, 0, stream>>>(
++                static_cast<const block_q4_K *>(x), pu, pm, dst, kblocks, sx, sd);
++        }
++        return true;
++    }
++    if (type == GGML_TYPE_Q5_K) {
++        if (use_w8) {
++            project_q5_K_panel<cols, 8, 2><<<rows / 16, 256, 0, stream>>>(
++                static_cast<const block_q5_K *>(x), pu, pm, dst, kblocks, sx, sd);
++        } else {
++            project_q5_K_panel<cols, 4, 2><<<rows / 8, 128, 0, stream>>>(
++                static_cast<const block_q5_K *>(x), pu, pm, dst, kblocks, sx, sd);
++        }
++        return true;
++    }
++    return false;
++}
++
++// ---------------- Q4_K (direct Q8_1) ----------------
++template <int cols, int waves, int rows_per_wave>
++static __global__ __launch_bounds__(32 * waves) void project_q4_K(
++        const block_q4_K * __restrict__ x,
++        const block_q8_1 * __restrict__ y,
++        float * __restrict__ dst,
++        int kblocks,
++        int stride_row,
++        int sy,
++        int sd) {
++    constexpr int step = 2; // VDR(2) * 32 / QI4_K(32)
++    const int lane       = threadIdx.x & 31;
++    const int first_row  = blockIdx.x * (waves * rows_per_wave) + (threadIdx.x >> 5);
++    const int sub        = lane & 15;          // 0..15 (iqs / 2)
++    const int bq8_offset = 2 * (sub >> 2);     // 0, 2, 4, 6
++    const int q8_off     = sub & 3;            // 0, 1, 2, 3
++    const int q4_byte    = 16 * bq8_offset + 4 * q8_off;
++    const int j          = bq8_offset >> 1;    // 0, 1, 2, 3
++    const int jm         = j & 1;
++    const uint32_t hi    = uint32_t(-int32_t(j >= 2));
++
++    float sums[rows_per_wave][cols]{};
++
++    for (int b = lane >> 4; b < kblocks; b += step) {
++        int   v0_0[rows_per_wave], v1_0[rows_per_wave];
++        int   v0_1[rows_per_wave], v1_1[rows_per_wave];
++        int   sc0[rows_per_wave],  sc1[rows_per_wave];
++        int   m0[rows_per_wave],   m1[rows_per_wave];
++        float dm_x[rows_per_wave], dm_y[rows_per_wave];
++
++#pragma unroll
++        for (int r = 0; r < rows_per_wave; ++r) {
++            const block_q4_K * bq = x + (first_row + r * waves) * stride_row + b;
++            uint4 hdr;
++            __builtin_memcpy(&hdr, bq, 16);
++            const int * q4 = reinterpret_cast<const int *>(bq->qs + q4_byte);
++            const int w0 = q4[0];
++            const int w1 = q4[4];
++            v0_0[r] = w0 & 0x0F0F0F0F;
++            v1_0[r] = w1 & 0x0F0F0F0F;
++            v0_1[r] = (w0 >> 4) & 0x0F0F0F0F;
++            v1_1[r] = (w1 >> 4) & 0x0F0F0F0F;
++            unpack_k_hdr(hdr, jm, hi, sc0[r], sc1[r], m0[r], m1[r], dm_x[r], dm_y[r]);
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const block_q8_1 * bq8_0 = y + c * sy + b * (QK_K / QK8_1) + bq8_offset;
++            const block_q8_1 * bq8_1 = bq8_0 + 1;
++
++            const float d8_0 = __low2float(bq8_0->ds);
++            const float d8_1 = __low2float(bq8_1->ds);
++            const int * q8_0 = reinterpret_cast<const int *>(bq8_0->qs) + q8_off;
++            const int * q8_1 = reinterpret_cast<const int *>(bq8_1->qs) + q8_off;
++            const int u0_0 = q8_0[0], u1_0 = q8_0[4];
++            const int u0_1 = q8_1[0], u1_1 = q8_1[4];
++
++            const int dot2_0 = ggml_cuda_dp4a(0x01010101, u1_0, ggml_cuda_dp4a(0x01010101, u0_0, 0));
++            const int dot2_1 = ggml_cuda_dp4a(0x01010101, u1_1, ggml_cuda_dp4a(0x01010101, u0_1, 0));
++
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++                const int dot1_0 = ggml_cuda_dp4a(v1_0[r], u1_0, ggml_cuda_dp4a(v0_0[r], u0_0, 0));
++                const int dot1_1 = ggml_cuda_dp4a(v1_1[r], u1_1, ggml_cuda_dp4a(v0_1[r], u0_1, 0));
++                const float sumf_d = __fmaf_rn(d8_1, float(__mul24(dot1_1, sc1[r])), __fmul_rn(d8_0, float(__mul24(dot1_0, sc0[r]))));
++                const float sumf_m = __fmaf_rn(d8_1, float(__mul24(dot2_1, m1[r])),  __fmul_rn(d8_0, float(__mul24(dot2_0, m0[r]))));
++                sums[r][c] += __fmaf_rn(dm_x[r], sumf_d, -__fmul_rn(dm_y[r], sumf_m));
++            }
++        }
++    }
++
++#pragma unroll
++    for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float sum = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) {
++                dst[c * sd + first_row + r * waves] = sum;
++            }
++        }
++    }
++}
++
++// ---------------- Q5_K (direct Q8_1) ----------------
++template <int cols, int waves, int rows_per_wave>
++static __global__ __launch_bounds__(32 * waves) void project_q5_K(
++        const block_q5_K * __restrict__ x,
++        const block_q8_1 * __restrict__ y,
++        float * __restrict__ dst,
++        int kblocks,
++        int stride_row,
++        int sy,
++        int sd) {
++    constexpr int step = 2; // VDR(2) * 32 / QI5_K(32)
++    const int lane       = threadIdx.x & 31;
++    const int first_row  = blockIdx.x * (waves * rows_per_wave) + (threadIdx.x >> 5);
++    const int sub        = lane & 15;          // 0..15 (iqs / 2)
++    const int bq8_offset = 2 * (sub >> 2);     // 0, 2, 4, 6
++    const int q8_off     = sub & 3;            // 0, 1, 2, 3
++    const int ql_byte    = 16 * bq8_offset + 4 * q8_off;
++    const int qh_byte    = 4 * q8_off;
++    const int j          = bq8_offset >> 1;    // 0, 1, 2, 3
++    const int jm         = j & 1;
++    const uint32_t hi    = uint32_t(-int32_t(j >= 2));
++
++    float sums[rows_per_wave][cols]{};
++
++    for (int b = lane >> 4; b < kblocks; b += step) {
++        int   v0_0[rows_per_wave], v1_0[rows_per_wave];
++        int   v0_1[rows_per_wave], v1_1[rows_per_wave];
++        int   sc0[rows_per_wave],  sc1[rows_per_wave];
++        int   m0[rows_per_wave],   m1[rows_per_wave];
++        float dm_x[rows_per_wave], dm_y[rows_per_wave];
++
++#pragma unroll
++        for (int r = 0; r < rows_per_wave; ++r) {
++            const block_q5_K * bq = x + (first_row + r * waves) * stride_row + b;
++            uint4 hdr;
++            __builtin_memcpy(&hdr, bq, 16);
++            const int * ql = reinterpret_cast<const int *>(bq->qs + ql_byte);
++            const int * qh = reinterpret_cast<const int *>(bq->qh + qh_byte);
++            const int wl0 = ql[0];
++            const int wl1 = ql[4];
++            const int wh0 = qh[0] >> bq8_offset;
++            const int wh1 = qh[4] >> bq8_offset;
++
++            v0_0[r] = (wl0 & 0x0F0F0F0F) | ((wh0 << 4) & 0x10101010);
++            v1_0[r] = (wl1 & 0x0F0F0F0F) | ((wh1 << 4) & 0x10101010);
++            v0_1[r] = ((wl0 >> 4) & 0x0F0F0F0F) | (((wh0 >> 1) << 4) & 0x10101010);
++            v1_1[r] = ((wl1 >> 4) & 0x0F0F0F0F) | (((wh1 >> 1) << 4) & 0x10101010);
++            unpack_k_hdr(hdr, jm, hi, sc0[r], sc1[r], m0[r], m1[r], dm_x[r], dm_y[r]);
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const block_q8_1 * bq8_0 = y + c * sy + b * (QK_K / QK8_1) + bq8_offset;
++            const block_q8_1 * bq8_1 = bq8_0 + 1;
++
++            const float d8_0 = __low2float(bq8_0->ds);
++            const float d8_1 = __low2float(bq8_1->ds);
++            const int * q8_0 = reinterpret_cast<const int *>(bq8_0->qs) + q8_off;
++            const int * q8_1 = reinterpret_cast<const int *>(bq8_1->qs) + q8_off;
++            const int u0_0 = q8_0[0], u1_0 = q8_0[4];
++            const int u0_1 = q8_1[0], u1_1 = q8_1[4];
++
++            const int dot2_0 = ggml_cuda_dp4a(0x01010101, u0_0, ggml_cuda_dp4a(0x01010101, u1_0, 0));
++            const int dot2_1 = ggml_cuda_dp4a(0x01010101, u0_1, ggml_cuda_dp4a(0x01010101, u1_1, 0));
++
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++                const int dot1_0 = ggml_cuda_dp4a(v0_0[r], u0_0, ggml_cuda_dp4a(v1_0[r], u1_0, 0));
++                const int dot1_1 = ggml_cuda_dp4a(v0_1[r], u0_1, ggml_cuda_dp4a(v1_1[r], u1_1, 0));
++                const float sumf_d = __fmaf_rn(d8_1, float(__mul24(dot1_1, sc1[r])), __fmul_rn(d8_0, float(__mul24(dot1_0, sc0[r]))));
++                const float sumf_m = __fmaf_rn(d8_1, float(__mul24(dot2_1, m1[r])),  __fmul_rn(d8_0, float(__mul24(dot2_0, m0[r]))));
++                sums[r][c] += __fmaf_rn(dm_x[r], sumf_d, -__fmul_rn(dm_y[r], sumf_m));
++            }
++        }
++    }
++
++#pragma unroll
++    for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float sum = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) {
++                dst[c * sd + first_row + r * waves] = sum;
++            }
++        }
++    }
++}
++
++// ---------------- Q6_K ----------------
++template <int cols, int waves, int rows_per_wave>
++static __global__ __launch_bounds__(32 * waves) void project_q6_K(
++        const block_q6_K * __restrict__ x,
++        const block_q8_1 * __restrict__ y,
++        float * __restrict__ dst,
++        int kblocks,
++        int stride_row,
++        int sy,
++        int sd) {
++    constexpr int step = 2; // VDR(2) * 32 / QI6_K(32)
++    const int lane         = threadIdx.x & 31;
++    const int first_row    = blockIdx.x * (waves * rows_per_wave) + (threadIdx.x >> 5);
++    const int iqs          = 2 * (lane & 15); // 0, 2, .., 30
++    const int bq8_offset   = 2 * QR6_K * (iqs / (QI6_K / 2)) + (iqs % (QI6_K / 2)) / (QI6_K / 4);
++    const int scale_offset = (QI6_K / 4) * (iqs / (QI6_K / 2)) + (iqs % (QI6_K / 2)) / (QI6_K / 8);
++    const int vh_shift     = 2 * ((iqs % (QI6_K / 2)) / (QI6_K / 4));
++    const int qh_idx       = (QI6_K / 4) * (iqs / (QI6_K / 2)) + (iqs % (QI6_K / 4));
++    const int q8_off       = iqs % QI8_1;
++
++    float sums[rows_per_wave][cols]{};
++
++    for (int b = lane >> 4; b < kblocks; b += step) {
++        int   v0_0[rows_per_wave], v1_0[rows_per_wave];
++        int   v0_1[rows_per_wave], v1_1[rows_per_wave];
++        int   sc0[rows_per_wave],  sc1[rows_per_wave];
++        float dw[rows_per_wave];
++
++#pragma unroll
++        for (int r = 0; r < rows_per_wave; ++r) {
++            const block_q6_K * bq = x + (first_row + r * waves) * stride_row + b;
++            const int vl0 = get_int_b2(bq->ql, iqs + 0);
++            const int vl1 = get_int_b2(bq->ql, iqs + 1);
++            const int vh0 = get_int_b2(bq->qh, qh_idx + 0) >> vh_shift;
++            const int vh1 = get_int_b2(bq->qh, qh_idx + 1) >> vh_shift;
++
++            v0_0[r] = (vl0 & 0x0F0F0F0F) | ((vh0 << 4) & 0x30303030);
++            v1_0[r] = (vl1 & 0x0F0F0F0F) | ((vh1 << 4) & 0x30303030);
++            v0_1[r] = ((vl0 >> 4) & 0x0F0F0F0F) | (((vh0 >> 4) << 4) & 0x30303030);
++            v1_1[r] = ((vl1 >> 4) & 0x0F0F0F0F) | (((vh1 >> 4) << 4) & 0x30303030);
++
++            sc0[r] = int(bq->scales[scale_offset + 0]);
++            sc1[r] = int(bq->scales[scale_offset + 4]);
++            float d = __half2float(bq->d);
++            asm volatile("" : "+v"(d));
++            dw[r] = d;
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const block_q8_1 * bq8_0 = y + c * sy + b * (QK_K / QK8_1) + bq8_offset;
++            const block_q8_1 * bq8_2 = bq8_0 + 2;
++
++            const int u0_0 = get_int_b4(bq8_0->qs, q8_off + 0);
++            const int u1_0 = get_int_b4(bq8_0->qs, q8_off + 1);
++            const int u0_1 = get_int_b4(bq8_2->qs, q8_off + 0);
++            const int u1_1 = get_int_b4(bq8_2->qs, q8_off + 1);
++            const float d8_0 = __low2float(bq8_0->ds);
++            const float d8_1 = __low2float(bq8_2->ds);
++
++            const int off0 = ggml_cuda_dp4a(0xE0E0E0E0, u1_0, ggml_cuda_dp4a(0xE0E0E0E0, u0_0, 0));
++            const int off1 = ggml_cuda_dp4a(0xE0E0E0E0, u1_1, ggml_cuda_dp4a(0xE0E0E0E0, u0_1, 0));
++
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++                const int sumi0 = ggml_cuda_dp4a(v1_0[r], u1_0, ggml_cuda_dp4a(v0_0[r], u0_0, off0));
++                const int sumi1 = ggml_cuda_dp4a(v1_1[r], u1_1, ggml_cuda_dp4a(v0_1[r], u0_1, off1));
++                const float sumf = __fmaf_rn(d8_1, float(__mul24(sumi1, sc1[r])), __fmul_rn(d8_0, float(__mul24(sumi0, sc0[r]))));
++                sums[r][c] = __fmaf_rn(dw[r], sumf, sums[r][c]);
++            }
++        }
++    }
++
++#pragma unroll
++    for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float sum = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) {
++                dst[c * sd + first_row + r * waves] = sum;
++            }
++        }
++    }
++}
++
++// ---------------- IQ3_S ----------------
++template <int cols, int waves, int rows_per_wave>
++static __global__ __launch_bounds__(32 * waves) void project_iq3_s(
++        const block_iq3_s * __restrict__ x,
++        const block_q8_1 * __restrict__ y,
++        float * __restrict__ dst,
++        int kblocks,
++        int stride_row,
++        int sy,
++        int sd) {
++    constexpr int step = 4; // VDR(2) * 32 / QI3_S(16)
++    const int lane      = threadIdx.x & 31;
++    const int first_row = blockIdx.x * (waves * rows_per_wave) + (threadIdx.x >> 5);
++    const int grp       = lane & 7;      // 0..7 (= iqs / 2)
++    const int iqs       = grp << 1;      // 0, 2, .., 14
++    const int sc_idx    = grp >> 1;      // 0..3 (= iqs / 4)
++    const int sc_shift  = (iqs << 1) & 4;
++
++    float sums[rows_per_wave][cols]{};
++
++    for (int b = lane >> 3; b < kblocks; b += step) {
++        int   g[rows_per_wave][8];
++        int   ls[rows_per_wave];
++        float dw[rows_per_wave];
++
++#pragma unroll
++        for (int r = 0; r < rows_per_wave; ++r) {
++            const block_iq3_s * bq3 = x + (first_row + r * waves) * stride_row + b;
++            const int2 qs_packed = make_int2(get_int_b2(bq3->qs, iqs + 0), get_int_b2(bq3->qs, iqs + 1));
++            const uint8_t * qs   = reinterpret_cast<const uint8_t *>(&qs_packed);
++            const int qh         = bq3->qh[grp];
++            const int signs32    = get_int_b2(bq3->signs, grp);
++            const uint8_t * sg8  = reinterpret_cast<const uint8_t *>(&signs32);
++
++#pragma unroll
++            for (int l0 = 0; l0 < 8; l0 += 2) {
++                const int gp0 = iq3s_grid[qs[l0 + 0] | ((qh << (8 - l0)) & 0x100)];
++                const int gp1 = iq3s_grid[qs[l0 + 1] | ((qh << (7 - l0)) & 0x100)];
++                const uint32_t sb = sg8[l0 >> 1];
++                const int signs0 = __vcmpne4(((sb & 0x03u) << 7) | ((sb & 0x0Cu) << 21), 0x00000000);
++                const int signs1 = __vcmpne4(((sb & 0x30u) << 3) | ((sb & 0xC0u) << 17), 0x00000000);
++                g[r][l0 + 0] = __vsub4(gp0 ^ signs0, signs0);
++                g[r][l0 + 1] = __vsub4(gp1 ^ signs1, signs1);
++            }
++            ls[r] = 1 + 2 * ((bq3->scales[sc_idx] >> sc_shift) & 0x0F);
++            dw[r] = __half2float(bq3->d);
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const block_q8_1 * bq8 = y + c * sy + b * (QK_K / QK8_1) + grp;
++            int u[8];
++            __builtin_memcpy(u, bq8->qs, 32);
++            const float d8 = __low2float(bq8->ds);
++
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++                int sumi = 0;
++#pragma unroll
++                for (int l = 0; l < 8; ++l) {
++                    sumi = ggml_cuda_dp4a(g[r][l], u[l], sumi);
++                }
++                sumi = __mul24(sumi, ls[r]);
++                sums[r][c] += (dw[r] * d8) * sumi;
++            }
++        }
++    }
++
++#pragma unroll
++    for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float sum = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) {
++                dst[c * sd + first_row + r * waves] = sum;
++            }
++        }
++    }
++}
++
++// ---------------- IQ3_XXS ----------------
++template <int cols, int waves, int rows_per_wave>
++static __global__ __launch_bounds__(32 * waves) void project_iq3_xxs(
++        const block_iq3_xxs * __restrict__ x,
++        const block_q8_1 * __restrict__ y,
++        float * __restrict__ dst,
++        int kblocks,
++        int stride_row,
++        int sy,
++        int sd) {
++    constexpr int step = 4; // VDR(2) * 32 / QI3_XXS(16)
++    const int lane      = threadIdx.x & 31;
++    const int first_row = blockIdx.x * (waves * rows_per_wave) + (threadIdx.x >> 5);
++    const int grp       = lane & 7;      // 0..7 (= iqs / 2)
++    const int iqs       = grp << 1;      // 0, 2, .., 14
++
++    float sums[rows_per_wave][cols]{};
++
++    for (int b = lane >> 3; b < kblocks; b += step) {
++        int   g[rows_per_wave][8];
++        int   ls[rows_per_wave];
++        float dw[rows_per_wave];
++
++#pragma unroll
++        for (int r = 0; r < rows_per_wave; ++r) {
++            const block_iq3_xxs * bq3 = x + (first_row + r * waves) * stride_row + b;
++            const int2 q3_packed = make_int2(get_int_b2(bq3->qs, iqs + 0), get_int_b2(bq3->qs, iqs + 1));
++            const uint8_t * q3   = reinterpret_cast<const uint8_t *>(&q3_packed);
++            const uint32_t aux32 = get_int_b2(bq3->qs, QK_K / 16 + grp);
++
++#pragma unroll
++            for (int l0 = 0; l0 < 8; l0 += 2) {
++                const int gp0 = iq3xxs_grid[q3[l0 + 0]];
++                const int gp1 = iq3xxs_grid[q3[l0 + 1]];
++                const uint32_t signs = unpack_ksigns(aux32 >> (7 * l0 / 2));
++                const int signs0 = __vcmpne4(signs & 0x08040201u, 0);
++                const int signs1 = __vcmpne4(signs & 0x80402010u, 0);
++                g[r][l0 + 0] = __vsub4(gp0 ^ signs0, signs0);
++                g[r][l0 + 1] = __vsub4(gp1 ^ signs1, signs1);
++            }
++            ls[r] = int(aux32 >> 28);
++            dw[r] = __half2float(bq3->d);
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const block_q8_1 * bq8 = y + c * sy + b * (QK_K / QK8_1) + grp;
++            int u[8];
++            __builtin_memcpy(u, bq8->qs, 32);
++            const float d8 = __low2float(bq8->ds);
++
++#pragma unroll
++            for (int r = 0; r < rows_per_wave; ++r) {
++                int sumi = 0;
++#pragma unroll
++                for (int l = 0; l < 8; ++l) {
++                    sumi = ggml_cuda_dp4a(g[r][l], u[l], sumi);
++                }
++                sumi = (__mul24(ls[r], sumi) + sumi / 2) / 2;
++                sums[r][c] += (dw[r] * d8) * sumi;
++            }
++        }
++    }
++
++#pragma unroll
++    for (int r = 0; r < rows_per_wave; ++r) {
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const float sum = warp_reduce_sum<32>(sums[r][c]);
++            if (lane == 0) {
++                dst[c * sd + first_row + r * waves] = sum;
++            }
++        }
++    }
++}
++
++template <int cols>
++static bool dispatch(int mask,
++                     ggml_type type,
++                     const void * x,
++                     const void * y,
++                     float * dst,
++                     int k,
++                     int rows,
++                     int sx,
++                     int sy,
++                     int sd,
++                     cudaStream_t stream) {
++    // Bitmask:
++    //   bit 0 (1):  Q4_K
++    //   bit 1 (2):  Q5_K (non-LM-head)
++    //   bit 2 (4):  Q6_K
++    //   bit 3 (8):  IQ3_S
++    //   bit 4 (16): IQ3_XXS
++    //   bit 5 (32): Q5_K LM head (248320x5120, r=4)
++    constexpr int waves = 4;
++    const auto * yq = static_cast<const block_q8_1 *>(y);
++    const int kblocks = k / QK_K;
++
++    if (type == GGML_TYPE_Q5_K && k == 5120 && rows == 248320) {
++        if ((mask & 32) && rows % (waves * 4) == 0) {
++            project_q5_K<cols, waves, 4><<<rows / (waves * 4), waves * 32, 0, stream>>>(
++                static_cast<const block_q5_K *>(x), yq, dst, kblocks, sx, sy, sd);
++            return true;
++        }
++        return false;
++    }
++    if (rows % (waves * 2) != 0) {
++        return false;
++    }
++    const int groups2 = rows / (waves * 2);
++    const bool use_w8 = (rows >= 4096 && (rows % 16 == 0));
++    switch (type) {
++        case GGML_TYPE_Q4_K:
++            if (!(mask & 1)) return false;
++            if (use_w8) {
++                project_q4_K<cols, 8, 2><<<rows / 16, 256, 0, stream>>>(
++                    static_cast<const block_q4_K *>(x), yq, dst, kblocks, sx, sy, sd);
++            } else {
++                project_q4_K<cols, waves, 2><<<groups2, waves * 32, 0, stream>>>(
++                    static_cast<const block_q4_K *>(x), yq, dst, kblocks, sx, sy, sd);
++            }
++            return true;
++        case GGML_TYPE_Q5_K:
++            if (!(mask & 2)) return false;
++            if (use_w8) {
++                project_q5_K<cols, 8, 2><<<rows / 16, 256, 0, stream>>>(
++                    static_cast<const block_q5_K *>(x), yq, dst, kblocks, sx, sy, sd);
++            } else {
++                project_q5_K<cols, waves, 2><<<groups2, waves * 32, 0, stream>>>(
++                    static_cast<const block_q5_K *>(x), yq, dst, kblocks, sx, sy, sd);
++            }
++            return true;
++        case GGML_TYPE_Q6_K:
++            if (!(mask & 4)) return false;
++            project_q6_K<cols, waves, 2><<<groups2, waves * 32, 0, stream>>>(
++                static_cast<const block_q6_K *>(x), yq, dst, kblocks, sx, sy, sd);
++            return true;
++        case GGML_TYPE_IQ3_S:
++            if (!(mask & 8)) return false;
++            if (use_w8) {
++                project_iq3_s<cols, 8, 2><<<rows / 16, 256, 0, stream>>>(
++                    static_cast<const block_iq3_s *>(x), yq, dst, kblocks, sx, sy, sd);
++            } else {
++                project_iq3_s<cols, waves, 2><<<groups2, waves * 32, 0, stream>>>(
++                    static_cast<const block_iq3_s *>(x), yq, dst, kblocks, sx, sy, sd);
++            }
++            return true;
++        case GGML_TYPE_IQ3_XXS:
++            if (!(mask & 16)) return false;
++            project_iq3_xxs<cols, waves, 2><<<groups2, waves * 32, 0, stream>>>(
++                static_cast<const block_iq3_xxs *>(x), yq, dst, kblocks, sx, sy, sd);
++            return true;
++        default:
++            return false;
++    }
++}
++
++} // namespace rdna_decode_once
+diff --git a/ggml/src/ggml-hip/rdna3/gdn-out.cuh b/ggml/src/ggml-hip/rdna3/gdn-out.cuh
+index 4d2f12508..d45b4684c 100644
+--- a/ggml/src/ggml-hip/rdna3/gdn-out.cuh
++++ b/ggml/src/ggml-hip/rdna3/gdn-out.cuh
+@@ -1,10 +1,13 @@
+-// Fused GDN Output Weighted RMSNorm + SiLU-Gate + direct Q8_1 / IQ4_panel cache emission on gfx1100.
++#include "kpanel-emit.cuh"
++
++// Fused GDN Output Weighted RMSNorm + SiLU-Gate + direct Q8_1 / IQ4_panel / Q8KPanel32 cache emission on gfx1100.
+ // Collapses rms_norm_f32<32> (48 heads x 128) + gated_quant_kernel into 1 zero-LDS wave32 kernel.
+ // Grid: (6, cols), Block: 256 (8 wave32s = 8 heads x 128 = 1024 floats = 1 exact act_panel tile).
+ namespace rdna_gdn_out {
+ constexpr int head_dim         = 128;
+ constexpr int n_heads          = 48;
+ constexpr int total_dim        = head_dim * n_heads; // 6144
++constexpr int kblocks          = total_dim / 256;    // 24
+ constexpr int panel_features   = 1024;
+ constexpr int panel_groups     = 32;
+ constexpr int panel_tile_words = panel_features / 4 + panel_groups; // 288
+@@ -17,6 +20,8 @@ static __global__ __launch_bounds__(256) void gdn_out_norm_silu_q8_kernel(
+         float * __restrict__ out_ptr,
+         block_q8_1 * __restrict__ q8_out,
+         unsigned * __restrict__ panel_out,
++        uint4 * __restrict__ kp_u,
++        rdna_kpanel::Meta32 * __restrict__ kp_m,
+         float eps) {
+     const int tid      = threadIdx.x; // 0..255
+     const int wave     = tid >> 5;    // 0..7 (head within 8-head / 1024-float tile)
+@@ -66,16 +71,21 @@ static __global__ __launch_bounds__(256) void gdn_out_norm_silu_q8_kernel(
+         const int group = tid >> 3; // 0..31 within this 1024-float tile
+ 
+         if constexpr (emit_q8) {
+-            int s = q0 + q1 + q2 + q3;
++            const int s4 = q0 + q1 + q2 + q3;
++            int s = s4;
+             s += __shfl_xor(s, 4);
+             s += __shfl_xor(s, 2);
+             s += __shfl_xor(s, 1);
+             constexpr int q8_blocks_per_col = total_dim >> 5; // 192
+-            block_q8_1 * dst_b = q8_out + col * q8_blocks_per_col + tile_x * 32 + group;
++            const int block_idx = tile_x * 32 + group;
++            block_q8_1 * dst_b = q8_out + col * q8_blocks_per_col + block_idx;
+             reinterpret_cast<uint32_t *>(dst_b->qs)[sub_lane] = packed4;
+             if (sub_lane == 0) {
+                 dst_b->ds = make_half2(d, d * float(s));
+             }
++            if (kp_u) {
++                rdna_kpanel::emit_8lane(packed4, s4, d, col, kblocks, block_idx, sub_lane, kp_u, kp_m);
++            }
+         }
+         if constexpr (emit_panel) {
+             constexpr int tiles_per_col = total_dim / panel_features; // 6
+diff --git a/ggml/src/ggml-hip/rdna3/glu-q8.cuh b/ggml/src/ggml-hip/rdna3/glu-q8.cuh
+index 89a6db489..d96c273a5 100644
+--- a/ggml/src/ggml-hip/rdna3/glu-q8.cuh
++++ b/ggml/src/ggml-hip/rdna3/glu-q8.cuh
+@@ -1,5 +1,7 @@
+-// Fused Unary-Gated (SiLU / Sigmoid * other) + direct Q8_1 / IQ4_panel activation cache emission on gfx1100.
+-// Eliminates standalone quantize_q8_1 / act_panel::pack after GDN output gate, Attention output gate, and FFN SwiGLU.
++#include "kpanel-emit.cuh"
++
++// Fused Unary-Gated (SiLU / Sigmoid * other) + direct Q8_1 / IQ4_panel / Q8KPanel32 activation cache emission on gfx1100.
++// Eliminates standalone quantize_q8_1 / act_panel::pack / pack_q8_k_panel32 after GDN output gate, Attention output gate, and FFN SwiGLU.
+ namespace rdna_glu_q8 {
+ constexpr int panel_features   = 1024;
+ constexpr int panel_groups     = 32;
+@@ -12,6 +14,8 @@ static __global__ __launch_bounds__(256) void gated_quant_kernel(
+         float * __restrict__ out_ptr,
+         block_q8_1 * __restrict__ q8_out,
+         unsigned * __restrict__ panel_out,
++        uint4 * __restrict__ kp_u,
++        rdna_kpanel::Meta32 * __restrict__ kp_m,
+         int k_dim) {
+     // Each block covers 1024 contiguous floats (256 threads x float4 = 32 Q8_1 blocks = 1 act_panel tile).
+     const int tid      = threadIdx.x; // 0..255
+@@ -58,16 +62,21 @@ static __global__ __launch_bounds__(256) void gated_quant_kernel(
+         const int group = tid >> 3; // 0..31 within this 1024-float tile
+ 
+         if constexpr (emit_q8) {
+-            int s = q0 + q1 + q2 + q3;
++            const int s4 = q0 + q1 + q2 + q3;
++            int s = s4;
+             s += __shfl_xor(s, 4);
+             s += __shfl_xor(s, 2);
+             s += __shfl_xor(s, 1);
+             const int q8_blocks_per_col = k_dim >> 5;
+-            block_q8_1 * dst_b = q8_out + col * q8_blocks_per_col + tile_x * 32 + group;
++            const int block_idx = tile_x * 32 + group;
++            block_q8_1 * dst_b = q8_out + col * q8_blocks_per_col + block_idx;
+             reinterpret_cast<uint32_t *>(dst_b->qs)[sub_lane] = packed4;
+             if (sub_lane == 0) {
+                 dst_b->ds = make_half2(d, d * float(s));
+             }
++            if (kp_u) {
++                rdna_kpanel::emit_8lane(packed4, s4, d, col, k_dim >> 8, block_idx, sub_lane, kp_u, kp_m);
++            }
+         }
+         if constexpr (emit_panel) {
+             const int tiles_per_col = k_dim / panel_features;
+@@ -128,16 +137,26 @@ bool ggml_cuda_rdna3_gated_q8(ggml_backend_cuda_context & ctx,
+     const size_t row_nb = size_t(k_dim) * sizeof(float);
+     block_q8_1 * q8_out    = nullptr;
+     unsigned *   panel_out = nullptr;
++    uint4 *      kp_u      = nullptr;
++    rdna_kpanel::Meta32 * kp_m = nullptr;
+     if (emit_q8) {
+         const size_t q8_bytes = size_t(cols) * size_t(k_dim / QK8_1) * sizeof(block_q8_1);
+         q8_out = reinterpret_cast<block_q8_1 *>(ctx.rdna3_cache.allocate(
+-            out_t->data, nbytes, k_dim, cols, row_nb, false, q8_bytes));
++            out_t->data, nbytes, k_dim, cols, row_nb, uint8_t(0), q8_bytes));
++        if (q8_out && rdna_kpanel::enabled() && (k_dim % 256 == 0)) {
++            const size_t kp_tot = rdna_kpanel::total_bytes(k_dim, cols);
++            if (char * kp_slot = ctx.rdna3_cache.allocate(
++                    out_t->data, nbytes, k_dim, cols, row_nb, uint8_t(2), kp_tot)) {
++                kp_u = reinterpret_cast<uint4 *>(kp_slot);
++                kp_m = reinterpret_cast<rdna_kpanel::Meta32 *>(kp_slot + rdna_kpanel::pu_bytes(k_dim, cols));
++            }
++        }
+     }
+     if (emit_panel) {
+         const size_t panel_bytes = size_t(cols) * size_t(k_dim / rdna_glu_q8::panel_features) *
+                                    rdna_glu_q8::panel_tile_words * sizeof(unsigned);
+         panel_out = reinterpret_cast<unsigned *>(ctx.rdna3_cache.allocate(
+-            out_t->data, nbytes, k_dim, cols, row_nb, true, panel_bytes));
++            out_t->data, nbytes, k_dim, cols, row_nb, uint8_t(1), panel_bytes));
+     }
+     if (!q8_out && !panel_out) {
+         return false;
+@@ -150,13 +169,13 @@ bool ggml_cuda_rdna3_gated_q8(ggml_backend_cuda_context & ctx,
+     cudaStream_t stream = ctx.stream();
+ 
+     if (is_sigmoid) {
+-        if (q8_out && panel_out) rdna_glu_q8::gated_quant_kernel<true,  true,  true ><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, q8_out, panel_out, int(k_dim));
+-        else if (q8_out)         rdna_glu_q8::gated_quant_kernel<true,  true,  false><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, q8_out, nullptr,   int(k_dim));
+-        else                     rdna_glu_q8::gated_quant_kernel<true,  false, true ><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, nullptr, panel_out, int(k_dim));
++        if (q8_out && panel_out) rdna_glu_q8::gated_quant_kernel<true,  true,  true ><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, q8_out, panel_out, kp_u, kp_m, int(k_dim));
++        else if (q8_out)         rdna_glu_q8::gated_quant_kernel<true,  true,  false><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, q8_out, nullptr,   kp_u, kp_m, int(k_dim));
++        else                     rdna_glu_q8::gated_quant_kernel<true,  false, true ><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, nullptr, panel_out, nullptr, nullptr, int(k_dim));
+     } else {
+-        if (q8_out && panel_out) rdna_glu_q8::gated_quant_kernel<false, true,  true ><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, q8_out, panel_out, int(k_dim));
+-        else if (q8_out)         rdna_glu_q8::gated_quant_kernel<false, true,  false><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, q8_out, nullptr,   int(k_dim));
+-        else                     rdna_glu_q8::gated_quant_kernel<false, false, true ><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, nullptr, panel_out, int(k_dim));
++        if (q8_out && panel_out) rdna_glu_q8::gated_quant_kernel<false, true,  true ><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, q8_out, panel_out, kp_u, kp_m, int(k_dim));
++        else if (q8_out)         rdna_glu_q8::gated_quant_kernel<false, true,  false><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, q8_out, nullptr,   kp_u, kp_m, int(k_dim));
++        else                     rdna_glu_q8::gated_quant_kernel<false, false, true ><<<grid, 256, 0, stream>>>(g_d, u_d, o_d, nullptr, panel_out, nullptr, nullptr, int(k_dim));
+     }
+     return true;
+ }
+diff --git a/ggml/src/ggml-hip/rdna3/kpanel-emit.cuh b/ggml/src/ggml-hip/rdna3/kpanel-emit.cuh
+new file mode 100644
+index 000000000..5b6d4f08f
+--- /dev/null
++++ b/ggml/src/ggml-hip/rdna3/kpanel-emit.cuh
+@@ -0,0 +1,76 @@
++// Inline wave32 Q8KPanel32 cache emitter shared by producer kernels (add-rms, gdn-out, glu-q8, attn-fuse).
++// Matches rdna_decode_once::pack_q8_k_panel32 bit-for-bit (0 ULP), eliminating standalone pack launches.
++#pragma once
++
++namespace rdna_kpanel {
++
++struct alignas(16) Meta32 {
++    float d8_0;
++    float d8_1;
++    int   dot2_0;
++    int   dot2_1;
++};
++
++static inline bool enabled() {
++    static const bool en = [] {
++        const char * v = std::getenv("GGML_RDNA3_K_PANEL");
++        return v && strcmp(v, "1") == 0;
++    }();
++    return en;
++}
++
++static inline size_t total_bytes(int64_t k_dim, int64_t cols) {
++    const size_t n_elem = size_t(cols) * size_t(k_dim / QK_K) * 16;
++    return n_elem * (sizeof(uint4) + sizeof(Meta32));
++}
++
++static inline size_t pu_bytes(int64_t k_dim, int64_t cols) {
++    return size_t(cols) * size_t(k_dim / QK_K) * 16 * sizeof(uint4);
++}
++
++// Geometry A: 8 threads per block_q8_1 (4 contiguous blocks per wave32; lane 0's block_idx is even).
++// Each thread holds packed4 (4 int8 quants), s4 (sum of those 4 ints), and d (amax / 127.0f).
++static __device__ __forceinline__ void emit_8lane(
++        uint32_t packed4, int s4, float d,
++        int col, int kblocks, int block_idx, int sub_lane,
++        uint4 * __restrict__ kp_u, Meta32 * __restrict__ kp_m) {
++    const uint32_t u1_0   = __shfl_xor(packed4, 4);
++    const uint32_t u0_1   = __shfl_xor(packed4, 8);
++    const uint32_t u1_1   = __shfl_xor(u1_0, 8);
++    const int      dot2_0 = s4 + __shfl_xor(s4, 4);
++    const int      dot2_1 = __shfl_xor(dot2_0, 8);
++    const float    d8_0   = __half2float(__float2half(d));
++    const float    d8_1   = __shfl_xor(d8_0, 8);
++
++    if (((block_idx & 1) == 0) && (sub_lane < 4)) {
++        const int b    = block_idx >> 3;
++        const int sub  = ((block_idx & 6) << 1) | sub_lane;
++        const int pidx = (col * kblocks + b) * 16 + sub;
++        kp_u[pidx] = make_uint4(packed4, u1_0, u0_1, u1_1);
++        kp_m[pidx] = Meta32{ d8_0, d8_1, dot2_0, dot2_1 };
++    }
++}
++
++// Geometry B: 32 threads per block_q8_1, 2 consecutive blocks (even block0_idx and block0_idx+1) per wave32.
++// Lanes with (lane & 3) == 0 hold v0/v1 (packed4) and s4_0/s4_1 (sum of those 4 ints).
++static __device__ __forceinline__ void emit_32lane(
++        uint32_t v0, int s4_0, float d0,
++        uint32_t v1, int s4_1, float d1,
++        int lane, int col, int kblocks, int block0_idx,
++        uint4 * __restrict__ kp_u, Meta32 * __restrict__ kp_m) {
++    const uint32_t u1_0   = __shfl_xor(v0, 16);
++    const uint32_t u1_1   = __shfl_xor(v1, 16);
++    const int      dot2_0 = s4_0 + __shfl_xor(s4_0, 16);
++    const int      dot2_1 = s4_1 + __shfl_xor(s4_1, 16);
++
++    if ((lane < 16) && ((lane & 3) == 0)) {
++        const int q8_off = lane >> 2;
++        const int b      = block0_idx >> 3;
++        const int sub    = ((block0_idx & 6) << 1) | q8_off;
++        const int pidx   = (col * kblocks + b) * 16 + sub;
++        kp_u[pidx] = make_uint4(v0, u1_0, v1, u1_1);
++        kp_m[pidx] = Meta32{ __half2float(__float2half(d0)), __half2float(__float2half(d1)), dot2_0, dot2_1 };
++    }
++}
++
++} // namespace rdna_kpanel
+diff --git a/ggml/src/ggml-hip/rdna3/panel.cuh b/ggml/src/ggml-hip/rdna3/panel.cuh
+index 6c68194b7..9952612b2 100644
+--- a/ggml/src/ggml-hip/rdna3/panel.cuh
++++ b/ggml/src/ggml-hip/rdna3/panel.cuh
+@@ -77,17 +77,97 @@ static __global__ __launch_bounds__(waves * 32) void dot(const block_iq4_xs * __
+     }
+ }
+ 
++template <int cols, int waves_k>
++static __global__ __launch_bounds__(waves_k * 32) void dot_pf(const block_iq4_xs * __restrict__ weights,
++                                                              const unsigned * __restrict__ packed,
++                                                              float * __restrict__ output,
++                                                              int tiles,
++                                                              int row_stride,
++                                                              int out_stride) {
++    const int lane    = threadIdx.x & 31;
++    const int first   = blockIdx.x * waves_k + (threadIdx.x >> 5);
++    const int group   = lane & 7;
++    const int blk_off = lane >> 3;
++    float     sums[cols]{};
++
++    auto load_tile = [&](int t, uint64_t & hdr, uint4 & qs) {
++        const block_iq4_xs * bp = weights + first * row_stride + t * 4 + blk_off;
++        __builtin_memcpy(&hdr, bp, 8);
++        __builtin_memcpy(&qs, bp->qs + 16 * group, 16);
++    };
++
++    uint64_t hdr = 0;
++    uint4    qs  = make_uint4(0, 0, 0, 0);
++    if (tiles > 0) {
++        load_tile(0, hdr, qs);
++    }
++
++    for (int t = 0; t < tiles; ++t) {
++        uint16_t d_raw = uint16_t(hdr & 0xFFFFu);
++        half     dh;
++        __builtin_memcpy(&dh, &d_raw, 2);
++        const float    d        = __half2float(dh);
++        const uint32_t scales_h = uint32_t((hdr >> 16) & 0xFFFFu);
++        const uint32_t scales_l = uint32_t(hdr >> 32);
++        const int      factor   = int(((scales_l >> (4 * group)) & 15u) | (((scales_h >> (2 * group)) & 3u) << 4)) - 32;
++
++        int2 decoded[4];
++        decoded[0] = get_int_from_table_16(int(qs.x), kvalues_iq4nl);
++        decoded[1] = get_int_from_table_16(int(qs.y), kvalues_iq4nl);
++        decoded[2] = get_int_from_table_16(int(qs.z), kvalues_iq4nl);
++        decoded[3] = get_int_from_table_16(int(qs.w), kvalues_iq4nl);
++
++        if (t + 1 < tiles) {
++            load_tile(t + 1, hdr, qs);
++        }
++
++#pragma unroll
++        for (int c = 0; c < cols; ++c) {
++            const unsigned * panel = packed + (c * tiles + t) * (features / 4 + groups);
++            unsigned         words[8];
++            __builtin_memcpy(words, panel + 4 * lane, 16);
++            __builtin_memcpy(words + 4, panel + 4 * (groups + lane), 16);
++            const float a_scale = __uint_as_float(panel[features / 4 + lane]);
++
++            int acc = 0;
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                acc = ggml_cuda_dp4a(decoded[j].x, words[j], acc);
++                acc = ggml_cuda_dp4a(decoded[j].y, words[4 + j], acc);
++            }
++            sums[c] += (d * a_scale) * float(factor * acc);
++        }
++    }
++#pragma unroll
++    for (int c = 0; c < cols; ++c) {
++        const float s = warp_reduce_sum<32>(sums[c]);
++        if (lane == 0) {
++            output[c * out_stride + first] = s;
++        }
++    }
++}
++
+ template <int cols>
+ static void run(const ggml_tensor * w,
+                 const ggml_tensor * x,
+                 ggml_tensor *       dst,
+                 unsigned *          panel,
+                 cudaStream_t        stream, bool write_panel) {
++    static const int panel_opt = [] {
++        const char * s = std::getenv("GGML_RDNA3_PANEL_OPT");
++        return s ? std::atoi(s) : 0;
++    }();
+     const int k = w->ne[0], rows = w->ne[1];
+     if (write_panel)
+         pack<<<dim3(k / 256, cols), 256, 0, stream>>>(static_cast<const float *>(x->data), panel, k, x->nb[1] / 4);
+-    dot<cols><<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
+-                                                       static_cast<float *>(dst->data), k / features,
+-                                                       w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / 4);
++    if (panel_opt == 1 && k >= 10240 && rows % 8 == 0) {
++        dot_pf<cols, 8><<<rows / 8, 256, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
++                                                      static_cast<float *>(dst->data), k / features,
++                                                      w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / 4);
++    } else {
++        dot<cols><<<rows / waves, waves * 32, 0, stream>>>(static_cast<const block_iq4_xs *>(w->data), panel,
++                                                           static_cast<float *>(dst->data), k / features,
++                                                           w->nb[1] / sizeof(block_iq4_xs), dst->nb[1] / 4);
++    }
+ }
+ }  // namespace act_panel
+diff --git a/ggml/src/ggml-hip/rdna3/rowwave.cuh b/ggml/src/ggml-hip/rdna3/rowwave.cuh
+index af4618d50..894a6851e 100644
+--- a/ggml/src/ggml-hip/rdna3/rowwave.cuh
++++ b/ggml/src/ggml-hip/rdna3/rowwave.cuh
+@@ -65,6 +65,10 @@ static bool dispatch(ggml_type    type,
+         const char * value = std::getenv("GGML_RDNA3_ROWWAVE_EXT");
+         return value && strcmp(value, "1") == 0;
+     }();
++    static const int dec_once = [] {
++        const char * value = std::getenv("GGML_RDNA3_DECODE_ONCE");
++        return value ? std::atoi(value) : 0;
++    }();
+     const int min_rows = ext ? 1024 : 4096;
+     const int qk_req   = (type == GGML_TYPE_IQ4_NL) ? 32 : 256;
+     // Measured single-device dense projections. Keep the original kernels for
+@@ -74,6 +78,9 @@ static bool dispatch(ggml_type    type,
+         int64_t(sd) * cols > INT32_MAX) {
+         return false;
+     }
++    if (dec_once > 0 && rdna_decode_once::dispatch<cols>(dec_once, type, x, y, dst, k, rows, sx, sy, sd, stream)) {
++        return true;
++    }
+     if (type == GGML_TYPE_Q5_K && k == 5120 && rows == 248320) {
+         launch<GGML_TYPE_Q5_K, cols, 4>(x, y, dst, k, rows, sx, sy, sd, stream);
+         return true;
+@@ -107,6 +114,10 @@ static bool dispatch(ggml_type    type,
+             if (!ext) return false;
+             launch<GGML_TYPE_Q3_K, cols, 2>(x, y, dst, k, rows, sx, sy, sd, stream);
+             break;
++        case GGML_TYPE_Q2_K:
++            if (!ext) return false;
++            launch<GGML_TYPE_Q2_K, cols, 2>(x, y, dst, k, rows, sx, sy, sd, stream);
++            break;
+         case GGML_TYPE_IQ4_NL:
+             if (!ext) return false;
+             launch<GGML_TYPE_IQ4_NL, cols, 2>(x, y, dst, k, rows, sx, sy, sd, stream);
