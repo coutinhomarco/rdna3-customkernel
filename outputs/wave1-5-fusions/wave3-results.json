@@ -1,0 +1,174 @@
+[
+  {
+    "env": {},
+    "cold_copy": {
+      "prompt_n": 10101,
+      "cache_n": 0,
+      "prompt_tps": 929.74,
+      "prompt_ms": 10864.3,
+      "pred_n": 61,
+      "pred_tps": 89.85,
+      "pred_ms": 667.8,
+      "draft_n": 56,
+      "draft_acc": 46,
+      "sha256": "155cc01385d9b815"
+    },
+    "cached_copy": {
+      "prompt_n": 5,
+      "cache_n": 10097,
+      "prompt_tps": 41.02,
+      "prompt_ms": 121.9,
+      "pred_n": 232,
+      "pred_tps": 84.27,
+      "pred_ms": 2741.1,
+      "draft_n": 232,
+      "draft_acc": 173,
+      "sha256": "e8501a40c5282f82"
+    },
+    "cached_code": {
+      "prompt_n": 489,
+      "cache_n": 9589,
+      "prompt_tps": 731.12,
+      "prompt_ms": 668.8,
+      "pred_n": 384,
+      "pred_tps": 71.39,
+      "pred_ms": 5365.3,
+      "draft_n": 457,
+      "draft_acc": 268,
+      "sha256": "4980be687f1e9267"
+    },
+    "name": "control-1"
+  },
+  {
+    "env": {
+      "GGML_RDNA3_ACT_CACHE": "1",
+      "GGML_RDNA3_ADD_RMS": "2",
+      "GGML_RDNA3_CONV_NORM": "1",
+      "GGML_RDNA3_GDN_AB": "1",
+      "GGML_RDNA3_GLU_Q8": "1"
+    },
+    "cold_copy": {
+      "prompt_n": 10101,
+      "cache_n": 0,
+      "prompt_tps": 926.69,
+      "prompt_ms": 10900.1,
+      "pred_n": 61,
+      "pred_tps": 93.43,
+      "pred_ms": 642.2,
+      "draft_n": 56,
+      "draft_acc": 46,
+      "sha256": "155cc01385d9b815"
+    },
+    "cached_copy": {
+      "prompt_n": 5,
+      "cache_n": 10097,
+      "prompt_tps": 42.1,
+      "prompt_ms": 118.8,
+      "pred_n": 232,
+      "pred_tps": 87.78,
+      "pred_ms": 2631.5,
+      "draft_n": 232,
+      "draft_acc": 173,
+      "sha256": "e8501a40c5282f82"
+    },
+    "cached_code": {
+      "prompt_n": 489,
+      "cache_n": 9589,
+      "prompt_tps": 735.25,
+      "prompt_ms": 665.1,
+      "pred_n": 384,
+      "pred_tps": 74.45,
+      "pred_ms": 5144.5,
+      "draft_n": 457,
+      "draft_acc": 268,
+      "sha256": "4980be687f1e9267"
+    },
+    "name": "wave3-1"
+  },
+  {
+    "env": {
+      "GGML_RDNA3_ACT_CACHE": "1",
+      "GGML_RDNA3_ADD_RMS": "2",
+      "GGML_RDNA3_CONV_NORM": "1",
+      "GGML_RDNA3_GDN_AB": "1",
+      "GGML_RDNA3_GLU_Q8": "1"
+    },
+    "cold_copy": {
+      "prompt_n": 10101,
+      "cache_n": 0,
+      "prompt_tps": 925.78,
+      "prompt_ms": 10910.8,
+      "pred_n": 61,
+      "pred_tps": 93.63,
+      "pred_ms": 640.8,
+      "draft_n": 56,
+      "draft_acc": 46,
+      "sha256": "155cc01385d9b815"
+    },
+    "cached_copy": {
+      "prompt_n": 5,
+      "cache_n": 10097,
+      "prompt_tps": 42.0,
+      "prompt_ms": 119.0,
+      "pred_n": 232,
+      "pred_tps": 87.78,
+      "pred_ms": 2631.7,
+      "draft_n": 232,
+      "draft_acc": 173,
+      "sha256": "e8501a40c5282f82"
+    },
+    "cached_code": {
+      "prompt_n": 489,
+      "cache_n": 9589,
+      "prompt_tps": 733.99,
+      "prompt_ms": 666.2,
+      "pred_n": 384,
+      "pred_tps": 74.61,
+      "pred_ms": 5133.6,
+      "draft_n": 457,
+      "draft_acc": 268,
+      "sha256": "4980be687f1e9267"
+    },
+    "name": "wave3-2"
+  },
+  {
+    "env": {},
+    "cold_copy": {
+      "prompt_n": 10101,
+      "cache_n": 0,
+      "prompt_tps": 924.35,
+      "prompt_ms": 10927.7,
+      "pred_n": 61,
+      "pred_tps": 89.31,
+      "pred_ms": 671.8,
+      "draft_n": 56,
+      "draft_acc": 46,
+      "sha256": "155cc01385d9b815"
+    },
+    "cached_copy": {
+      "prompt_n": 5,
+      "cache_n": 10097,
+      "prompt_tps": 39.9,
+      "prompt_ms": 125.3,
+      "pred_n": 232,
+      "pred_tps": 83.89,
+      "pred_ms": 2753.6,
+      "draft_n": 232,
+      "draft_acc": 173,
+      "sha256": "e8501a40c5282f82"
+    },
+    "cached_code": {
+      "prompt_n": 489,
+      "cache_n": 9589,
+      "prompt_tps": 732.07,
+      "prompt_ms": 668.0,
+      "pred_n": 384,
+      "pred_tps": 71.27,
+      "pred_ms": 5374.0,
+      "draft_n": 457,
+      "draft_acc": 268,
+      "sha256": "4980be687f1e9267"
+    },
+    "name": "control-2"
+  }
+]
