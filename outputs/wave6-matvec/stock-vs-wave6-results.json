@@ -1,0 +1,180 @@
+{
+  "10k": {
+    "stock_vulkan": {
+      "cold_copy": {
+        "prompt_n": 10101,
+        "prompt_tps": 681.24,
+        "pred_n": 169,
+        "pred_tps": 77.21,
+        "draft_acc": 124,
+        "draft_n": 176,
+        "sha256": "fd4867cd5ffc5797"
+      },
+      "cached_copy": {
+        "prompt_n": 5,
+        "prompt_tps": 28.04,
+        "pred_n": 230,
+        "pred_tps": 82.3,
+        "draft_acc": 173,
+        "draft_n": 224,
+        "sha256": "52127b55ecc9121c"
+      },
+      "cached_code": {
+        "prompt_n": 489,
+        "prompt_tps": 609.46,
+        "pred_n": 384,
+        "pred_tps": 65.46,
+        "draft_acc": 262,
+        "draft_n": 483,
+        "sha256": "71f13fd99230310b"
+      }
+    },
+    "stock_hip": {
+      "cold_copy": {
+        "prompt_n": 10101,
+        "prompt_tps": 910.33,
+        "pred_n": 61,
+        "pred_tps": 78.15,
+        "draft_acc": 46,
+        "draft_n": 56,
+        "sha256": "155cc01385d9b815"
+      },
+      "cached_copy": {
+        "prompt_n": 5,
+        "prompt_tps": 38.65,
+        "pred_n": 228,
+        "pred_tps": 75.55,
+        "draft_acc": 172,
+        "draft_n": 220,
+        "sha256": "ac8e9eea1d9e2b68"
+      },
+      "cached_code": {
+        "prompt_n": 489,
+        "prompt_tps": 694.57,
+        "pred_n": 384,
+        "pred_tps": 62.01,
+        "draft_acc": 268,
+        "draft_n": 454,
+        "sha256": "88ba1412eb95156a"
+      }
+    },
+    "wave6_hip": {
+      "cold_copy": {
+        "prompt_n": 10101,
+        "prompt_tps": 928.86,
+        "pred_n": 61,
+        "pred_tps": 99.76,
+        "draft_acc": 46,
+        "draft_n": 56,
+        "sha256": "155cc01385d9b815"
+      },
+      "cached_copy": {
+        "prompt_n": 5,
+        "prompt_tps": 42.29,
+        "pred_n": 232,
+        "pred_tps": 94.03,
+        "draft_acc": 173,
+        "draft_n": 232,
+        "sha256": "e8501a40c5282f82"
+      },
+      "cached_code": {
+        "prompt_n": 489,
+        "prompt_tps": 735.65,
+        "pred_n": 384,
+        "pred_tps": 80.58,
+        "draft_acc": 268,
+        "draft_n": 457,
+        "sha256": "4980be687f1e9267"
+      }
+    }
+  },
+  "54k": {
+    "stock_vulkan": {
+      "cold_copy": {
+        "prompt_n": 53839,
+        "prompt_tps": 522.93,
+        "pred_n": 1,
+        "pred_tps": 0.0,
+        "draft_acc": 0,
+        "draft_n": 0,
+        "sha256": "e3b0c44298fc1c14"
+      },
+      "cached_copy": {
+        "prompt_n": 4,
+        "prompt_tps": 30.95,
+        "pred_n": 1,
+        "pred_tps": 0.0,
+        "draft_acc": 0,
+        "draft_n": 0,
+        "sha256": "e3b0c44298fc1c14"
+      },
+      "cached_code": {
+        "prompt_n": 488,
+        "prompt_tps": 325.04,
+        "pred_n": 384,
+        "pred_tps": 45.43,
+        "draft_acc": 270,
+        "draft_n": 450,
+        "sha256": "2de5540f16bcee2a"
+      }
+    },
+    "stock_hip": {
+      "cold_copy": {
+        "prompt_n": 53839,
+        "prompt_tps": 685.04,
+        "pred_n": 1,
+        "pred_tps": 0.0,
+        "draft_acc": 0,
+        "draft_n": 0,
+        "sha256": "e3b0c44298fc1c14"
+      },
+      "cached_copy": {
+        "prompt_n": 4,
+        "prompt_tps": 43.38,
+        "pred_n": 1,
+        "pred_tps": 0.0,
+        "draft_acc": 0,
+        "draft_n": 0,
+        "sha256": "e3b0c44298fc1c14"
+      },
+      "cached_code": {
+        "prompt_n": 488,
+        "prompt_tps": 447.21,
+        "pred_n": 384,
+        "pred_tps": 48.8,
+        "draft_acc": 274,
+        "draft_n": 434,
+        "sha256": "cdf90b59675add8b"
+      }
+    },
+    "wave6_hip": {
+      "cold_copy": {
+        "prompt_n": 53839,
+        "prompt_tps": 797.75,
+        "pred_n": 1,
+        "pred_tps": 0.0,
+        "draft_acc": 0,
+        "draft_n": 0,
+        "sha256": "e3b0c44298fc1c14"
+      },
+      "cached_copy": {
+        "prompt_n": 4,
+        "prompt_tps": 51.39,
+        "pred_n": 1,
+        "pred_tps": 0.0,
+        "draft_acc": 0,
+        "draft_n": 0,
+        "sha256": "e3b0c44298fc1c14"
+      },
+      "cached_code": {
+        "prompt_n": 488,
+        "prompt_tps": 579.55,
+        "pred_n": 384,
+        "pred_tps": 74.72,
+        "draft_acc": 274,
+        "draft_n": 436,
+        "sha256": "f8205de051c9692e"
+      }
+    }
+  }
+}
