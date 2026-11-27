@@ -35,6 +35,19 @@ Measured on the same card (`-c 65536 -ub 512`, `n_predict=384`) against untouche
 
 *Raw JSON: [`stock-vs-wave6-results.json`](stock-vs-wave6-results.json) · Script: [`bench_stock_vs_wave6.py`](bench_stock_vs_wave6.py). Draft acceptance rates were virtually identical (`268/454` vs `268/457` on 10K coding; `274/434` vs `274/436` on 54K coding). Parenthesized `(A/B)` values are from the counterbalanced A/B/B/A run against `shared-slots`.*
 
+### 128K Context (`-c 131072 -ub 256`, `GGML_RDNA3_SCORE=5`, `123,324` Prompt Tokens, `n_predict=384`)
+
+| Workload | Stock Vulkan (0 custom) | Stock HIP (0 custom) | Prior Repo Best (`shared-slots`) | **Wave 6 HIP** | **Wave 6 vs Stock Vulkan** | **Wave 6 vs Stock HIP** | **Wave 6 vs Prior Repo** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **123K Cold Prefill** (`123,324` tok) | 329.06 | 429.22 | 614.84 | **620.42** | **+88.5%** | **+44.5%** | +0.9% |
+| **123K Coding #1** (`n=384`) | 44.44 | 33.78 | 63.21 | **70.12** | **+57.8%** | **+107.6%** | **+10.9%** |
+| **123K Exact Copy** (`n=384`, 306/306 acc) | 57.60 | 50.22 | 89.76 | **98.25** | **+70.6%** | **+95.6%** | **+9.5%** |
+| **123K Follow-up Prefill** (`399` tok) | 175.03 | 236.68 | 360.97 | **352.30** | **+101.3%** | **+48.9%** | -2.4% |
+| **123K Coding #2** (`n=384`) | 42.30 | 36.20 | 63.65 | **69.84** | **+65.1%** | **+92.9%** | **+9.7%** |
+| **Peak VRAM** (20.0 GiB card) | 17.92 GiB | 19.07 GiB | 18.92 GiB | **18.92 GiB** | — | -0.15 GiB | 0.00 GiB |
+
+*Raw JSON: [`bench-128k-results.json`](bench-128k-results.json) · Script: [`bench_128k.py`](bench_128k.py). Wave 6 matches `shared-slots` bit-for-bit on all three 384-token outputs (`e3d2063cf3bbbf41`, `3db62528ba860836`, `5d484cb74601ca64`, identical `draft_acc`/`draft_n`), and all four engines produced the exact same 384-token `Exact Copy` SHA (`3db62528ba860836`, 306/306 accepted).*
+
 ## What Wave 6 Adds
 
 1. **Decode-Once Wave32 MatVecs (`GGML_RDNA3_DECODE_ONCE=31`)** — `ggml/src/ggml-hip/rdna3/decode-once.cuh`:
@@ -101,5 +114,6 @@ export GGML_RDNA3_ACT_CACHE=1 GGML_RDNA3_ADD_RMS=2 GGML_RDNA3_CONV_NORM=1 \
 - [`wave1-6-over-llm-hip-64.patch`](wave1-6-over-llm-hip-64.patch) — Complete cumulative Waves 1–6 diff over Astra `llm-hip-64` (`7654245e8..e533bea12`)
 - [`wave6-results.json`](wave6-results.json) — Raw counterbalanced 10K & 54K JSON timings + bit-exactness check
 - [`stock-vs-wave6-results.json`](stock-vs-wave6-results.json) — Raw 10K & 54K comparison against pure stock upstream Vulkan & HIP (`e6d624b9a`, zero custom kernels)
+- [`bench-128k-results.json`](bench-128k-results.json) — Raw 128K (`-c 131072 -ub 256`, `123,324` prompt tokens) 4-way comparison + peak VRAM
 - [`wave6-final-trace.txt.zst`](wave6-final-trace.txt.zst) — Compressed HIP event trace for Wave 6
-- [`bench_wave6.py`](bench_wave6.py), [`bench_stock_vs_wave6.py`](bench_stock_vs_wave6.py), [`verify_wave6.py`](verify_wave6.py) — Benchmark & per-quant verification scripts
+- [`bench_wave6.py`](bench_wave6.py), [`bench_stock_vs_wave6.py`](bench_stock_vs_wave6.py), [`bench_128k.py`](bench_128k.py), [`verify_wave6.py`](verify_wave6.py) — Benchmark & per-quant verification scripts
