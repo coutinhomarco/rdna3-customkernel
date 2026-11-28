@@ -33,7 +33,7 @@ greedy decoding, HIP Graphs, RX 7900 XT, ROCm 7.2.4. Baseline = **untouched** up
 
 Outputs are **bit-identical** to the unpatched kernels in strict mode (identical SHA-256 of 384 greedy tokens at
 10K / 64K / 128K across coding and copy workloads; 128/128 tokens with `max|Δlogprob| = 0`).
-Full tables, methodology and raw JSON: [Optimization history](docs/OPTIMIZATION_HISTORY.md) ·
+Full tables, methodology and raw JSON: [Optimization history](docs/OPTIMIZATION_HISTORY.md) · [Before the waves](docs/EARLY_EXPERIMENTS.md) ·
 [Benchmarking](docs/BENCHMARKING.md) · [Wave 6 stock-vs-patched](outputs/wave6-matvec/README.md#cumulative-gain-from-pure-stock-upstream-llamacpp-e6d624b9a-zero-custom-kernels) ·
 [Wave 8B](outputs/wave8b-fusions/README.md).
 
@@ -44,8 +44,9 @@ Full tables, methodology and raw JSON: [Optimization history](docs/OPTIMIZATION_
 - **Build, launch and benchmark scripts** in [`scripts/`](scripts/).
 - **Documentation** in [`docs/`](docs/) — architecture, flag reference, optimization history, RDNA3 lessons, benchmarking
   methodology, troubleshooting.
-- **~45 experiments** with raw data in [`outputs/`](outputs/INDEX.md): wave-by-wave kernel work, prefill and decode
-  attention, IQ4_XS layouts, adaptive draft width, vLLM comparison, power/clock/undervolt study.
+- **~45 experiments** with raw data in [`outputs/`](outputs/INDEX.md): the pre-wave Vulkan→HIP groundwork and its rejected
+  ideas ([`docs/EARLY_EXPERIMENTS.md`](docs/EARLY_EXPERIMENTS.md)), the Wave 1–9 kernel work, prefill and decode attention,
+  IQ4_XS layouts, adaptive draft width, vLLM comparison, power/clock/undervolt study.
 
 ## Quick start
 
@@ -73,8 +74,9 @@ binary without the `GGML_RDNA3_*` variables to get stock behaviour for an A/B co
 
 ## How it got faster
 
-| Wave | Focus | Effect |
+| Phase | Focus | Effect |
 |---|---|---|
+| **0 — before the waves** | Stock Vulkan → native HIP: wave32 WMMA decode attention (v1–v3.2), tiled prompt attention, IQ4_XS panel + fused SwiGLU, shared rollback slots, adaptive draft width — and ~12 rejected screens ([details](docs/EARLY_EXPERIMENTS.md)) | 64K coding 59.9 → 80.6 tok/s, 128K 44.8 → 72.7; prefill 64K 448 → 764 tok/s |
 | 1–5 | Graph-wide quantized-activation cache and fused Add+RMS / GDN / conv / QK-norm / attention-out kernels | +6–8 % decode |
 | 6 | Decode-once Q4_K/Q5_K/Q6_K/IQ3 MatVecs, coalesced `Q8KPanel32`, pipelined IQ4_XS `down_proj` (LM head at 93 % of HBM peak) | +10–13 % decode |
 | 7 | Zero-LDS 16-wave long-context decode attention, partial-tile prefill | −29…−37 % attention time, +8 % decode @128K |
@@ -89,7 +91,7 @@ Kernel-level story (what each does, why, and what failed): [docs/RDNA3_LESSONS.m
 ```
 patches/       single upstream-ready patch (Waves 1–9)
 scripts/       build.sh · run-server.sh · quick-bench.py
-docs/          ARCHITECTURE · ENV_FLAGS · OPTIMIZATION_HISTORY · RDNA3_LESSONS · BENCHMARKING · TROUBLESHOOTING · LEGACY_CHANGELOG
+docs/          ARCHITECTURE · ENV_FLAGS · EARLY_EXPERIMENTS · OPTIMIZATION_HISTORY · RDNA3_LESSONS · BENCHMARKING · TROUBLESHOOTING · LEGACY_CHANGELOG
 outputs/       one folder per experiment: README, raw JSON/traces, incremental patches, harness scripts  (see outputs/INDEX.md)
 CONTRIBUTING.md   how to report results from other cards / send kernels
 ```

@@ -1,6 +1,6 @@
 # Optimization history
 
-Chronological summary of the experiment waves. Numbers are decode tok/s on the same workstation (RX 7900 XT,
+Chronological summary of the experiment waves. The work **before** the waves (Vulkan baseline, HIP v1–v3.2, attention/prefill/projection screens, rejected ideas) is in [EARLY_EXPERIMENTS.md](EARLY_EXPERIMENTS.md); Phase 0 used different prompts, so its tables are not comparable with the wave tables below. Numbers are decode tok/s on the same workstation (RX 7900 XT,
 ROCm 7.2.4, HIP Graphs on, greedy, `n_predict=384`, K=q5_0/V=q4_0, DFlash2 `n_max=4`) unless noted. Each wave links
 to its full write-up with raw JSON and patches. The original, even more granular log is
 [LEGACY_CHANGELOG.md](LEGACY_CHANGELOG.md).
@@ -23,7 +23,7 @@ Cold prefill of 123K tokens: stock Vulkan 329 tok/s, stock HIP 429 tok/s, this r
 
 | Wave | Theme | Highlights | Write-up |
 |---|---|---|---|
-| Early (pre-wave) | Prefill + first decode kernels | Vulkan flash-attention patch for RX 7900 XT; native HIP tiled prompt attention; IQ4_XS fused SwiGLU; weighted RMSNorm; softplus gate; shared rollback slots; adaptive draft width | [`outputs/`](../outputs/) (many folders, see [index](../outputs/INDEX.md)) |
+| **Phase 0** (before the waves) | Vulkan → native HIP | Vulkan flash-attention patch (TTFT 437→249 s @128K); HIP decode attention v1→v3.2 (64K coding 59.9 → 80.6 tok/s, 128K 44.8 → 72.7); tiled prefill (64K 448→764 tok/s); IQ4_XS panel + fused SwiGLU; shared rollback slots; adaptive draft width; plus ~12 rejected screens | **[EARLY_EXPERIMENTS.md](EARLY_EXPERIMENTS.md)** |
 | 1–5 | Fusion + activation cache | HIP-Graph-safe Q8_1/IQ4 panel cache, fused Add+RMS+Quant, GDN α/β, GDN-out, direct-read GDN state (−144 MB/step), 4-in-1 conv super-fusion, QK-norm+mRoPE+FWHT. **+6–8 %** decode, bit-exact | [wave1-5-fusions](../outputs/wave1-5-fusions/README.md) |
 | 6 | Quantized MatVecs | Decode-once Q4_K/Q5_K/Q6_K/IQ3 kernels (b128 header loads, `__mul24`), inline `Q8KPanel32`, pipelined `down_proj`. LM head reaches **705 GB/s (93 %)**. **+10–13 %** decode, bit-exact | [wave6-matvec](../outputs/wave6-matvec/README.md) |
 | 7 | Long-context attention | No query LDS, 16-wave Q·Kᵀ, `exp2f` softmax, transposed V loads (113 VGPR, 0 spills). **−37 % @58K / −29 % @121K** isolated; partial-tail prefill +9–14 % | [wave7-attention](../outputs/wave7-attention/README.md) |

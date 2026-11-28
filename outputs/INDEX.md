@@ -7,6 +7,8 @@ Prebuilt `*.tar.zst` runtimes (`rdna3-decode-v*`, `context-tuned*`, `draft-width
 for reproducibility of the early write-ups; **prefer building from the patch** (they were built against one specific
 ROCm install and distro).
 
+> Experiments before Wave 1 are summarised, with what was adopted vs rejected, in [docs/EARLY_EXPERIMENTS.md](../docs/EARLY_EXPERIMENTS.md).
+
 ## Current line (Waves 1–9)
 
 | Folder | Topic |
