@@ -1,0 +1,788 @@
+{
+  "64k": {
+    "timings": {
+      "cache_n": 58150,
+      "prompt_n": 1106,
+      "prompt_ms": 1901.685,
+      "prompt_per_token_ms": 1.7194258589511753,
+      "prompt_per_second": 581.589485114517,
+      "predicted_n": 28,
+      "predicted_ms": 430.669,
+      "predicted_per_token_ms": 15.950703703703702,
+      "predicted_per_second": 62.69315878319545,
+      "draft_n": 28,
+      "draft_n_accepted": 20
+    },
+    "profile": {
+      "total_events": 16384,
+      "prefill": {
+        "total_ms": 1755.289,
+        "launches": 7352,
+        "cycles": null,
+        "ms_per_cycle": null,
+        "buckets": [
+          {
+            "bucket": "Quantized MMQ (Prefill MatMul)",
+            "ms": 977.014,
+            "pct": 55.66,
+            "launches": 1486,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Other (binbcast / DFlash / sampling)",
+            "ms": 629.943,
+            "pct": 35.89,
+            "launches": 1345,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "GDN Recurrent Scan",
+            "ms": 45.28,
+            "pct": 2.58,
+            "launches": 192,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Quantize / Pack / Gate+Quant",
+            "ms": 31.277,
+            "pct": 1.78,
+            "launches": 1633,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Copies / Scatters / SetRows",
+            "ms": 16.459,
+            "pct": 0.94,
+            "launches": 606,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Fused Norms (Add+RMS / GDN-Out)",
+            "ms": 15.963,
+            "pct": 0.91,
+            "launches": 1009,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Native Flash Attention",
+            "ms": 13.372,
+            "pct": 0.76,
+            "launches": 178,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "IQ4_XS act_panel (dot + dot_pf)",
+            "ms": 7.802,
+            "pct": 0.44,
+            "launches": 157,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "GDN Conv1d / Super-Fusion",
+            "ms": 7.099,
+            "pct": 0.4,
+            "launches": 193,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "QK-Fuse / Attn-Out / RoPE / FWHT",
+            "ms": 6.583,
+            "pct": 0.38,
+            "launches": 345,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "GDN Alpha/Beta & Softplus Gate",
+            "ms": 1.94,
+            "pct": 0.11,
+            "launches": 192,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Stock MatVec Fallbacks",
+            "ms": 1.424,
+            "pct": 0.08,
+            "launches": 3,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "rowwave Other Quants (IQ2/Q3/Q2)",
+            "ms": 1.132,
+            "pct": 0.06,
+            "launches": 13,
+            "ms_per_cycle": null
+          }
+        ],
+        "top_kernels": [
+          {
+            "kernel": "void (anonymous namespace)::bulk_tile<false, false, true>(RdnaAttention, float*, float*)",
+            "grid": "96,16,1",
+            "block": "256,1,1",
+            "ms": 522.682,
+            "pct": 29.78,
+            "launches": 32,
+            "avg_us": 16333.8
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)23, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "4,272,1",
+            "block": "32,4,1",
+            "ms": 217.721,
+            "pct": 12.4,
+            "launches": 152,
+            "avg_us": 1432.4
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)23, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "4,80,1",
+            "block": "32,4,1",
+            "ms": 168.019,
+            "pct": 9.57,
+            "launches": 158,
+            "avg_us": 1063.4
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)21, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "4,272,1",
+            "block": "32,4,1",
+            "ms": 66.044,
+            "pct": 3.76,
+            "launches": 44,
+            "avg_us": 1501.0
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)23, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "4,160,1",
+            "block": "32,4,1",
+            "ms": 61.811,
+            "pct": 3.52,
+            "launches": 68,
+            "avg_us": 909.0
+          },
+          {
+            "kernel": "void (anonymous namespace)::bulk_tile<false, false, true>(RdnaAttention, float*, float*)",
+            "grid": "16,16,1",
+            "block": "256,1,1",
+            "ms": 52.726,
+            "pct": 3.0,
+            "launches": 16,
+            "avg_us": 3295.4
+          },
+          {
+            "kernel": "void gated_delta_net_cuda<128, false, true, 4>(float const*, float const*, float const*, float const*, float const*, float const*, float*, float*, long, long, long, long, long, long, long, long, long, long, long, long, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, float, long, int, int const*, long)",
+            "grid": "48,1,8",
+            "block": "32,4,1",
+            "ms": 43.799,
+            "pct": 2.5,
+            "launches": 144,
+            "avg_us": 304.2
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)23, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "4,96,1",
+            "block": "32,4,1",
+            "ms": 39.191,
+            "pct": 2.23,
+            "launches": 68,
+            "avg_us": 576.3
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)18, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "4,272,1",
+            "block": "32,4,1",
+            "ms": 32.175,
+            "pct": 1.83,
+            "launches": 22,
+            "avg_us": 1462.5
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)8, 128, true, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "4,1,1",
+            "block": "32,8,1",
+            "ms": 32.043,
+            "pct": 1.83,
+            "launches": 192,
+            "avg_us": 166.9
+          }
+        ]
+      },
+      "decode": {
+        "total_ms": 214.842,
+        "launches": 6210,
+        "cycles": 10,
+        "ms_per_cycle": 21.484,
+        "buckets": [
+          {
+            "bucket": "Native Flash Attention",
+            "ms": 99.883,
+            "pct": 46.49,
+            "launches": 1335,
+            "ms_per_cycle": 9.988
+          },
+          {
+            "bucket": "IQ4_XS act_panel (dot + dot_pf)",
+            "ms": 40.299,
+            "pct": 18.76,
+            "launches": 785,
+            "ms_per_cycle": 4.03
+          },
+          {
+            "bucket": "Other (binbcast / DFlash / sampling)",
+            "ms": 30.173,
+            "pct": 14.04,
+            "launches": 1035,
+            "ms_per_cycle": 3.017
+          },
+          {
+            "bucket": "Fused Norms (Add+RMS / GDN-Out)",
+            "ms": 10.115,
+            "pct": 4.71,
+            "launches": 960,
+            "ms_per_cycle": 1.012
+          },
+          {
+            "bucket": "GDN Recurrent Scan",
+            "ms": 8.407,
+            "pct": 3.91,
+            "launches": 240,
+            "ms_per_cycle": 0.841
+          },
+          {
+            "bucket": "QK-Fuse / Attn-Out / RoPE / FWHT",
+            "ms": 7.501,
+            "pct": 3.49,
+            "launches": 725,
+            "ms_per_cycle": 0.75
+          },
+          {
+            "bucket": "rowwave Other Quants (IQ2/Q3/Q2)",
+            "ms": 6.192,
+            "pct": 2.88,
+            "launches": 65,
+            "ms_per_cycle": 0.619
+          },
+          {
+            "bucket": "Quantize / Pack / Gate+Quant",
+            "ms": 4.68,
+            "pct": 2.18,
+            "launches": 480,
+            "ms_per_cycle": 0.468
+          },
+          {
+            "bucket": "GDN Alpha/Beta & Softplus Gate",
+            "ms": 3.906,
+            "pct": 1.82,
+            "launches": 240,
+            "ms_per_cycle": 0.391
+          },
+          {
+            "bucket": "GDN Conv1d / Super-Fusion",
+            "ms": 2.768,
+            "pct": 1.29,
+            "launches": 245,
+            "ms_per_cycle": 0.277
+          },
+          {
+            "bucket": "Copies / Scatters / SetRows",
+            "ms": 0.851,
+            "pct": 0.4,
+            "launches": 95,
+            "ms_per_cycle": 0.085
+          },
+          {
+            "bucket": "Stock MatVec Fallbacks",
+            "ms": 0.067,
+            "pct": 0.03,
+            "launches": 5,
+            "ms_per_cycle": 0.007
+          }
+        ],
+        "top_kernels": [
+          {
+            "kernel": "void rdna_ffn::fused_swiglu_split_v8<(rdna_ffn::QTag)0, (rdna_ffn::QTag)0, 5, 8>(void const*, void const*, unsigned int const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int, int)",
+            "grid": "4352,1,1",
+            "block": "256,1,1",
+            "ms": 22.313,
+            "pct": 10.39,
+            "launches": 155,
+            "avg_us": 144.0
+          },
+          {
+            "kernel": "void (anonymous namespace)::attention_v7_d4<0, true, true>(RdnaAttention, float*, float*, int)",
+            "grid": "4,93,1",
+            "block": "512,1,1",
+            "ms": 21.707,
+            "pct": 10.1,
+            "launches": 80,
+            "avg_us": 271.3
+          },
+          {
+            "kernel": "void act_panel::dot_pf<5, 8>(block_iq4_xs const*, unsigned int const*, float*, int, int, int)",
+            "grid": "640,1,1",
+            "block": "256,1,1",
+            "ms": 17.444,
+            "pct": 8.12,
+            "launches": 210,
+            "avg_us": 83.1
+          },
+          {
+            "kernel": "void rdna_decode_once::project_q5_K_panel<5, 8, 2>(block_q5_K const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int)",
+            "grid": "15520,1,1",
+            "block": "256,1,1",
+            "ms": 12.522,
+            "pct": 5.83,
+            "launches": 10,
+            "avg_us": 1252.2
+          },
+          {
+            "kernel": "void gated_delta_net_rdna3_w32<true, 4, 8, true>(float const*, float const*, float const*, float const*, float const*, float const*, float*, float*, long, long, long, long, long, long, long, long, long, long, long, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, float, long, int, int const*, long)",
+            "grid": "48,1,4",
+            "block": "32,8,1",
+            "ms": 8.407,
+            "pct": 3.91,
+            "launches": 240,
+            "avg_us": 35.0
+          },
+          {
+            "kernel": "void act_panel::dot_v8<5, 8>(block_iq4_xs const*, unsigned int const*, float*, int, int, int)",
+            "grid": "1280,1,1",
+            "block": "256,1,1",
+            "ms": 8.193,
+            "pct": 3.81,
+            "launches": 170,
+            "avg_us": 48.2
+          },
+          {
+            "kernel": "void rdna_decode_once::project_q4_K_panel<5, 8, 2>(block_q4_K const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int)",
+            "grid": "320,1,1",
+            "block": "256,1,1",
+            "ms": 6.982,
+            "pct": 3.25,
+            "launches": 125,
+            "avg_us": 55.9
+          },
+          {
+            "kernel": "void act_panel::dot_v8<5, 8>(block_iq4_xs const*, unsigned int const*, float*, int, int, int)",
+            "grid": "640,1,1",
+            "block": "256,1,1",
+            "ms": 6.199,
+            "pct": 2.89,
+            "launches": 185,
+            "avg_us": 33.5
+          },
+          {
+            "kernel": "void rdna_ffn::fused_swiglu_split_v8<(rdna_ffn::QTag)1, (rdna_ffn::QTag)0, 5, 8>(void const*, void const*, unsigned int const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int, int)",
+            "grid": "4352,1,1",
+            "block": "256,1,1",
+            "ms": 6.16,
+            "pct": 2.87,
+            "launches": 45,
+            "avg_us": 136.9
+          },
+          {
+            "kernel": "void rdna_decode_once::project_q5_K_panel<5, 8, 2>(block_q5_K const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int)",
+            "grid": "320,1,1",
+            "block": "256,1,1",
+            "ms": 6.132,
+            "pct": 2.85,
+            "launches": 90,
+            "avg_us": 68.1
+          }
+        ]
+      }
+    }
+  },
+  "128k": {
+    "timings": {
+      "cache_n": 121151,
+      "prompt_n": 1106,
+      "prompt_ms": 2621.578,
+      "prompt_per_token_ms": 2.3703236889692585,
+      "prompt_per_second": 421.8833084501015,
+      "predicted_n": 28,
+      "predicted_ms": 474.397,
+      "predicted_per_token_ms": 17.57025925925926,
+      "predicted_per_second": 56.91435654104052,
+      "draft_n": 32,
+      "draft_n_accepted": 19
+    },
+    "profile": {
+      "total_events": 16384,
+      "prefill": {
+        "total_ms": 2425.204,
+        "launches": 11674,
+        "cycles": null,
+        "ms_per_cycle": null,
+        "buckets": [
+          {
+            "bucket": "Other (binbcast / DFlash / sampling)",
+            "ms": 1258.383,
+            "pct": 51.89,
+            "launches": 2225,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Quantized MMQ (Prefill MatMul)",
+            "ms": 994.871,
+            "pct": 41.02,
+            "launches": 2468,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "GDN Recurrent Scan",
+            "ms": 45.424,
+            "pct": 1.87,
+            "launches": 288,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Quantize / Pack / Gate+Quant",
+            "ms": 39.846,
+            "pct": 1.64,
+            "launches": 2693,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Fused Norms (Add+RMS / GDN-Out)",
+            "ms": 21.346,
+            "pct": 0.88,
+            "launches": 1563,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Copies / Scatters / SetRows",
+            "ms": 20.845,
+            "pct": 0.86,
+            "launches": 1006,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Native Flash Attention",
+            "ms": 14.501,
+            "pct": 0.6,
+            "launches": 178,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "GDN Conv1d / Super-Fusion",
+            "ms": 8.564,
+            "pct": 0.35,
+            "launches": 289,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "QK-Fuse / Attn-Out / RoPE / FWHT",
+            "ms": 7.909,
+            "pct": 0.33,
+            "launches": 503,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "IQ4_XS act_panel (dot + dot_pf)",
+            "ms": 7.894,
+            "pct": 0.33,
+            "launches": 157,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "GDN Alpha/Beta & Softplus Gate",
+            "ms": 2.781,
+            "pct": 0.11,
+            "launches": 288,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "Stock MatVec Fallbacks",
+            "ms": 1.42,
+            "pct": 0.06,
+            "launches": 3,
+            "ms_per_cycle": null
+          },
+          {
+            "bucket": "rowwave Other Quants (IQ2/Q3/Q2)",
+            "ms": 1.42,
+            "pct": 0.06,
+            "launches": 13,
+            "ms_per_cycle": null
+          }
+        ],
+        "top_kernels": [
+          {
+            "kernel": "void (anonymous namespace)::bulk_tile<false, false, true>(RdnaAttention, float*, float*)",
+            "grid": "48,16,1",
+            "block": "256,1,1",
+            "ms": 1088.497,
+            "pct": 44.88,
+            "launches": 64,
+            "avg_us": 17007.8
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)23, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "2,272,1",
+            "block": "32,4,1",
+            "ms": 218.123,
+            "pct": 8.99,
+            "launches": 304,
+            "avg_us": 717.5
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)23, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "2,80,1",
+            "block": "32,4,1",
+            "ms": 173.342,
+            "pct": 7.15,
+            "launches": 316,
+            "avg_us": 548.6
+          },
+          {
+            "kernel": "void (anonymous namespace)::bulk_tile<false, false, true>(RdnaAttention, float*, float*)",
+            "grid": "16,16,1",
+            "block": "256,1,1",
+            "ms": 107.989,
+            "pct": 4.45,
+            "launches": 16,
+            "avg_us": 6749.3
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)21, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "2,272,1",
+            "block": "32,4,1",
+            "ms": 67.489,
+            "pct": 2.78,
+            "launches": 88,
+            "avg_us": 766.9
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)8, 128, true, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "2,1,1",
+            "block": "32,8,1",
+            "ms": 62.305,
+            "pct": 2.57,
+            "launches": 384,
+            "avg_us": 162.3
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)23, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "2,160,1",
+            "block": "32,4,1",
+            "ms": 61.027,
+            "pct": 2.52,
+            "launches": 136,
+            "avg_us": 448.7
+          },
+          {
+            "kernel": "void gated_delta_net_cuda<128, false, true, 4>(float const*, float const*, float const*, float const*, float const*, float const*, float*, float*, long, long, long, long, long, long, long, long, long, long, long, long, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, float, long, int, int const*, long)",
+            "grid": "48,1,8",
+            "block": "32,4,1",
+            "ms": 43.932,
+            "pct": 1.81,
+            "launches": 240,
+            "avg_us": 183.1
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)23, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "2,96,1",
+            "block": "32,4,1",
+            "ms": 39.712,
+            "pct": 1.64,
+            "launches": 136,
+            "avg_us": 292.0
+          },
+          {
+            "kernel": "void mul_mat_q<(ggml_type)18, 128, false, (ggml_prec)30, false, false>(char const*, char const*, int const*, int const*, ggml_cuda_mm_id_tile_spec const*, float*, float*, float const*, ggml_glu_op, float, float const*, float const*, HIP_vector_type<unsigned int, 3u>, int, int, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, int, int, int, HIP_vector_type<unsigned int, 3u>)",
+            "grid": "2,272,1",
+            "block": "32,4,1",
+            "ms": 33.179,
+            "pct": 1.37,
+            "launches": 44,
+            "avg_us": 754.1
+          }
+        ]
+      },
+      "decode": {
+        "total_ms": 99.171,
+        "launches": 2484,
+        "cycles": 4,
+        "ms_per_cycle": 24.793,
+        "buckets": [
+          {
+            "bucket": "Native Flash Attention",
+            "ms": 41.695,
+            "pct": 42.04,
+            "launches": 534,
+            "ms_per_cycle": 10.424
+          },
+          {
+            "bucket": "Other (binbcast / DFlash / sampling)",
+            "ms": 22.412,
+            "pct": 22.6,
+            "launches": 414,
+            "ms_per_cycle": 5.603
+          },
+          {
+            "bucket": "IQ4_XS act_panel (dot + dot_pf)",
+            "ms": 16.444,
+            "pct": 16.58,
+            "launches": 314,
+            "ms_per_cycle": 4.111
+          },
+          {
+            "bucket": "Fused Norms (Add+RMS / GDN-Out)",
+            "ms": 4.202,
+            "pct": 4.24,
+            "launches": 384,
+            "ms_per_cycle": 1.05
+          },
+          {
+            "bucket": "GDN Recurrent Scan",
+            "ms": 3.452,
+            "pct": 3.48,
+            "launches": 96,
+            "ms_per_cycle": 0.863
+          },
+          {
+            "bucket": "QK-Fuse / Attn-Out / RoPE / FWHT",
+            "ms": 3.059,
+            "pct": 3.08,
+            "launches": 290,
+            "ms_per_cycle": 0.765
+          },
+          {
+            "bucket": "rowwave Other Quants (IQ2/Q3/Q2)",
+            "ms": 2.838,
+            "pct": 2.86,
+            "launches": 26,
+            "ms_per_cycle": 0.71
+          },
+          {
+            "bucket": "Quantize / Pack / Gate+Quant",
+            "ms": 1.894,
+            "pct": 1.91,
+            "launches": 192,
+            "ms_per_cycle": 0.473
+          },
+          {
+            "bucket": "GDN Alpha/Beta & Softplus Gate",
+            "ms": 1.637,
+            "pct": 1.65,
+            "launches": 96,
+            "ms_per_cycle": 0.409
+          },
+          {
+            "bucket": "GDN Conv1d / Super-Fusion",
+            "ms": 1.148,
+            "pct": 1.16,
+            "launches": 98,
+            "ms_per_cycle": 0.287
+          },
+          {
+            "bucket": "Copies / Scatters / SetRows",
+            "ms": 0.363,
+            "pct": 0.37,
+            "launches": 38,
+            "ms_per_cycle": 0.091
+          },
+          {
+            "bucket": "Stock MatVec Fallbacks",
+            "ms": 0.027,
+            "pct": 0.03,
+            "launches": 2,
+            "ms_per_cycle": 0.007
+          }
+        ],
+        "top_kernels": [
+          {
+            "kernel": "void (anonymous namespace)::attention_v7_d4<0, true, true>(RdnaAttention, float*, float*, int)",
+            "grid": "4,192,1",
+            "block": "512,1,1",
+            "ms": 18.767,
+            "pct": 18.92,
+            "launches": 32,
+            "avg_us": 586.5
+          },
+          {
+            "kernel": "void rdna_ffn::fused_swiglu_split_v8<(rdna_ffn::QTag)0, (rdna_ffn::QTag)0, 5, 8>(void const*, void const*, unsigned int const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int, int)",
+            "grid": "4352,1,1",
+            "block": "256,1,1",
+            "ms": 8.959,
+            "pct": 9.03,
+            "launches": 62,
+            "avg_us": 144.5
+          },
+          {
+            "kernel": "void act_panel::dot_pf<5, 8>(block_iq4_xs const*, unsigned int const*, float*, int, int, int)",
+            "grid": "640,1,1",
+            "block": "256,1,1",
+            "ms": 7.129,
+            "pct": 7.19,
+            "launches": 84,
+            "avg_us": 84.9
+          },
+          {
+            "kernel": "void rdna_decode_once::project_q5_K_panel<5, 8, 2>(block_q5_K const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int)",
+            "grid": "15520,1,1",
+            "block": "256,1,1",
+            "ms": 4.936,
+            "pct": 4.98,
+            "launches": 4,
+            "avg_us": 1234.0
+          },
+          {
+            "kernel": "void gated_delta_net_rdna3_w32<true, 4, 8, true>(float const*, float const*, float const*, float const*, float const*, float const*, float*, float*, long, long, long, long, long, long, long, long, long, long, long, HIP_vector_type<unsigned int, 3u>, HIP_vector_type<unsigned int, 3u>, float, long, int, int const*, long)",
+            "grid": "48,1,4",
+            "block": "32,8,1",
+            "ms": 3.452,
+            "pct": 3.48,
+            "launches": 96,
+            "avg_us": 36.0
+          },
+          {
+            "kernel": "void act_panel::dot_v8<5, 8>(block_iq4_xs const*, unsigned int const*, float*, int, int, int)",
+            "grid": "1280,1,1",
+            "block": "256,1,1",
+            "ms": 3.319,
+            "pct": 3.35,
+            "launches": 68,
+            "avg_us": 48.8
+          },
+          {
+            "kernel": "void rdna_decode_once::project_q4_K_panel<5, 8, 2>(block_q4_K const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int)",
+            "grid": "320,1,1",
+            "block": "256,1,1",
+            "ms": 2.924,
+            "pct": 2.95,
+            "launches": 50,
+            "avg_us": 58.5
+          },
+          {
+            "kernel": "void rdna_decode_once::project_q5_K_panel<5, 8, 2>(block_q5_K const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int)",
+            "grid": "320,1,1",
+            "block": "256,1,1",
+            "ms": 2.623,
+            "pct": 2.64,
+            "launches": 36,
+            "avg_us": 72.9
+          },
+          {
+            "kernel": "void act_panel::dot_v8<5, 8>(block_iq4_xs const*, unsigned int const*, float*, int, int, int)",
+            "grid": "640,1,1",
+            "block": "256,1,1",
+            "ms": 2.565,
+            "pct": 2.59,
+            "launches": 74,
+            "avg_us": 34.7
+          },
+          {
+            "kernel": "void rdna_ffn::fused_swiglu_split_v8<(rdna_ffn::QTag)1, (rdna_ffn::QTag)0, 5, 8>(void const*, void const*, unsigned int const*, HIP_vector_type<unsigned int, 4u> const*, rdna_decode_once::Q8KPanelMeta32 const*, float*, int, int, int, int)",
+            "grid": "4352,1,1",
+            "block": "256,1,1",
+            "ms": 2.523,
+            "pct": 2.54,
+            "launches": 18,
+            "avg_us": 140.2
+          }
+        ]
+      }
+    }
+  }
+}

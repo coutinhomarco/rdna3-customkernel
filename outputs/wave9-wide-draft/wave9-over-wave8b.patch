@@ -1,0 +1,404 @@
+diff --git a/ggml/src/ggml-cuda/concat.cu b/ggml/src/ggml-cuda/concat.cu
+index 2ebc3a5f1..1a94b69bf 100644
+--- a/ggml/src/ggml-cuda/concat.cu
++++ b/ggml/src/ggml-cuda/concat.cu
+@@ -237,7 +237,7 @@ static bool try_conv_concat(ggml_backend_cuda_context &ctx, const ggml_tensor *a
+     }();
+     if (!mode || dim != 0 || a->type != GGML_TYPE_F32 || b->type != a->type || dst->type != a->type ||
+         ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3 ||
+-        a->ne[0] != 3 || (b->ne[0] != 4 && b->ne[0] != 5) || a->ne[1] != 10240 ||
++        a->ne[0] != 3 || (b->ne[0] != 4 && b->ne[0] != 5 && b->ne[0] != 7 && b->ne[0] != 8) || a->ne[1] != 10240 ||
+         b->ne[1] != 10240 || a->ne[2] != 1 || a->ne[3] != 1 || b->ne[2] != 1 || b->ne[3] != 1 ||
+         !ggml_is_contiguous(a) || !ggml_is_contiguous(dst) || b->nb[0] != 10240 * sizeof(float) ||
+         b->nb[1] != sizeof(float)) return false;
+@@ -250,8 +250,10 @@ static bool try_conv_concat(ggml_backend_cuda_context &ctx, const ggml_tensor *a
+         auto kernel = mode == 1 ? conv_concat<n,1> : mode == 2 ? conv_concat<n,2> : conv_concat<n,3>;
+         kernel<<<10240 / 128, 128, 0, ctx.stream()>>>(state, x, out);
+     };
+-    if (b->ne[0] == 4) launch(std::integral_constant<int,4>{});
+-    else                launch(std::integral_constant<int,5>{});
++    if (b->ne[0] == 4)      launch(std::integral_constant<int,4>{});
++    else if (b->ne[0] == 5) launch(std::integral_constant<int,5>{});
++    else if (b->ne[0] == 7) launch(std::integral_constant<int,7>{});
++    else                    launch(std::integral_constant<int,8>{});
+     return true;
+ }
+ #endif
+diff --git a/ggml/src/ggml-cuda/fwht.cu b/ggml/src/ggml-cuda/fwht.cu
+index edd045627..932dcd8e1 100644
+--- a/ggml/src/ggml-cuda/fwht.cu
++++ b/ggml/src/ggml-cuda/fwht.cu
+@@ -344,7 +344,7 @@ bool ggml_cuda_rdna3_attn_out_fwht_gate_q8(ggml_backend_cuda_context & ctx,
+     unsigned *   panel_out = nullptr;
+     uint4 *      kp_u      = nullptr;
+     rdna_kpanel::Meta32 * kp_m = nullptr;
+-    if (ctx.rdna3_cache.enabled && (cols == 4 || cols == 5)) {
++    if (ctx.rdna3_cache.enabled && (cols == 4 || cols == 5 || cols == 7 || cols == 8)) {
+         const size_t row_nb = size_t(total_dim) * sizeof(float);
+         if (emit_q8) {
+             const size_t q8_bytes = size_t(cols) * size_t(total_dim / QK8_1) * sizeof(block_q8_1);
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 841eb9eaa..04abc388c 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -4493,7 +4493,7 @@ static bool ggml_cuda_gfx1100_can_share_input(ggml_backend_cuda_context & ctx, g
+             ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3) return false;
+     const ggml_tensor * x = a->src[1];
+     if (x->type != GGML_TYPE_F32 || !ggml_is_matrix(x) || !ggml_is_contiguous(x) ||
+-            (x->ne[1] != 4 && x->ne[1] != 5) || x->ne[0] % 1024 != 0 || x->ne[0] > 65536) return false;
++            (x->ne[1] != 4 && x->ne[1] != 5 && x->ne[1] != 7 && x->ne[1] != 8) || x->ne[0] % 1024 != 0 || x->ne[0] > 65536) return false;
+     const bool panel = a->src[0]->type == GGML_TYPE_IQ4_XS;
+     if (panel != (b->src[0]->type == GGML_TYPE_IQ4_XS) || !(mode & (panel ? 2 : 1))) return false;
+     auto buft = ggml_backend_cuda_buffer_type(ctx.device);
+@@ -4831,7 +4831,7 @@ static int ggml_cuda_try_fuse(
+             }
+         }
+     }
+-    if (node->op == GGML_OP_ADD && node->ne[0] == 5120 && (node->ne[1] == 4 || node->ne[1] == 5)) {
++    if (node->op == GGML_OP_ADD && node->ne[0] == 5120 && (node->ne[1] == 4 || node->ne[1] == 5 || node->ne[1] == 7 || node->ne[1] == 8)) {
+         static const int add_rms_mode = [] {
+             const char * s = std::getenv("GGML_RDNA3_ADD_RMS");
+             return s ? std::atoi(s) : 0;
+@@ -4946,7 +4946,7 @@ static int ggml_cuda_try_fuse(
+         }
+     }
+     if (node->op == GGML_OP_MUL_MAT && node->src[0] && node->src[0]->type == GGML_TYPE_Q8_0 &&
+-        node->ne[0] == 48 && (node->ne[1] == 4 || node->ne[1] == 5)) {
++        node->ne[0] == 48 && (node->ne[1] == 4 || node->ne[1] == 5 || node->ne[1] == 7 || node->ne[1] == 8)) {
+         static const bool gdn_ab_en = [] {
+             const char * s = std::getenv("GGML_RDNA3_GDN_AB");
+             return s && strcmp(s, "1") == 0;
+@@ -6288,7 +6288,7 @@ static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cud
+                         const ggml_tensor * sorder = sr_n->src[1];
+                         const int64_t       n_t    = silu_n->ne[1];
+                         const bool geom_ok =
+-                            (n_t == 4 || n_t == 5) && silu_n->ne[0] == 10240 && silu_n->ne[2] == 1 &&
++                            (n_t == 4 || n_t == 5 || n_t == 7 || n_t == 8) && silu_n->ne[0] == 10240 && silu_n->ne[2] == 1 &&
+                             ggml_is_contiguous(silu_n) && silu_n->type == GGML_TYPE_F32 &&
+                             qkv_t && qkv_t->type == GGML_TYPE_F32 && qkv_t->ne[0] == n_t && qkv_t->ne[1] == 10240 &&
+                             qkv_t->nb[0] == 10240 * sizeof(float) && qkv_t->nb[1] == sizeof(float) &&
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index 318d52790..ad6d8e179 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1392,11 +1392,13 @@ static void mul_mat_vec_q_switch_type(
+         const char * value = std::getenv("GGML_RDNA3_PROJECTION");
+         return !value || strcmp(value, "0") != 0;
+     }();
+-    if (use_rowwave && (ncols_dst == 4 || ncols_dst == 5) && !ids &&
++    if (use_rowwave && (ncols_dst == 4 || ncols_dst == 5 || ncols_dst == 7 || ncols_dst == 8) && !ids &&
+             !fusion.gate && !fusion.x_bias && !fusion.gate_bias && !fusion.x_scale && !fusion.gate_scale &&
+             !fusion.shared_up && !fusion.shared_gate && nchannels_x == 1 && nchannels_y == 1 && nchannels_dst == 1 &&
+             nsamples_x == 1 && nsamples_dst == 1 && ggml_cuda_info().devices[ggml_cuda_get_device()].cc == GGML_CUDA_CC_RDNA3) {
+-        const auto run = ncols_dst == 5 ? rowwave::dispatch<5> : rowwave::dispatch<4>;
++        const auto run = ncols_dst == 8 ? rowwave::dispatch<8> :
++                         ncols_dst == 7 ? rowwave::dispatch<7> :
++                         ncols_dst == 5 ? rowwave::dispatch<5> : rowwave::dispatch<4>;
+         if (run(type_x,vx,vy,dst,ncols_x,nrows_x,stride_row_x,stride_col_y,stride_col_dst,stream)) return;
+     }
+ #endif
+@@ -1656,7 +1658,7 @@ static void ggml_cuda_mul_mat_vec_q_impl(
+     const bool will_use_panel = use_panel && !ids && !fusion && is_panel_type &&
+             src1->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32 &&
+             ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 && ne2 == 1 && ne3 == 1 &&
+-            (ne11 == 4 || ne11 == 5) && ne10 == ne00 && ne00 % 1024 == 0 && ne01 % 16 == 0 &&
++            (ne11 == 4 || ne11 == 5 || ne11 == 7 || ne11 == 8) && ne10 == ne00 && ne00 % 1024 == 0 && ne01 % 16 == 0 &&
+             ggml_is_contiguous(src0) && ggml_is_contiguous(dst) && ne00 <= 65536 && ne01 <= 262144 &&
+             ggml_cuda_info().devices[ctx.device].cc == GGML_CUDA_CC_RDNA3;
+     if (!packed && ctx.rdna3_cache.enabled && !ids && !fusion &&
+@@ -1686,7 +1688,9 @@ static void ggml_cuda_mul_mat_vec_q_impl(
+     }
+     if (will_use_panel) {
+         if (src0->type == GGML_TYPE_IQ4_XS) {
+-            const auto run = ne11 == 4 ? act_panel::run<4> : act_panel::run<5>;
++            const auto run = ne11 == 8 ? act_panel::run<8> :
++                             ne11 == 7 ? act_panel::run<7> :
++                             ne11 == 5 ? act_panel::run<5> : act_panel::run<4>;
+             run(src0, src1, dst, reinterpret_cast<unsigned *>(packed), stream, write_packed);
+         } else {
+             if (write_packed) {
+@@ -1694,7 +1698,9 @@ static void ggml_cuda_mul_mat_vec_q_impl(
+                     static_cast<const float *>(src1->data), reinterpret_cast<unsigned *>(packed),
+                     int(ne00), src1->nb[1] / 4);
+             }
+-            const auto run3 = ne11 == 4 ? rdna_decode_once::dispatch_iq3_s_panel<4> : rdna_decode_once::dispatch_iq3_s_panel<5>;
++            const auto run3 = ne11 == 8 ? rdna_decode_once::dispatch_iq3_s_panel<8> :
++                              ne11 == 7 ? rdna_decode_once::dispatch_iq3_s_panel<7> :
++                              ne11 == 5 ? rdna_decode_once::dispatch_iq3_s_panel<5> : rdna_decode_once::dispatch_iq3_s_panel<4>;
+             run3(src0->data, reinterpret_cast<const unsigned *>(packed), static_cast<float *>(dst->data),
+                  int(ne00), int(ne01), int(src0->nb[1] / sizeof(block_iq3_s)), int(dst->nb[1] / 4), stream);
+         }
+@@ -1733,7 +1739,7 @@ static void ggml_cuda_mul_mat_vec_q_impl(
+         return v && strcmp(v, "1") == 0;
+     }();
+     if (use_k_panel && (src0->type == GGML_TYPE_Q4_K || src0->type == GGML_TYPE_Q5_K) &&
+-            (ncols_dst == 4 || ncols_dst == 5) && !ids && !fusion &&
++            (ncols_dst == 4 || ncols_dst == 5 || ncols_dst == 7 || ncols_dst == 8) && !ids && !fusion &&
+             ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 && ne2 == 1 && ne3 == 1 &&
+             ne00 >= 4096 && ne00 <= 25600 && ne00 % 256 == 0 &&
+             ne01 >= 1024 && ne01 <= 248320 && ne01 % 8 == 0 &&
+@@ -1792,7 +1798,9 @@ static void ggml_cuda_mul_mat_vec_q_impl(
+                 rdna_decode_once::pack_q8_k_panel32<<<(n_elem + 255) / 256, 256, 0, stream>>>(
+                     reinterpret_cast<const block_q8_1 *>(packed), pu, pm, kblocks, int(stride_col_y), int(ncols_dst));
+             }
+-            const auto run_kp = ncols_dst == 5 ? rdna_decode_once::dispatch_k_panel<5> : rdna_decode_once::dispatch_k_panel<4>;
++            const auto run_kp = ncols_dst == 8 ? rdna_decode_once::dispatch_k_panel<8> :
++                                ncols_dst == 7 ? rdna_decode_once::dispatch_k_panel<7> :
++                                ncols_dst == 5 ? rdna_decode_once::dispatch_k_panel<5> : rdna_decode_once::dispatch_k_panel<4>;
+             if (run_kp(src0->type, src0->data, pu, pm, dst_d, int(ne00), int(ne01), int(s01), int(stride_col_dst), stream)) {
+                 return;
+             }
+@@ -1840,7 +1848,7 @@ bool ggml_cuda_rdna3_gdn_ab(ggml_backend_cuda_context & ctx,
+         return false;
+     }
+     const int64_t cols = x->ne[1];
+-    if (x->type != GGML_TYPE_F32 || x->ne[0] != rdna_gdn_ab::k_dim || (cols != 4 && cols != 5) ||
++    if (x->type != GGML_TYPE_F32 || x->ne[0] != rdna_gdn_ab::k_dim || (cols != 4 && cols != 5 && cols != 7 && cols != 8) ||
+         x->ne[2] != 1 || x->ne[3] != 1 || !ggml_is_contiguous(x)) {
+         return false;
+     }
+@@ -1906,10 +1914,18 @@ bool ggml_cuda_rdna3_gdn_ab(ggml_backend_cuda_context & ctx,
+         if (do_a && do_b) rdna_gdn_ab::gdn_ab_kernel<4, true,  true ><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
+         else if (do_a)    rdna_gdn_ab::gdn_ab_kernel<4, true,  false><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
+         else              rdna_gdn_ab::gdn_ab_kernel<4, false, true ><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
+-    } else {
++    } else if (cols == 5) {
+         if (do_a && do_b) rdna_gdn_ab::gdn_ab_kernel<5, true,  true ><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
+         else if (do_a)    rdna_gdn_ab::gdn_ab_kernel<5, true,  false><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
+         else              rdna_gdn_ab::gdn_ab_kernel<5, false, true ><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
++    } else if (cols == 7) {
++        if (do_a && do_b) rdna_gdn_ab::gdn_ab_kernel<7, true,  true ><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
++        else if (do_a)    rdna_gdn_ab::gdn_ab_kernel<7, true,  false><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
++        else              rdna_gdn_ab::gdn_ab_kernel<7, false, true ><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
++    } else {
++        if (do_a && do_b) rdna_gdn_ab::gdn_ab_kernel<8, true,  true ><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
++        else if (do_a)    rdna_gdn_ab::gdn_ab_kernel<8, true,  false><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
++        else              rdna_gdn_ab::gdn_ab_kernel<8, false, true ><<<blocks, 32, 0, stream>>>(wa_d, wb_d, y_d, dt_d, gain_d, g_out, b_out, sy);
+     }
+     return true;
+ }
+diff --git a/ggml/src/ggml-cuda/norm.cu b/ggml/src/ggml-cuda/norm.cu
+index ef9ff20ec..e50ba5493 100644
+--- a/ggml/src/ggml-cuda/norm.cu
++++ b/ggml/src/ggml-cuda/norm.cu
+@@ -954,7 +954,7 @@ bool ggml_cuda_rdna3_add_rms(ggml_backend_cuda_context & ctx,
+         return false;
+     }
+     const int64_t rows = add_node->ne[1];
+-    if (add_node->ne[0] != rdna_add_rms::features || (rows != 4 && rows != 5) ||
++    if (add_node->ne[0] != rdna_add_rms::features || (rows != 4 && rows != 5 && rows != 7 && rows != 8) ||
+         add_node->ne[2] != 1 || add_node->ne[3] != 1 ||
+         !ggml_are_same_shape(a, b) || !ggml_are_same_shape(a, add_node) || !ggml_are_same_shape(mul_node, add_node) ||
+         w->ne[0] != rdna_add_rms::features || ggml_nelements(w) != rdna_add_rms::features) {
+@@ -999,7 +999,7 @@ bool ggml_cuda_rdna3_add_rms(ggml_backend_cuda_context & ctx,
+             const size_t q8_bytes = size_t(rows) * rdna_add_rms::q8_blocks * sizeof(block_q8_1);
+             q8_out = reinterpret_cast<block_q8_1 *>(ctx.rdna3_cache.allocate(
+                 mul_node->data, mat_bytes, rdna_add_rms::features, rows, mul_node->nb[1], uint8_t(0), q8_bytes));
+-            if (q8_out && rdna_kpanel::enabled() && (rows == 4 || rows == 5)) {
++            if (q8_out && rdna_kpanel::enabled() && (rows == 4 || rows == 5 || rows == 7 || rows == 8)) {
+                 const size_t kp_tot = rdna_kpanel::total_bytes(rdna_add_rms::features, rows);
+                 if (char * kp_slot = ctx.rdna3_cache.allocate(
+                         mul_node->data, mat_bytes, rdna_add_rms::features, rows, mul_node->nb[1], uint8_t(2), kp_tot)) {
+@@ -1083,7 +1083,7 @@ bool ggml_cuda_rdna3_gdn_out(ggml_backend_cuda_context & ctx,
+     unsigned *   panel_out = nullptr;
+     uint4 *      kp_u      = nullptr;
+     rdna_kpanel::Meta32 * kp_m = nullptr;
+-    if (ctx.rdna3_cache.enabled && (cols == 4 || cols == 5)) {
++    if (ctx.rdna3_cache.enabled && (cols == 4 || cols == 5 || cols == 7 || cols == 8)) {
+         const size_t row_nb = size_t(rdna_gdn_out::total_dim) * sizeof(float);
+         if (emit_q8) {
+             const size_t q8_bytes = size_t(cols) * size_t(rdna_gdn_out::total_dim / QK8_1) * sizeof(block_q8_1);
+diff --git a/ggml/src/ggml-cuda/ssm-conv.cu b/ggml/src/ggml-cuda/ssm-conv.cu
+index 633d2e21e..5a13cf1f2 100644
+--- a/ggml/src/ggml-cuda/ssm-conv.cu
++++ b/ggml/src/ggml-cuda/ssm-conv.cu
+@@ -305,7 +305,7 @@ bool ggml_cuda_rdna3_conv_super(ggml_backend_cuda_context &             ctx,
+     }
+     const ggml_tensor * conv_w = conv_node->src[1];
+     const int64_t n_t = silu_node->ne[1];
+-    if ((n_t != 4 && n_t != 5) || silu_node->ne[0] != rdna_conv_super::total_ch || silu_node->ne[2] != 1 ||
++    if ((n_t != 4 && n_t != 5 && n_t != 7 && n_t != 8) || silu_node->ne[0] != rdna_conv_super::total_ch || silu_node->ne[2] != 1 ||
+         conv_w->type != GGML_TYPE_F32 || conv_w->ne[0] != 4 || conv_w->ne[1] != rdna_conv_super::total_ch ||
+         conv_w->nb[0] != sizeof(float) || silu_node->type != GGML_TYPE_F32 || !ggml_is_contiguous(silu_node)) {
+         return false;
+@@ -393,17 +393,16 @@ bool ggml_cuda_rdna3_conv_super(ggml_backend_cuda_context &             ctx,
+             w_d, sw, silu_d, sy, q_d, k_d, eps_q, scale_q, eps_k, scale_k);
+     };
+ 
+-    if (n_t == 4) {
+-        if (has_qk && has_rb)      launch(std::integral_constant<int, 4>{}, std::true_type{},  std::true_type{});
+-        else if (has_qk && !has_rb) launch(std::integral_constant<int, 4>{}, std::true_type{},  std::false_type{});
+-        else if (!has_qk && has_rb) launch(std::integral_constant<int, 4>{}, std::false_type{}, std::true_type{});
+-        else                        launch(std::integral_constant<int, 4>{}, std::false_type{}, std::false_type{});
+-    } else {
+-        if (has_qk && has_rb)      launch(std::integral_constant<int, 5>{}, std::true_type{},  std::true_type{});
+-        else if (has_qk && !has_rb) launch(std::integral_constant<int, 5>{}, std::true_type{},  std::false_type{});
+-        else if (!has_qk && has_rb) launch(std::integral_constant<int, 5>{}, std::false_type{}, std::true_type{});
+-        else                        launch(std::integral_constant<int, 5>{}, std::false_type{}, std::false_type{});
+-    }
++    auto launch_nt = [&](auto nt_tag) {
++        if (has_qk && has_rb)      launch(nt_tag, std::true_type{},  std::true_type{});
++        else if (has_qk && !has_rb) launch(nt_tag, std::true_type{},  std::false_type{});
++        else if (!has_qk && has_rb) launch(nt_tag, std::false_type{}, std::true_type{});
++        else                        launch(nt_tag, std::false_type{}, std::false_type{});
++    };
++    if (n_t == 4)      launch_nt(std::integral_constant<int, 4>{});
++    else if (n_t == 5) launch_nt(std::integral_constant<int, 5>{});
++    else if (n_t == 7) launch_nt(std::integral_constant<int, 7>{});
++    else               launch_nt(std::integral_constant<int, 8>{});
+     return true;
+ }
+ #endif
+diff --git a/ggml/src/ggml-hip/rdna3/decode-once.cuh b/ggml/src/ggml-hip/rdna3/decode-once.cuh
+index 14b221710..0d4617e14 100644
+--- a/ggml/src/ggml-hip/rdna3/decode-once.cuh
++++ b/ggml/src/ggml-hip/rdna3/decode-once.cuh
+@@ -950,8 +950,13 @@ static bool dispatch(int mask,
+         }
+         case GGML_TYPE_IQ3_XXS:
+             if (!(mask & 16)) return false;
+-            project_iq3_xxs<cols, waves, 2><<<groups2, waves * 32, 0, stream>>>(
+-                static_cast<const block_iq3_xxs *>(x), yq, dst, kblocks, sx, sy, sd);
++            if constexpr (cols >= 7) {
++                project_iq3_xxs<cols, waves, 1><<<rows / waves, waves * 32, 0, stream>>>(
++                    static_cast<const block_iq3_xxs *>(x), yq, dst, kblocks, sx, sy, sd);
++            } else {
++                project_iq3_xxs<cols, waves, 2><<<groups2, waves * 32, 0, stream>>>(
++                    static_cast<const block_iq3_xxs *>(x), yq, dst, kblocks, sx, sy, sd);
++            }
+             return true;
+         default:
+             return false;
+diff --git a/ggml/src/ggml-hip/rdna3/glu-q8.cuh b/ggml/src/ggml-hip/rdna3/glu-q8.cuh
+index d96c273a5..cead3629b 100644
+--- a/ggml/src/ggml-hip/rdna3/glu-q8.cuh
++++ b/ggml/src/ggml-hip/rdna3/glu-q8.cuh
+@@ -114,7 +114,7 @@ bool ggml_cuda_rdna3_gated_q8(ggml_backend_cuda_context & ctx,
+         out_t->type != GGML_TYPE_F32) {
+         return false;
+     }
+-    if ((cols != 4 && cols != 5) || k_dim < 1024 || k_dim % 1024 != 0 || k_dim > 65536 ||
++    if ((cols != 4 && cols != 5 && cols != 7 && cols != 8) || k_dim < 1024 || k_dim % 1024 != 0 || k_dim > 65536 ||
+         ggml_nelements(gate_t) != k_dim * cols || ggml_nelements(up_t) != k_dim * cols ||
+         ggml_nelements(out_t) != k_dim * cols ||
+         !ggml_is_contiguous(gate_t) || !ggml_is_contiguous(up_t) || !ggml_is_contiguous(out_t)) {
+diff --git a/ggml/src/ggml-hip/rdna3/rms-wave.cuh b/ggml/src/ggml-hip/rdna3/rms-wave.cuh
+index c03d72231..446cf46d5 100644
+--- a/ggml/src/ggml-hip/rdna3/rms-wave.cuh
++++ b/ggml/src/ggml-hip/rdna3/rms-wave.cuh
+@@ -59,7 +59,7 @@ static bool run(const ggml_tensor * x, const ggml_tensor * mul, float * dst, uns
+         const char * p = std::getenv("GGML_RDNA3_RMS_WAVE");
+         return p ? std::atoi(p) : 0;
+     }();
+-    if (mode < 1 || mode > 5 || (rows != 4 && rows != 5) || ncols != features || stride < features ||
++    if (mode < 1 || mode > 5 || (rows != 4 && rows != 5 && rows != 7 && rows != 8) || ncols != features || stride < features ||
+         x->ne[1] != rows || ggml_nelements(mul) != features || mul->ne[0] != features ||
+         ggml_cuda_info().devices[ggml_cuda_get_device()].cc != GGML_CUDA_CC_RDNA3) {
+         return false;
+diff --git a/ggml/src/ggml-hip/rdna3/softplus-gate.cuh b/ggml/src/ggml-hip/rdna3/softplus-gate.cuh
+index 03a33dbcb..1565ce193 100644
+--- a/ggml/src/ggml-hip/rdna3/softplus-gate.cuh
++++ b/ggml/src/ggml-hip/rdna3/softplus-gate.cuh
+@@ -23,9 +23,9 @@ bool ggml_cuda_rdna3_softplus_gate(ggml_backend_cuda_context & ctx, const ggml_t
+     if (unary->src[0] != add || out->src[0] != unary || ggml_get_unary_op(unary) != GGML_UNARY_OP_SOFTPLUS ||
+         x->type != GGML_TYPE_F32 || bias->type != GGML_TYPE_F32 || gain->type != GGML_TYPE_F32 ||
+         add->type != GGML_TYPE_F32 || unary->type != GGML_TYPE_F32 || out->type != GGML_TYPE_F32 ||
+-        x->ne[0] != 48 || (x->ne[1] != 4 && x->ne[1] != 5) || !ggml_is_matrix(x) ||
++        x->ne[0] != 48 || (x->ne[1] != 4 && x->ne[1] != 5 && x->ne[1] != 7 && x->ne[1] != 8) || !ggml_is_matrix(x) ||
+         x->nb[0] != sizeof(float) || x->nb[1] % sizeof(float) || x->nb[1] < 48 * sizeof(float) ||
+-        x->nb[1] > size_t(INT32_MAX / 5) * sizeof(float) || !ggml_are_same_shape(x, out) ||
++        x->nb[1] > size_t(INT32_MAX / 8) * sizeof(float) || !ggml_are_same_shape(x, out) ||
+         !ggml_is_contiguous(out) || bias->ne[0] != 48 || gain->ne[0] != 48 ||
+         ggml_nelements(bias) != 48 || ggml_nelements(gain) != 48 ||
+         !ggml_is_contiguous(bias) || !ggml_is_contiguous(gain) ||
+@@ -41,7 +41,7 @@ bool ggml_cuda_rdna3_softplus_gate(ggml_backend_cuda_context & ctx, const ggml_t
+     const auto * a=static_cast<const float *>(x->data), * b=static_cast<const float *>(bias->data),
+                * g=static_cast<const float *>(gain->data);
+     auto * y=static_cast<float *>(out->data);
+-    if (mode == 1) {
++    if (mode == 1 && tokens <= 5) {
+         rdna_gate::softplus_gate<false><<<1,256,0,ctx.stream()>>>(a,b,g,y,stride,tokens);
+     } else {
+         rdna_gate::softplus_gate<true><<<tokens,64,0,ctx.stream()>>>(a,b,g,y,stride,tokens);
+diff --git a/ggml/src/ggml-hip/rdna3/swiglu.cuh b/ggml/src/ggml-hip/rdna3/swiglu.cuh
+index 522036565..55b62783c 100644
+--- a/ggml/src/ggml-hip/rdna3/swiglu.cuh
++++ b/ggml/src/ggml-hip/rdna3/swiglu.cuh
+@@ -557,7 +557,7 @@ bool ggml_cuda_gfx1100_swiglu(ggml_backend_cuda_context & ctx,
+         x->type != GGML_TYPE_F32 || out->type != GGML_TYPE_F32 ||
+         !ggml_is_contiguous(w) || !ggml_is_contiguous(g) || !ggml_is_contiguous(x) || !ggml_is_contiguous(out) ||
+         x->ne[0] % 1024 != 0 || x->ne[0] > 65536 || w->ne[1] % 16 != 0 || w->ne[1] > 262144 ||
+-        (x->ne[1] != 4 && x->ne[1] != 5) || ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3) {
++        (x->ne[1] != 4 && x->ne[1] != 5 && x->ne[1] != 7 && x->ne[1] != 8) || ggml_cuda_info().devices[ctx.device].cc != GGML_CUDA_CC_RDNA3) {
+         return false;
+     }
+     auto buft = ggml_backend_cuda_buffer_type(ctx.device);
+@@ -572,49 +572,30 @@ bool ggml_cuda_gfx1100_swiglu(ggml_backend_cuda_context & ctx,
+     }
+     using namespace rdna_ffn;
+     if (ext_en) {
+-        const bool c5 = (x->ne[1] == 5);
++        const int64_t nc = x->ne[1];
+         const ggml_type gt = g->type, ut = w->type;
+-        if (gt == GGML_TYPE_IQ4_XS && ut == GGML_TYPE_IQ4_XS) {
+-            (c5 ? launch_split_v8<QTag::IQ4_XS, QTag::IQ4_XS, 5> : launch_split_v8<QTag::IQ4_XS, QTag::IQ4_XS, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
+-        if (gt == GGML_TYPE_IQ3_S && ut == GGML_TYPE_IQ4_XS) {
+-            (c5 ? launch_split_v8<QTag::IQ3_S, QTag::IQ4_XS, 5> : launch_split_v8<QTag::IQ3_S, QTag::IQ4_XS, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
+-        if (gt == GGML_TYPE_IQ4_XS && ut == GGML_TYPE_IQ3_S) {
+-            (c5 ? launch_split_v8<QTag::IQ4_XS, QTag::IQ3_S, 5> : launch_split_v8<QTag::IQ4_XS, QTag::IQ3_S, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
+-        if (gt == GGML_TYPE_IQ3_XXS && ut == GGML_TYPE_IQ3_S) {
+-            (c5 ? launch_split_v8<QTag::IQ3_XXS, QTag::IQ3_S, 5> : launch_split_v8<QTag::IQ3_XXS, QTag::IQ3_S, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
+-        if (gt == GGML_TYPE_IQ3_S && ut == GGML_TYPE_IQ3_S) {
+-            (c5 ? launch_split_v8<QTag::IQ3_S, QTag::IQ3_S, 5> : launch_split_v8<QTag::IQ3_S, QTag::IQ3_S, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
+-        if (gt == GGML_TYPE_IQ3_XXS && ut == GGML_TYPE_IQ3_XXS) {
+-            (c5 ? launch_split_v8<QTag::IQ3_XXS, QTag::IQ3_XXS, 5> : launch_split_v8<QTag::IQ3_XXS, QTag::IQ3_XXS, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
+-        if (gt == GGML_TYPE_Q5_K && ut == GGML_TYPE_Q5_K) {
+-            (c5 ? launch_split_v8<QTag::Q5_K, QTag::Q5_K, 5> : launch_split_v8<QTag::Q5_K, QTag::Q5_K, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
+-        if (gt == GGML_TYPE_Q4_K && ut == GGML_TYPE_Q4_K) {
+-            (c5 ? launch_split_v8<QTag::Q4_K, QTag::Q4_K, 5> : launch_split_v8<QTag::Q4_K, QTag::Q4_K, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
+-        if (gt == GGML_TYPE_IQ4_XS && ut == GGML_TYPE_Q4_K) {
+-            (c5 ? launch_split_v8<QTag::IQ4_XS, QTag::Q4_K, 5> : launch_split_v8<QTag::IQ4_XS, QTag::Q4_K, 4>)(ctx, g, w, x, out);
+-            return true;
+-        }
++#define RDNA3_LAUNCH_SWIGLU_PAIR(GT, UT) do { \
++            if      (nc == 4) launch_split_v8<GT, UT, 4>(ctx, g, w, x, out); \
++            else if (nc == 5) launch_split_v8<GT, UT, 5>(ctx, g, w, x, out); \
++            else if (nc == 7) launch_split_v8<GT, UT, 7>(ctx, g, w, x, out); \
++            else              launch_split_v8<GT, UT, 8>(ctx, g, w, x, out); \
++            return true; \
++        } while (0)
++        if (gt == GGML_TYPE_IQ4_XS  && ut == GGML_TYPE_IQ4_XS)  RDNA3_LAUNCH_SWIGLU_PAIR(QTag::IQ4_XS,  QTag::IQ4_XS);
++        if (gt == GGML_TYPE_IQ3_S   && ut == GGML_TYPE_IQ4_XS)  RDNA3_LAUNCH_SWIGLU_PAIR(QTag::IQ3_S,   QTag::IQ4_XS);
++        if (gt == GGML_TYPE_IQ4_XS  && ut == GGML_TYPE_IQ3_S)   RDNA3_LAUNCH_SWIGLU_PAIR(QTag::IQ4_XS,  QTag::IQ3_S);
++        if (gt == GGML_TYPE_IQ3_XXS && ut == GGML_TYPE_IQ3_S)   RDNA3_LAUNCH_SWIGLU_PAIR(QTag::IQ3_XXS, QTag::IQ3_S);
++        if (gt == GGML_TYPE_IQ3_S   && ut == GGML_TYPE_IQ3_S)   RDNA3_LAUNCH_SWIGLU_PAIR(QTag::IQ3_S,   QTag::IQ3_S);
++        if (gt == GGML_TYPE_IQ3_XXS && ut == GGML_TYPE_IQ3_XXS) RDNA3_LAUNCH_SWIGLU_PAIR(QTag::IQ3_XXS, QTag::IQ3_XXS);
++        if (gt == GGML_TYPE_Q5_K    && ut == GGML_TYPE_Q5_K)    RDNA3_LAUNCH_SWIGLU_PAIR(QTag::Q5_K,    QTag::Q5_K);
++        if (gt == GGML_TYPE_Q4_K    && ut == GGML_TYPE_Q4_K)    RDNA3_LAUNCH_SWIGLU_PAIR(QTag::Q4_K,    QTag::Q4_K);
++        if (gt == GGML_TYPE_IQ4_XS  && ut == GGML_TYPE_Q4_K)    RDNA3_LAUNCH_SWIGLU_PAIR(QTag::IQ4_XS,  QTag::Q4_K);
++#undef RDNA3_LAUNCH_SWIGLU_PAIR
+         if (mode < 1 || mode > 4) {
+             return false;
+         }
+     }
+-    if (w->type != GGML_TYPE_IQ4_XS || g->type != GGML_TYPE_IQ4_XS) {
++    if (w->type != GGML_TYPE_IQ4_XS || g->type != GGML_TYPE_IQ4_XS || (x->ne[1] != 4 && x->ne[1] != 5)) {
+         return false;
+     }
+     constexpr decltype(&launch<4, 4, false>) kernels[2][4] = {
