@@ -1,0 +1,60 @@
+# Experiment index (`outputs/`)
+
+Every folder contains a README with method, raw measurements and (usually) the patch against upstream llama.cpp
+`e6d624b9a`. **The patches in older folders are historical and are all superseded by**
+[`patches/rdna3-gfx1100-waves1-9-over-upstream-e6d624b9a.patch`](../patches/rdna3-gfx1100-waves1-9-over-upstream-e6d624b9a.patch).
+Prebuilt `*.tar.zst` runtimes (`rdna3-decode-v*`, `context-tuned*`, `draft-width-runtime`) are old snapshots kept
+for reproducibility of the early write-ups; **prefer building from the patch** (they were built against one specific
+ROCm install and distro).
+
+## Current line (Waves 1–9)
+
+| Folder | Topic |
+|---|---|
+| [wave1-5-fusions](wave1-5-fusions/README.md) | Activation cache and decode fusions |
+| [wave6-matvec](wave6-matvec/README.md) | Decode-once quantized MatVecs, inline Q8KPanel32; stock-vs-Wave-6 tables |
+| [wave7-attention](wave7-attention/README.md) | Zero-LDS 16-wave decode attention, partial-tile prefill |
+| [wave8a-fusions](wave8a-fusions/README.md) | IQ3_S LDS+panel, SwiGLU for 57/64 layers, GDN scan |
+| [wave8b-fusions](wave8b-fusions/README.md) | Mixed SwiGLU, `dot_v8`, NT attention loads — **current best build** |
+| [wave9-wide-draft](wave9-wide-draft/README.md) | `cols = 7 \| 8` kernels and the case for `n_max = 4` |
+
+## Decode attention & prefill
+
+| Folder | Topic |
+|---|---|
+| [rdna3-decode](rdna3-decode/README.md) → [v2](rdna3-decode-v2/README.md) → [v3](rdna3-decode-v3/README.md) → [v3.1](rdna3-decode-v3.1/README.md) → [v3.2](rdna3-decode-v3.2/README.md) | First native wave32 decode kernels and their iterations |
+| [decode-attention](decode-attention/) | Staging, softmax, fragment-score and ordered-merge experiments (patches + data) |
+| [long-context-attention](long-context-attention/README.md) | Long-context attention (63K/128K prompt processing) |
+| [hip-prefill](hip-prefill/README.md) | Fused / tiled prompt attention variants |
+| [prompt-matmul](prompt-matmul/README.md) | IQ4_XS matmul during prompt processing |
+| [vulkan-fast-128](vulkan-fast-128/README.md) | Vulkan flash-attention patch for RX 7900 XT (the original baseline) |
+
+## Weight projections, quantization & fusions
+
+| Folder | Topic |
+|---|---|
+| [iq4-layout](iq4-layout/README.md), [iq4-columns](iq4-columns/README.md), [iq4-activations](iq4-activations/README.md) | IQ4_XS weight layouts, wave assignments, activation panel |
+| [activation-quantization](activation-quantization/README.md), [projection-reuse](projection-reuse/README.md), [weight-projections](weight-projections/README.md) | Q8_1 activations, shared inputs, multi-row projections |
+| [ffn-swiglu](ffn-swiglu/README.md) | First fused IQ4_XS gate+up+SwiGLU |
+| [weighted-rmsnorm](weighted-rmsnorm/README.md), [softplus-gate](softplus-gate/README.md), [decode-fusions](decode-fusions/README.md), [conv-concat](conv-concat/README.md) | Small fusions for the GDN layers |
+| [rollback-slots](rollback-slots/README.md) | Shared speculative rollback index (−141 launches/cycle) |
+
+## Speculative decoding
+
+| Folder | Topic |
+|---|---|
+| [draft-width](draft-width/README.md) | Adaptive DFlash2 draft width |
+| [draft-selection](draft-selection/README.md) | Vocabulary top-16 selector kernels |
+
+## Evaluation, profiling & hardware
+
+| Folder | Topic |
+|---|---|
+| [answer-quality](answer-quality/README.md) | Coding / held-out / thinking answer suites at 64K and 128K |
+| [gpu-profile](gpu-profile/README.md) | Event-trace tooling and per-version kernel breakdowns |
+| [hardware-tuning](hardware-tuning/README.md) | Power cap, memory clock, undervolt vs speed and tokens/joule |
+| [vllm-octave](vllm-octave/README.md) | vLLM comparison |
+| [context-tuned](context-tuned/README.md), [context-tuned-v2](context-tuned-v2/README.md) | Early combined builds and serving measurements |
+
+> Several scripts in these folders contain absolute paths from the author's workstation
+> (`/home/marco/...`). Treat them as templates and adjust model/binary paths.

@@ -1,0 +1,42 @@
+# Optimization history
+
+Chronological summary of the experiment waves. Numbers are decode tok/s on the same workstation (RX 7900 XT,
+ROCm 7.2.4, HIP Graphs on, greedy, `n_predict=384`, K=q5_0/V=q4_0, DFlash2 `n_max=4`) unless noted. Each wave links
+to its full write-up with raw JSON and patches. The original, even more granular log is
+[LEGACY_CHANGELOG.md](LEGACY_CHANGELOG.md).
+
+## Stack of gains at 123K tokens of context (exact-copy workload, 306/306 draft acceptance)
+
+| Build | tok/s | Δ vs previous | vs stock HIP | vs stock Vulkan |
+|---|---:|---:|---:|---:|
+| Stock llama.cpp `e6d624b9a`, Vulkan | 57.60 | — | 1.15× | 1.00× |
+| Stock llama.cpp `e6d624b9a`, HIP | 50.22 | — | 1.00× | 0.87× |
+| Context-tuned v2 + attention + concat + shared-slots | 89.76 | — | 1.79× | 1.56× |
+| **Wave 6** (decode-once MatVecs, Q8KPanel32) | 98.25 | +9.5 % | 1.96× | 1.71× |
+| **Wave 7** (zero-LDS 16-wave decode attention) | 106.83 | +8.7 % | 2.13× | 1.85× |
+| **Wave 8A** (IQ3 LDS+panel, 57/64 SwiGLU, GDN scan) | 108.41 | +1.5 % | 2.16× | 1.88× |
+| **Wave 8B** (mixed SwiGLU, `dot_v8`, NT attention) | **109.37** | +0.9 % | **2.18×** | **1.90×** |
+
+Cold prefill of 123K tokens: stock Vulkan 329 tok/s, stock HIP 429 tok/s, this repo ≈ 620 tok/s.
+
+## Waves
+
+| Wave | Theme | Highlights | Write-up |
+|---|---|---|---|
+| Early (pre-wave) | Prefill + first decode kernels | Vulkan flash-attention patch for RX 7900 XT; native HIP tiled prompt attention; IQ4_XS fused SwiGLU; weighted RMSNorm; softplus gate; shared rollback slots; adaptive draft width | [`outputs/`](../outputs/) (many folders, see [index](../outputs/INDEX.md)) |
+| 1–5 | Fusion + activation cache | HIP-Graph-safe Q8_1/IQ4 panel cache, fused Add+RMS+Quant, GDN α/β, GDN-out, direct-read GDN state (−144 MB/step), 4-in-1 conv super-fusion, QK-norm+mRoPE+FWHT. **+6–8 %** decode, bit-exact | [wave1-5-fusions](../outputs/wave1-5-fusions/README.md) |
+| 6 | Quantized MatVecs | Decode-once Q4_K/Q5_K/Q6_K/IQ3 kernels (b128 header loads, `__mul24`), inline `Q8KPanel32`, pipelined `down_proj`. LM head reaches **705 GB/s (93 %)**. **+10–13 %** decode, bit-exact | [wave6-matvec](../outputs/wave6-matvec/README.md) |
+| 7 | Long-context attention | No query LDS, 16-wave Q·Kᵀ, `exp2f` softmax, transposed V loads (113 VGPR, 0 spills). **−37 % @58K / −29 % @121K** isolated; partial-tail prefill +9–14 % | [wave7-attention](../outputs/wave7-attention/README.md) |
+| 8A | FFN & GDN | IQ3_S LDS grid + 4-op branchless sign trick (−32 %), IQ4_XS SwiGLU at 673 GB/s, split-wave SwiGLU for 9 quant pairs, Wave32 GDN scan (−40 %) | [wave8a-fusions](../outputs/wave8a-fusions/README.md) |
+| 8B | Mixed layers & attention loads | Unblocked 18 mixed SwiGLU layers (57/64 fused), `dot_v8` for 129 k=5120 MatVecs, non-temporal KV loads | [wave8b-fusions](../outputs/wave8b-fusions/README.md) |
+| 9 | Wide drafts (`cols = 7 \| 8`) | All kernels extended to 7/8 columns with 0 spills; DFlash2 native block (n_max 7) gives +29 % / +55 % tokens per cycle **but cycles cost +56–62 %** → net loss. `n_max = 4` stays optimal on this GPU | [wave9-wide-draft](../outputs/wave9-wide-draft/README.md) |
+
+## Side studies
+
+| Topic | Result | Link |
+|---|---|---|
+| Power / memory clock / undervolt (LACT) | 253 W + 1 275–1 300 MHz mem + −50 mV: best tokens/J; 282 W cap +3–4 % speed for −6 % efficiency | [hardware-tuning](../outputs/hardware-tuning/README.md) |
+| vLLM + Octave KV comparison | 189 prompt / 9.3 coding tok/s at 64K on 20 GB | [vllm-octave](../outputs/vllm-octave/README.md) |
+| IQ4_XS weight layouts / wave assignments | Integrated kernel won; repacking gave ≤ 2 % | [iq4-layout](../outputs/iq4-layout/README.md), [iq4-columns](../outputs/iq4-columns/README.md) |
+| Adaptive draft width | +10.7–11.8 % on exact copy | [draft-width](../outputs/draft-width/README.md) |
+| GPU profiles per version | kernel-family breakdowns | [gpu-profile](../outputs/gpu-profile/README.md) |

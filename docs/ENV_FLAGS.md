@@ -1,0 +1,70 @@
+# Environment flag reference
+
+Every custom kernel is **opt-in**: with no `GGML_RDNA3_*` variable set, the patched binary takes the stock
+llama.cpp code paths. [`scripts/run-server.sh`](../scripts/run-server.sh) exports the full recommended set below
+(without overriding anything you exported yourself). All flags are read once at startup.
+
+"Exact" = bit-identical output to the previous path (0 ULP) on every tested workload. "Near-exact" = FP32
+summation order changes; measured error is ~1e-7 relative and greedy output can differ on near-ties.
+
+## Recommended set (what `run-server.sh` uses)
+
+| Flag | Value | Wave | What it does | Exactness |
+|---|---|---|---|---|
+| `GGML_RDNA3_DECODE` | `1` | base | Native RDNA3 decode flash-attention (query ≤ 8 tokens) | exact |
+| `GGML_RDNA3_REUSE` | `3` | base | Shares the quantized input between sibling projections (q/k/v, gate/up) | exact |
+| `GGML_RDNA3_SWIGLU` | `4` | base | Fused IQ4_XS gate+up+SwiGLU kernel (mode 4 = split-wave variant) | exact |
+| `GGML_RDNA3_MERGE` | `1` | base | Cooperative split-K attention merge | exact |
+| `GGML_RDNA3_PREFILL` | `12` | base | Tiled HIP prompt attention (`bulk_tile`) for ≥ 512-token micro-batches | exact vs. flag off† |
+| `GGML_RDNA3_TUNED_PREFILL` | `1` | base | Tuned `bulk_tile<false,false,true>` variant | see † |
+| `GGML_RDNA3_PREFILL_TAIL` | `1` | 7 | Extends `bulk_tile` to partial tail batches (`nq ≥ 16`) | see † |
+| `GGML_RDNA3_CONV_CONCAT` | `3` | base | Fused conv-state concat for GDN layers | exact |
+| `GGML_RDNA3_RMS_WAVE` | `1` | base | Wave32 weighted RMSNorm | exact |
+| `GGML_RDNA3_SOFTPLUS_GATE` | `2` | base | Fused softplus gate for the GDN state-space gate | exact |
+| `LLAMA_SHARE_RS_SLOTS` | `1` | base | One shared rollback-slot index for all recurrent layers (−141 launches/cycle) | exact |
+| `GGML_RDNA3_ACT_CACHE` | `1` | 1 | Graph-wide HIP-Graph-safe cache of quantized activations (Q8_1 / IQ4 panel / Q8K panel) | exact |
+| `GGML_RDNA3_ADD_RMS` | `2` | 1 | Fused residual-add + RMSNorm + quantize (mode 2 also emits panels) | exact |
+| `GGML_RDNA3_CONV_NORM` | `1` | 1 | Fused SSM conv1d + SiLU + Q/K L2-norm | exact |
+| `GGML_RDNA3_GDN_AB` | `1` | 1 | Fused GDN alpha/beta projections + gate | exact |
+| `GGML_RDNA3_GLU_Q8` | `1` | 1 | GLU/SwiGLU output quantized in the same kernel | exact |
+| `GGML_RDNA3_GDN_OUT` | `1` | 4 | GDN output RMSNorm + SiLU gate + quantize | exact |
+| `GGML_RDNA3_ATTN_FUSE` | `1` | 4 | Attention-out FWHT<64> + strided gate + quantize | exact |
+| `GGML_RDNA3_ROWWAVE_EXT` | `1` | 4 | Extra quant types in the `rowwave` MatVec path | exact |
+| `GGML_RDNA3_GDN_STATE` | `1` | 5 | Reads recurrent state directly (removes 144 MB/step of copies) | exact |
+| `GGML_RDNA3_CONV_SUPER` | `1` | 5 | 4-in-1 conv-state load + concat + rollback store + conv1d/SiLU/QK-norm | exact |
+| `GGML_RDNA3_QK_FUSE` | `1` | 5 | QK RMSNorm + mRoPE + FWHT<256> | exact |
+| `GGML_RDNA3_DECODE_ONCE` | `31` | 6 | Decode-once Q4_K/Q5_K/Q6_K/IQ3_S/IQ3_XXS MatVecs (bitmask: 1=Q4_K 2=Q5_K 4=Q6_K 8=IQ3_S 16=IQ3_XXS; LM-head Q5_K via bit 5) | exact |
+| `GGML_RDNA3_K_PANEL` | `1` | 6 | Coalesced `Q8KPanel32` activation layout emitted inline by producers | exact |
+| `GGML_RDNA3_PANEL_OPT` | `2` | 6/8B | `1`: software-pipelined IQ4_XS `down_proj`; `2`: also vectorized `dot_v8` for all k=5120 IQ4_XS MatVecs | exact |
+| `GGML_RDNA3_SCORE` | `5` | 7 | Tuned Q·K score path in decode attention | exact |
+| `GGML_RDNA3_IQ3_PANEL` | `1` | 8A | LDS `iq3s_grid` + branchless sign-negation IQ3_S MatVec | exact |
+| `GGML_RDNA3_SWIGLU_EXT` | `1` | 8A/8B | Split-wave fused SwiGLU for 9 uniform/mixed quant pairs (57/64 FFN layers) | exact |
+
+† Prefill attention order differs from the stock FlashAttention kernel; every end-to-end comparison in this repo
+still produced identical 384-token greedy outputs (see [BENCHMARKING.md](BENCHMARKING.md)).
+
+## The exact ↔ fast switch
+
+| Flag | Fast (default in `run-server.sh`) | Strict 0-ULP (`EXACT=1`) |
+|---|---|---|
+| `GGML_RDNA3_ATTN_V7` | `5` — v7 decode attention + non-temporal K/V loads + wave-quantized `tps=20` | `1` — v7 decode attention, plain loads (`4` = reference-order variant, slowest) |
+| `GGML_RDNA3_GDN_SCAN` | `1` — Wave32 coalesced float4 GDN decode scan (−40 % isolated; err ≈ 1.8e-7) | `0` — stock GDN scan |
+
+In our Wave 8B runs the fast mode was within run-to-run noise of exact mode end to end on coding prompts
+(acceptance counts differ slightly because FP32 rounding changes a few draft decisions) and ~1 % faster on
+128K exact copy. If you need reproducible outputs across builds, use `EXACT=1`.
+
+## Experimental / not in the recommended set
+
+| Flag | Notes |
+|---|---|
+| `GGML_RDNA3_PROJECTION`, `GGML_RDNA3_IQ4_PANEL` | Earlier projection-pair / IQ4 activation-panel experiments, superseded by `ACT_CACHE` + `PANEL_OPT` |
+| `GGML_RDNA3_MMQ_FUSE` | Fused MMQ gate/up for prompt processing; not a win in our tests |
+| `GGML_RDNA3_PREFILL` = `3`, `5`, `17`, `18` | Alternative prefill attention schedulers (cooperative / bulk-tile storage variants) |
+| `GGML_RDNA3_ATTN_V7` = `2`, `3` | Attention ablations used in Wave 7 development |
+
+## Micro-batch size
+
+The tuned prefill kernels were benchmarked at `-ub 512` for 64K and `-ub 256` for 128K. Other sizes work but
+are untested; at 128K, `-ub 512` costs extra VRAM and previously dropped a few coding answers in our quality
+suite (see [`outputs/hip-prefill`](../outputs/hip-prefill/README.md)).

@@ -1,0 +1,86 @@
+# What we learned about RDNA3 (`gfx1100`) inference kernels
+
+Practical, hardware-specific lessons from nine waves of work. Most apply to any RDNA3 card (7900 XTX/XT/GRE,
+7800 XT, 7700 XT…), though the exact thresholds scale with CU count and memory bandwidth.
+
+## 1. Know your ceiling before you optimise
+
+- Measure the **achievable shader read bandwidth** with a streaming kernel on the real tensor sizes. On the
+  RX 7900 XT that is **756.9 GB/s** (not the 800 GB/s spec). Our best MatVecs reach 673–705 GB/s (89–93 %).
+- Once a kernel is above ~85–90 % of that, the remaining wins are in *removing* kernels (fusion), not tuning them.
+- The 80 MB Infinity Cache helps activations/small tensors but not the multi-GB weight stream; don't expect it to
+  change MatVec roofline.
+
+## 2. The `cols` ridge point: 5 columns is the sweet spot (Wave 9)
+
+Skinny-batch quantized GEMV is memory-bound until the per-weight-byte VALU work catches up with bandwidth.
+On the 7900 XT that crossover sits right around **5 columns**:
+
+| | `cols = 5` (`n_max = 4`) | `cols = 8` (`n_max = 7`) |
+|---|---|---|
+| Tokens accepted per cycle, coding / copy | 3.36 / 4.85 | 4.34 / 7.53 (+29 % / +55 %) |
+| Cycle time @10K / @128K | ~36.5 / ~45.4 ms | ~57.1 / ~73.8 ms (**+56 % / +62 %**) |
+| `Q5_K` LM head (874 MB) | ~1.24 ms, ~705 GB/s | 2.01 ms, 435 GB/s |
+| GDN scan (48 layers) | 28 µs/layer | 49 µs/layer |
+| Decode attention (24Q/4KV, 128K) | 1 pass over KV | **2 passes** (48 > 32 q-heads per 16×G tile) |
+
+Take-aways: (a) the `cols = 8` K-quant panel kernels compile to 106–112 VGPRs, i.e. past the 96-VGPR line where occupancy drops from 16 to 12 waves/SIMD, and the extra dot-products make them VALU-bound;
+(b) GQA tiles of 32 query-heads mean `nq × (q/kv heads)` must be ≤ 32 for single-pass attention — at 6 q-heads per
+KV head that is `nq ≤ 5`; (c) a model with a different block width or GQA ratio will have a different ridge point.
+
+## 3. Registers and occupancy
+
+- RDNA3 has 1 536 VGPRs per SIMD lane group: **≤ 96 VGPRs → 16 waves/SIMD**, ≤ 128 → 12, ≤ 192 → 8. The decode
+  MatVecs live or die on staying under thresholds without scratch spills. Check every kernel:
+  `hipcc --save-temps` or read `.vgpr_count` / `.private_segment_fixed_size` from the code-object metadata.
+- When widening a kernel (more columns, more rows per wave), drop `rows_per_wave` (e.g. `r = 2 → 1`) before accepting spills.
+- Use wave32 (the gfx1100 default) and size `__launch_bounds__` explicitly.
+
+## 4. Memory-access patterns that paid off
+
+| Trick | Where | Effect |
+|---|---|---|
+| 16-byte `global_load_b128` for scale/min headers instead of 4 narrow loads | decode-once K-quants | −14–20 % per MatVec |
+| Coalesced activation panels (`Q8KPanel32`, IQ4 panel) emitted by the producer | all MatVecs | removes 617 pack launches/cycle |
+| `b64 + b128` vectorized weight loads | IQ4_XS SwiGLU, `dot_v8` | 673 GB/s (89 %) |
+| 2 KB LDS copy of the IQ3 grid table + branchless sign negate | IQ3_S | −32 % isolated |
+| Non-temporal loads for streamed K/V and GDN state | attention, GDN scan | −3 % attention @121K, −40 % scan |
+| Register-resident Q (no LDS), 16 waves for Q·Kᵀ | decode attention | −29…−37 % attention |
+
+`__builtin_nontemporal_load` works; inline `global_load … slc` asm did not link cleanly with LLVM 24 — use the builtin
+on an `aligned(2)` typedef.
+
+## 5. Staying bit-exact while changing everything
+
+- Keep FMA ordering fixed with `__fmaf_rn` / `__fmul_rn`; avoid `v_fma_mix_f32` (half-rate, different rounding).
+- Replace 32-bit `v_mul_lo_u32` with `__mul24` only after proving the operand range (K-quant scales and IQ3 grid
+  values all fit in 24 bits).
+- The IQ3 sign-negate trick (`ones = __mul24(m4, 0x00204081) & 0x01010101; mask = (ones << 8) - ones; (g ^ mask) + ones`)
+  is exact only because every byte of `iq3s_grid` is in `[1, 62]` (no zero byte, so no borrow across lanes).
+- Change summation order only behind a separate flag (`ATTN_V7=5`, `GDN_SCAN=1`) and quantify the error.
+- Verify with **greedy SHA-256 of ≥ 384 tokens** at 10K / 64K / 128K, not just a few logprobs.
+
+## 6. Launch overhead matters as much as kernels
+
+A speculative cycle on a 64-layer hybrid model used to be thousands of launches. What helped, in order:
+HIP Graphs (≈ free once nodes are capture-safe), shared rollback indices (−141), conv 4-in-1 super-fusion,
+activation cache (−617 packs), fused norms/gates. Anything that allocates or syncs on the host breaks graph capture;
+the activation cache therefore uses a pre-allocated arena keyed by device pointer ranges and invalidates overlaps.
+
+## 7. Things that did **not** work
+
+| Idea | Outcome |
+|---|---|
+| Coalesced transposed K/V staging with `__shfl` for decode attention | 506 → 750 µs (scalar `ds_write_b16` + shuffle cost) — abandoned |
+| Packed-weight layouts for IQ4_XS (8 variants, 6 tensors) | best case −1.95 % operator time, no end-to-end gain |
+| DPP / interleaved reduction prototypes | evaluated offline ([iq4-columns/reduction](../outputs/iq4-columns/reduction/)); native wave32 reductions were adopted instead |
+| Wide drafts (`n_max = 7`) | coding −15…−26 % end to end, copy mixed (+20 % at 64K exact, ≈0 or negative elsewhere) — see §2 |
+| `-ub 512` at 128K | missed 4 of 290 coding cases in the quality suite; `-ub 256` kept |
+| `mmq_few` / MMQ for 4–8 columns on HIP | bypassed in favour of the custom MatVecs (`MMVQ_MAX_BATCH_SIZE = 8`) |
+| Higher power cap | +3–4 % speed for −6 % tokens/J |
+
+## 8. KV-cache and VRAM budget (20 GiB card)
+
+`K=q5_0`, `V=q4_0` for target and draft: ~17.8 GiB at 64K, ~18.7 GiB at 128K (19.1 GiB with `n_max = 7`).
+There is no room for `f16` KV at 128K. Each extra draft token costs one extra GDN rollback slot per recurrent layer
+(≈ 3.15 MB × 48 layers ≈ 0.15 GiB).
