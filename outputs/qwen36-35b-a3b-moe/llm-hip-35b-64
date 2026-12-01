@@ -1,0 +1,104 @@
+#!/bin/sh
+# Interactive 64K / 128K coding profile for Qwen3.6-35B-A3B (Wave 8 RDNA3 HIP + DFlash2).
+# Usage: llm-hip-35b-64 [--64k|--128k] [--dry-run] [extra llama-server args...]
+set -eu
+
+SERVER_DIR="${LLAMA_SERVER_DIR:-$HOME/Projects/llama-rdna3-work/build-hip/bin}"
+SERVER="$SERVER_DIR/llama-server"
+MODEL="${QWEN36_MODEL:-$HOME/Downloads/Qwen3.6-35B-A3B-UD-IQ3_S.gguf}"
+DRAFT="${QWEN36_DRAFT:-$HOME/llama-benchmarks/models/Qwen3.6-35B-A3B-DFlash2-Q4_K_M.gguf}"
+
+ctx_size=65536
+ubatch_size=512
+dry=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run)
+            dry=1
+            shift
+            ;;
+        --64k|-64k)
+            ctx_size=65536
+            ubatch_size=512
+            shift
+            ;;
+        --128k|-128k)
+            ctx_size=131072
+            ubatch_size=256
+            shift
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+[ -x "$SERVER" ] || { echo "llama-server not found at $SERVER" >&2; exit 1; }
+
+export LD_LIBRARY_PATH="$SERVER_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -f /usr/lib/libjemalloc.so.2 ]; then
+    export LD_PRELOAD="/usr/lib/libjemalloc.so.2${LD_PRELOAD:+:$LD_PRELOAD}"
+fi
+
+# Wave 1-8 RDNA3 HIP kernel flags (caller env overrides preserved)
+export GGML_RDNA3_DECODE="${GGML_RDNA3_DECODE:-1}"
+export GGML_RDNA3_REUSE="${GGML_RDNA3_REUSE:-3}"
+export GGML_RDNA3_SWIGLU="${GGML_RDNA3_SWIGLU:-4}"
+export GGML_RDNA3_MERGE="${GGML_RDNA3_MERGE:-1}"
+export GGML_RDNA3_PREFILL="${GGML_RDNA3_PREFILL:-12}"
+export GGML_RDNA3_TUNED_PREFILL="${GGML_RDNA3_TUNED_PREFILL:-1}"
+export GGML_RDNA3_PREFILL_TAIL="${GGML_RDNA3_PREFILL_TAIL:-1}"
+export GGML_RDNA3_CONV_CONCAT="${GGML_RDNA3_CONV_CONCAT:-3}"
+export GGML_RDNA3_RMS_WAVE="${GGML_RDNA3_RMS_WAVE:-1}"
+export GGML_RDNA3_SOFTPLUS_GATE="${GGML_RDNA3_SOFTPLUS_GATE:-2}"
+export LLAMA_SHARE_RS_SLOTS="${LLAMA_SHARE_RS_SLOTS:-1}"
+export GGML_RDNA3_ACT_CACHE="${GGML_RDNA3_ACT_CACHE:-1}"
+export GGML_RDNA3_ADD_RMS="${GGML_RDNA3_ADD_RMS:-2}"
+export GGML_RDNA3_CONV_NORM="${GGML_RDNA3_CONV_NORM:-1}"
+export GGML_RDNA3_GDN_AB="${GGML_RDNA3_GDN_AB:-1}"
+export GGML_RDNA3_GLU_Q8="${GGML_RDNA3_GLU_Q8:-1}"
+export GGML_RDNA3_GDN_OUT="${GGML_RDNA3_GDN_OUT:-1}"
+export GGML_RDNA3_ATTN_FUSE="${GGML_RDNA3_ATTN_FUSE:-1}"
+export GGML_RDNA3_ROWWAVE_EXT="${GGML_RDNA3_ROWWAVE_EXT:-1}"
+export GGML_RDNA3_GDN_STATE="${GGML_RDNA3_GDN_STATE:-1}"
+export GGML_RDNA3_CONV_SUPER="${GGML_RDNA3_CONV_SUPER:-1}"
+export GGML_RDNA3_QK_FUSE="${GGML_RDNA3_QK_FUSE:-1}"
+export GGML_RDNA3_DECODE_ONCE="${GGML_RDNA3_DECODE_ONCE:-31}"
+export GGML_RDNA3_K_PANEL="${GGML_RDNA3_K_PANEL:-1}"
+export GGML_RDNA3_PANEL_OPT="${GGML_RDNA3_PANEL_OPT:-2}"
+export GGML_RDNA3_SCORE="${GGML_RDNA3_SCORE:-5}"
+export GGML_RDNA3_IQ3_PANEL="${GGML_RDNA3_IQ3_PANEL:-1}"
+export GGML_RDNA3_SWIGLU_EXT="${GGML_RDNA3_SWIGLU_EXT:-1}"
+export GGML_RDNA3_MOE="${GGML_RDNA3_MOE:-1}"
+export GGML_RDNA3_SHEXP="${GGML_RDNA3_SHEXP:-1}"
+if [ "${EXACT:-0}" = "1" ]; then
+    export GGML_RDNA3_ATTN_V7="${GGML_RDNA3_ATTN_V7:-1}"
+    export GGML_RDNA3_GDN_SCAN="${GGML_RDNA3_GDN_SCAN:-0}"
+else
+    export GGML_RDNA3_ATTN_V7="${GGML_RDNA3_ATTN_V7:-5}"
+    export GGML_RDNA3_GDN_SCAN="${GGML_RDNA3_GDN_SCAN:-1}"
+fi
+
+set -- \
+    -m "$MODEL" --device ROCm0 -ngl all --fit off \
+    -c "$ctx_size" -np 1 -b 512 -ub "$ubatch_size" -t 8 -tb 8 \
+    -fa on -ctk q5_0 -ctv q4_0 \
+    --load-mode none --cache-ram 0 --cache-prompt --ctx-checkpoints 8 --jinja \
+    -md "$DRAFT" --spec-type draft-dflash \
+    --spec-draft-type-k q5_0 --spec-draft-type-v q4_0 \
+    --spec-draft-device ROCm0 --spec-draft-ngl all \
+    --spec-draft-n-max 4 --spec-draft-n-min 0 --spec-draft-p-min 0 \
+    --no-spec-draft-backend-sampling \
+    --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0 \
+    --repeat-penalty 1 --presence-penalty 0 \
+    --reasoning on --reasoning-budget 2048 \
+    --chat-template-kwargs '{"reasoning_effort":"low"}' \
+    --alias 'Qwen3.6-35B-A3B-UD-IQ3_S.gguf,Qwen3.6-35B-A3B' \
+    --no-ui --host 127.0.0.1 --port 8080 -lv 4 \
+    "$@"
+
+if [ "$dry" = "1" ]; then
+    exec python3 -c 'import shlex, sys; print(shlex.join(sys.argv[1:]))' "$SERVER" "$@"
+fi
+
+exec "$SERVER" "$@"

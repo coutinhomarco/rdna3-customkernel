@@ -35,7 +35,8 @@ Outputs are **bit-identical** to the unpatched kernels in strict mode (identical
 10K / 64K / 128K across coding and copy workloads; 128/128 tokens with `max|Δlogprob| = 0`).
 Full tables, methodology and raw JSON: [Optimization history](docs/OPTIMIZATION_HISTORY.md) · [Before the waves](docs/EARLY_EXPERIMENTS.md) ·
 [Benchmarking](docs/BENCHMARKING.md) · [Wave 6 stock-vs-patched](outputs/wave6-matvec/README.md#cumulative-gain-from-pure-stock-upstream-llamacpp-e6d624b9a-zero-custom-kernels) ·
-[Wave 8B](outputs/wave8b-fusions/README.md).
+[Wave 8B](outputs/wave8b-fusions/README.md) ·
+[Qwen3.6-35B-A3B MoE port](outputs/qwen36-35b-a3b-moe/README.md) (222 coding / 294 copy tok/s @ 64K).
 
 ## What's in the box
 
