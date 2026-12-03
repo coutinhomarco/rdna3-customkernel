@@ -19,6 +19,7 @@ ROCm install and distro).
 | [wave8a-fusions](wave8a-fusions/README.md) | IQ3_S LDS+panel, SwiGLU for 57/64 layers, GDN scan |
 | [wave8b-fusions](wave8b-fusions/README.md) | Mixed SwiGLU, `dot_v8`, NT attention loads — **current best build** |
 | [wave9-wide-draft](wave9-wide-draft/README.md) | `cols = 7 \| 8` kernels and the case for `n_max = 4` |
+| [wave10-vskip-vocabtrim](wave10-vskip-vocabtrim/README.md) | Zero-V-load tile skipping (`ATTN_V7=6/7`), DFlash2 `VocabTrim`, anchor skip, `ngram-mod` hybrid, PR #33373 |
 | [inkling2-mini](inkling2-mini/README.md) | Inkling-2-Mini (`inkling2_loop` + `dspark`) port, Waves 1–9 over upstream `441d04598` (+17.7% copy) |
 
 ## Decode attention & prefill
