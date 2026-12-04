@@ -137,6 +137,45 @@ Because `DFlash2` attends only over a `2048`-token sliding window (instead of an
 
 Updated [`llm-hip-qwen4-64`](llm-hip-qwen4-64) and [`llm-hip-qwen4-128`](llm-hip-qwen4-128):
 - `--lazy-mode off` (keeps `per_layer_token_embd.weight` 100% resident in host RAM)
-- `GGML_RDNA3_Q8_SMALL_K=2`, `GGML_RDNA3_FUSE_MMVQ_SCALE=1`, `GGML_RDNA3_FUSE_SHGATE=1`, `GGML_RDNA3_ROCBLAS_TUNE=1`, `GGML_RDNA3_QSA_ROWS=1`, `GGML_RDNA3_FUSE_MMQ_GLU=1`, `GGML_RDNA3_MMVQ_MMID_MAX=8`, `GGML_RDNA3_MULTI_GRAPH=1`, `LLAMA_SHARE_DRAFT_SCRATCH=1` (default)
+- `GGML_RDNA3_Q8_SMALL_K=2`, `GGML_RDNA3_FUSE_MMVQ_SCALE=0` (default off: regressed `-2.42 t/s` due to RDNA3 VGPR occupancy), `GGML_RDNA3_FUSE_SHGATE=1`, `GGML_RDNA3_FUSE_SHGATE_FULL=1`, `GGML_RDNA3_ROCBLAS_TUNE=1`, `GGML_RDNA3_QSA_ROWS=1`, `GGML_RDNA3_FUSE_MMQ_GLU=1`, `GGML_RDNA3_MMVQ_MMID_MAX=8`, `GGML_RDNA3_MULTI_GRAPH=1`, `GGML_RDNA3_DFLASH2_SKIP_ANCHOR=1`, `GGML_RDNA3_FUSE_DFLASH2_CONV=1`, `GGML_RDNA3_MMVQ_B4_WIDE=1`, `GGML_RDNA3_FUSE_FILL_REPEAT=1`, `LLAMA_SHARE_DRAFT_SCRATCH=1` (default), `GGML_CUDA_GRAPH_CHUNK_SIZE=512` (default)
 - **Default Speculative Mode (`--dflash2`, auto):** `--spec-type draft-dflash2 --spec-draft-n-max 3` using **`DFlash2-Q6_K` (`320 MiB`, KKT optimum)** for 64K & 128K (`-ub 512`), switching automatically to **`DFlash2-Q4_K_M` (`230 MiB`)** with `--vision-gpu` (override anytime with `QWEN4_DFLASH=...`, `--mtp`, or `--no-spec`)
 - 64K default (`-ub 512`, CPU vision) / `--vision-gpu` (`mmproj-Q8_0.gguf`, `-ub 512` under DFlash2) / 128K (`-ub 512` under DFlash2, `-ub 256` with `--vision-gpu` or `--mtp`)
+
+---
+
+## Wave 13 — Roofline Convergence (`local-llm-gpu-optimizer`, commit `c3a8a63`)
+
+Following the byte-accurate GGUF roofline audit (`2.408 GB` active GPU weights at `B=1` -> `3.18 ms` floor; `3.773 GB` target `B=4` + `0.26 GB` DFlash2-Q6_K = `4.03 GB` -> `5.33 ms` floor @ `756.9 GB/s`) and live `libhip_trace.so` profiling (`2,591` kernel launches/step), five env-gated optimizations were implemented and validated across `d=0`, populated `62.8K`, and populated `120K`:
+
+### Accepted Optimizations (`c3a8a63`)
+
+| Env Flag (default `1`) | Mechanism | Impact | Verification |
+| :--- | :--- | :--- | :--- |
+| `GGML_RDNA3_DFLASH2_SKIP_ANCHOR` | Zero-copy slice dropping unused anchor pos `0` before `463.5 MiB` `output.weight` matmul, `248K` `top_k`, and `selector_hidden` (`dflash2.cpp`) | `-25%` DFlash2 head compute (`+2.87 t/s` isolated at `d=0`) | Bit-exact `--temp 0` parity |
+| `GGML_RDNA3_FUSE_DFLASH2_CONV` | Fuse 18-node grouped depthwise `k=2` conv subgraph into 1 kernel (`rdna3_dflash2_conv_k2_f32`) | `180 -> 20` launches/step (`+3.45 t/s` isolated at `d=0`) | Bit-exact `--temp 0` parity |
+| `GGML_RDNA3_FUSE_SHGATE_FULL` | Fix `fusion.cu` matcher (`ggml_can_fuse_subgraph`) and fuse `{MUL_MAT(F32,1×2048), SIGMOID, MUL, ADD}` into 1 kernel (`rdna3_shgate_sigmoid_mul_add_f32`) | `-120` launches/step (`+5.00 t/s` isolated at `d=0`) | `<= 5.3e-9` vs CPU `f64` |
+| `GGML_RDNA3_MMVQ_B4_WIDE` | RDNA3_0 `B=2..4` wide-warp geometry (`nwarps=2` for `Q6_K`, `nwarps=4` for `Q8_0`, `rpb=1`) in `mmvq.cu` | `B=3` (`+5.5%` / `-2.40 ms`), `B=4` (`+1.34%` / `-0.21 ms`) | Pure `llama-bench -p 3,4` |
+| `GGML_RDNA3_FUSE_FILL_REPEAT` | Fuse `{FILL, REPEAT}` into vectorized `uint4` `fill_kernel_u4` (`fill.cu`, `fusion.cu`) | Populated `120K` prefill tail `+4.2%..+4.9%`, `pp2048@58K` `+10.3 t/s` | Bit-exact `--temp 0` parity |
+
+### End-to-End Measured Results (`Wave 12` vs `Wave 13`, `DFlash2-Q6_K nmax=3`, default `CHUNK=512`)
+
+| Benchmark | Wave 12 (`7e4d911`) | Wave 13 (`c3a8a63`) | Delta | VRAM / GTT |
+| :--- | ---: | ---: | ---: | :--- |
+| `tg64 @ d=0` (plain B=1) | `86.74 t/s` | **`90.46 t/s`** | **`+4.3%`** | — |
+| `tg64 @ d=58,150` (plain B=1) | `74.4 t/s` | **`80.51 t/s`** | **`+8.2%`** | — |
+| `tg64 @ d=121,000` (plain B=1) | — | **`76.42 t/s`** | — | — |
+| `pp2048 @ d=0 / 58K / 121K` | `3801 / 2775 / —` | **`3809 / 2781 / 2470 t/s`** | `+0.2%`..`+4.9%` tail | — |
+| `DF2-Q6 d=0` (3-workload avg) | `116.78 t/s` | **`129.34 t/s`** | **`+10.8%`** | `18.7 GiB / 171 MiB` |
+| `DF2-Q6 62.8K` populated avg (`coding / reasoning / tool_call`) | `97.74 t/s` (`88.8 / 119.7 / 84.8`) | **`104.58 t/s`** (`90.5 / 131.6 / 91.7`) | **`+7.0%`** (`-3.9%..-4.9%` ms/step) | `19,378.5 MiB / 173.8 MiB` (0 spill) |
+| `DF2-Q6 120K` populated (`coding / reasoning / tool_call`, `ms/step`) | `93.36 t/s` (`24.30 / 24.36 / 23.99 ms`) | **`94.34 t/s`** (`23.18 / 22.94 / 23.04 ms`) | **`-4.0%..-5.8%` ms/step** (`+4.2%..+4.9%` prefill) | `19,943.7 MiB / 175.8 MiB` (0 spill) |
+
+### Rejected / Reverted Experiments (Logged per `local-llm-gpu-optimizer`)
+
+- `GGML_RDNA3_FUSE_MMVQ_SCALE=1` (default changed to `0`): once the `fusion.cu` matcher bug was fixed, fusing `dst_scale` into `mul_mat_vec_q<Q8_0, 4, true>` regressed `-2.42 t/s` (`126.58 -> 124.16 t/s`) due to RDNA3 VGPR occupancy pressure.
+- `GGML_RDNA3_ACT_CACHE_MMID=1` (reverted): eliminated `40` `quantize_q8_1` launches/step but regressed `-0.51 t/s` (`121.29 -> 120.78 t/s`) due to cache-pool memory locality.
+- `mmq_few_wmma` threshold shifts (`Q6_K min=4` -> `-11.0 t/s`; `Q5_K off` -> `-1.82 t/s`; reverted): upstream `Q5_K min=2, Q6_K min=5` is already optimal at `B=4`.
+- `MMVQ B=3..4 rows_per_block=2` (`mode=1, 3`; reverted): slower than `nwarps=2/4, rpb=1` at `B=4` (`253.2 / 255.5` vs `259.4 t/s`).
+- `Q5_K -> tuned rocBLAS` (`GGML_RDNA3_Q5K_MMQ_MAX=128/256`; reverted): regressed `pp2048` by `-44.2 t/s` (`3820 -> 3776 t/s`) even with `ROCBLAS_TUNE=1`.
+- `GGML_CUDA_GRAPH_CHUNK_SIZE=128` (not applied): helped at `d=0` (`+3.4 t/s`) but regressed populated `62.8K` (`104.58 -> 101.28 t/s`) and `120K` (`94.34 -> 92.38 t/s`, `+34 MiB` VRAM). Default `512` is optimal at populated depth.
+
+Data artifacts: `ilp_data/w12_64k.json`, `ilp_data/w13_64k_c512.json`, `ilp_data/w12_128k.json`, `ilp_data/w13_128k_c512.json`.

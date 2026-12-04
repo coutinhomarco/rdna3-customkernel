@@ -1,0 +1,43 @@
+{
+  "label": "w13_64k_c512",
+  "ctx": 65536,
+  "depth_tokens": 57500,
+  "runs": {
+    "coding": {
+      "prompt_n": 4,
+      "cache_n": 62761,
+      "prompt_tps": 41.34,
+      "pred_n": 256,
+      "pred_ms": 2818.18,
+      "pred_tps": 90.48,
+      "draft_n": 381,
+      "draft_acc": 127,
+      "hash": "18a26e9dcf28da1d"
+    },
+    "reasoning": {
+      "prompt_n": 513,
+      "cache_n": 62253,
+      "prompt_tps": 1572.88,
+      "pred_n": 256,
+      "pred_ms": 1937.47,
+      "pred_tps": 131.61,
+      "draft_n": 259,
+      "draft_acc": 168,
+      "hash": "65088d6fa9025e54"
+    },
+    "tool_call": {
+      "prompt_n": 515,
+      "cache_n": 62254,
+      "prompt_tps": 1479.15,
+      "pred_n": 256,
+      "pred_ms": 2782.45,
+      "pred_tps": 91.65,
+      "draft_n": 374,
+      "draft_acc": 129,
+      "hash": "f19990e0407227da"
+    }
+  },
+  "vram_mib": 19378.5,
+  "gtt_mib": 173.8,
+  "avg_pred_tps": 104.58
+}
