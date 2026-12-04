@@ -117,8 +117,11 @@ Because `DFlash2` attends only over a `2048`-token sliding window (instead of an
 | **64K** (`57,506`) | `DFlash2-Q8_0 nmax=2` | `19,347.0 MiB` (`224.0`) | `2,902.8 t/s` | `91.29 t/s` (`55.4%`) | `96.54 t/s` (`61.4%`) |
 | **64K** (`57,506`) | `DFlash2-Q8_0 nmax=3` | `19,346.9 MiB` (`224.0`) | `2,889.2 t/s` | `100.07 t/s` (`44.3%`) | `112.75 t/s` (`53.6%`) |
 | **128K** (`121,438`) | `MTP2 nmax=2 q5/q4` | `20,005.6 MiB` (`224.0`) | `1,974.5 t/s` | `84.80 t/s` (`59.2%`) | `91.47 t/s` (`68.4%`) |
-| **128K** (`121,438`) | **`DFlash2-Q4_K_M nmax=3`** | **`19,545.8 MiB`** (`224.0`) | **`2,204.2 t/s`** (`+11.6%`) | **`96.15 t/s`** (**`+13.4%`**, `46.7%`) | **`100.67 t/s`** (**`+10.1%`**, `49.5%`) |
+| **128K** (`121,438`) | **`DFlash2-Q4_K_M nmax=3`** (`-ub 256`) | **`19,545.8 MiB`** (`224.0`) | **`2,204.2 t/s`** (`+11.6%`) | **`96.15 t/s`** (**`+13.4%`**, `46.7%`) | **`100.67 t/s`** (**`+10.1%`**, `49.5%`) |
+| **128K** (`121,186`) | **`DFlash2-Q4_K_M nmax=3`** (`-ub 512`) | **`19,698.4 MiB`** (`224.0`) | **`2,696.0 t/s`** (**`+36.5%`**) | `82.14 t/s` (`34.4%`) | **`101.98 t/s`** (`50.0%`) |
 | **128K** (`121,438`) | `DFlash2-Q4_K_M nmax=4` | `19,547.9 MiB` (`224.0`) | `2,199.7 t/s` | `83.05 t/s` (`39.5%`) | `80.37 t/s` (`37.2%`) |
+
+- **`blk.40` (native MTP) auto-skip & GPU vision headroom:** `src/llama-model.cpp:4262` (`mparams.load_mtp = false` under `draft-dflash2`) already skips all `blk.40.*` tensors (`464.2 MiB`), keeping GTT at baseline (`223–224 MiB`) even with `-ub 512` at 128K (`19,698.4 MiB`, `+22.3%` prefill over `-ub 256`), `64K --vision-gpu -ub 512` (`19,335.0 MiB`), and `128K --vision-gpu -ub 256` (`19,755.3 MiB`).
 
 - **Correctness note (`--temp 0 --seed 42`):** `DFlash2` uses exact target-model verification (`128`-token smoke test: `DFlash2-Q8_0 nmax=4` `118.3 t/s` vs Plain `86.2 t/s` matched Plain word-for-word in `llama-cli`; `DFlash2-Q4_K_M nmax=3` `125.9 t/s` uses exact target verification with a minor greedy FP tie-break between batch=4 verification and batch=1 decode).
 - **Native INT4/INT8 WMMA (`gfx1100`):** Verified via `/opt/rocm/llvm/bin/llvm-mc -arch=amdgcn -mcpu=gfx1100` that both `v_wmma_i32_16x16x16_iu8` and `v_wmma_i32_16x16x16_iu4` assemble natively on Wave32.
@@ -131,4 +134,4 @@ Updated [`llm-hip-qwen4-64`](llm-hip-qwen4-64) and [`llm-hip-qwen4-128`](llm-hip
 - `--lazy-mode off` (keeps `per_layer_token_embd.weight` 100% resident in host RAM)
 - `GGML_RDNA3_Q8_SMALL_K=2`, `GGML_RDNA3_FUSE_MMVQ_SCALE=1`, `GGML_RDNA3_FUSE_SHGATE=1`, `GGML_RDNA3_ROCBLAS_TUNE=1`, `GGML_RDNA3_QSA_ROWS=1`, `LLAMA_SHARE_DRAFT_SCRATCH=1` (default)
 - **Default Speculative Mode (`--dflash2`, auto when `Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf` is present):** `--spec-type draft-dflash2 -md ...-Q4_K_M.gguf --spec-draft-n-max 3` (use `--mtp` for native MTP2 or `--no-spec` / `--no-mtp` to disable)
-- 64K default (`-ub 512`, CPU vision) / `--vision-gpu` (`mmproj-Q8_0.gguf`, `-ub 256`) / 128K (`-ub 256`)
+- 64K default (`-ub 512`, CPU vision) / `--vision-gpu` (`mmproj-Q8_0.gguf`, `-ub 512` under DFlash2) / 128K (`-ub 512` under DFlash2, `-ub 256` with `--vision-gpu` or `--mtp`)

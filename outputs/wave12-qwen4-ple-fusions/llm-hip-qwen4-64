@@ -41,19 +41,14 @@ while [ $# -gt 0 ]; do
         --vision-gpu)
             vision=1
             vision_gpu=1
-            ubatch_size=256
             shift
             ;;
         --64k|-64k)
             ctx_size=65536
-            if [ "$vision_gpu" = "0" ]; then
-                ubatch_size=512
-            fi
             shift
             ;;
         --128k|-128k)
             ctx_size=131072
-            ubatch_size=256
             shift
             ;;
         *)
@@ -76,6 +71,23 @@ export GGML_RDNA3_FUSE_SHGATE="${GGML_RDNA3_FUSE_SHGATE:-1}"
 export GGML_RDNA3_ROCBLAS_TUNE="${GGML_RDNA3_ROCBLAS_TUNE:-1}"
 export GGML_RDNA3_QSA_ROWS="${GGML_RDNA3_QSA_ROWS:-1}"
 
+if [ "$spec_mode" = "auto" ]; then
+    if [ -f "$DFLASH" ]; then
+        spec_mode="dflash2"
+    else
+        spec_mode="mtp"
+    fi
+fi
+
+# DFlash2 skips blk.40 (464 MiB), giving headroom for -ub 512 at 128K (without GPU vision) and 64K --vision-gpu.
+if [ "$spec_mode" = "mtp" ]; then
+    if [ "$ctx_size" -ge 131072 ] || [ "$vision_gpu" = "1" ]; then
+        ubatch_size=256
+    fi
+elif [ "$ctx_size" -ge 131072 ] && [ "$vision_gpu" = "1" ]; then
+    ubatch_size=256
+fi
+
 set -- \
     -m "$MODEL" --device ROCm0 -ngl 99 --fit off \
     -c "$ctx_size" -np 1 -b 512 -ub "$ubatch_size" -t 8 -tb 8 \
@@ -88,14 +100,6 @@ set -- \
     --alias 'Qwen4-35B-A3B-UD-IQ3_S.gguf,Qwen4-35B-A3B' \
     --no-ui --host 127.0.0.1 --port 8080 -lv 4 \
     "$@"
-
-if [ "$spec_mode" = "auto" ]; then
-    if [ -f "$DFLASH" ]; then
-        spec_mode="dflash2"
-    else
-        spec_mode="mtp"
-    fi
-fi
 
 if [ "$spec_mode" = "dflash2" ]; then
     [ -f "$DFLASH" ] || { echo "DFlash2 model not found at $DFLASH" >&2; exit 1; }
