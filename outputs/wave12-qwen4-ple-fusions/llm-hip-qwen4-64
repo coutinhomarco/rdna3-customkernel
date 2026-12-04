@@ -1,17 +1,18 @@
 #!/bin/sh
-# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Waves 1-6 + Long-Context Waves 1-3 RDNA3 HIP + MTP).
-# Usage: llm-hip-qwen4-64 [--64k|--128k] [--no-mtp] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
+# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Wave 12 + DFlash2 / MTP).
+# Usage: llm-hip-qwen4-64 [--64k|--128k] [--dflash2|--mtp|--no-mtp|--no-spec] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
 set -eu
 
 SERVER_DIR="${LLAMA_SERVER_DIR:-$HOME/Projects/llama.cpp-rocm/build/bin}"
 SERVER="$SERVER_DIR/llama-server"
 MODEL="${QWEN4_MODEL:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf}"
+DFLASH="${QWEN4_DFLASH:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf}"
 MMPROJ="${QWEN4_MMPROJ:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/mmproj-F16.gguf}"
 MMPROJ_GPU="${QWEN4_MMPROJ_GPU:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/mmproj-Q8_0.gguf}"
 
 ctx_size=65536
 ubatch_size=512
-mtp=1
+spec_mode="auto"
 vision=1
 vision_gpu=0
 dry=0
@@ -21,8 +22,16 @@ while [ $# -gt 0 ]; do
             dry=1
             shift
             ;;
-        --no-mtp)
-            mtp=0
+        --dflash2)
+            spec_mode="dflash2"
+            shift
+            ;;
+        --mtp)
+            spec_mode="mtp"
+            shift
+            ;;
+        --no-mtp|--no-spec)
+            spec_mode="none"
             shift
             ;;
         --no-vision)
@@ -80,7 +89,18 @@ set -- \
     --no-ui --host 127.0.0.1 --port 8080 -lv 4 \
     "$@"
 
-if [ "$mtp" = "1" ]; then
+if [ "$spec_mode" = "auto" ]; then
+    if [ -f "$DFLASH" ]; then
+        spec_mode="dflash2"
+    else
+        spec_mode="mtp"
+    fi
+fi
+
+if [ "$spec_mode" = "dflash2" ]; then
+    [ -f "$DFLASH" ] || { echo "DFlash2 model not found at $DFLASH" >&2; exit 1; }
+    set -- --spec-type draft-dflash2 -md "$DFLASH" --spec-draft-n-max 3 "$@"
+elif [ "$spec_mode" = "mtp" ]; then
     if [ "$ctx_size" -ge 131072 ]; then
         set -- --spec-type draft-mtp --spec-draft-n-ubatch 64 --spec-draft-n-max 2 --spec-draft-type-k q5_0 --spec-draft-type-v q4_0 "$@"
     else

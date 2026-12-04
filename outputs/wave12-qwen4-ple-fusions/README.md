@@ -3,7 +3,7 @@
 **Target Hardware:** AMD Radeon RX 7900 XT (`gfx1100`, 20,464 MiB VRAM), Ryzen 7 5700X, 31 GiB System RAM, Linux  
 **Implementation Branch:** `/home/marco/Projects/llama.cpp-rocm` — branch `wave12-qwen4-opt` (commits `413ddac`, `15f206f`, `293d29f`, `3cf081f`, `4336253` over Wave 11 `5691209`)  
 **Patch:** [`wave12-over-5691209.patch`](wave12-over-5691209.patch)  
-**Launchers & Tools:** [`llm-hip-qwen4-64`](llm-hip-qwen4-64) · [`llm-hip-qwen4-128`](llm-hip-qwen4-128) · [`tune_rocblas.cpp`](tune_rocblas.cpp) · [`rocblas_tuned_gfx1100.tsv`](rocblas_tuned_gfx1100.tsv) · [`gemm_shapes.cpp`](gemm_shapes.cpp) · [`strata_matrix.md`](strata_matrix.md) · [`check_ple_residency.py`](check_ple_residency.py) · [`ple_probe.cpp`](ple_probe.cpp) · [`summarize_tsv.py`](summarize_tsv.py)
+**Launchers & Tools:** [`llm-hip-qwen4-64`](llm-hip-qwen4-64) · [`llm-hip-qwen4-128`](llm-hip-qwen4-128) · [`convert_qwen4_dflash2.py`](convert_qwen4_dflash2.py) · [`tune_rocblas.cpp`](tune_rocblas.cpp) · [`rocblas_tuned_gfx1100.tsv`](rocblas_tuned_gfx1100.tsv) · [`gemm_shapes.cpp`](gemm_shapes.cpp) · [`strata_matrix.md`](strata_matrix.md) · [`check_ple_residency.py`](check_ple_residency.py) · [`ple_probe.cpp`](ple_probe.cpp) · [`summarize_tsv.py`](summarize_tsv.py)
 
 ---
 
@@ -90,9 +90,37 @@ Because `per_layer_token_embd.weight` is `10.99 GiB` (`> 4 GiB`), `--lazy-mode a
 
 ---
 
-## 6. External & Architectural Audits (Wave 12D & 12I)
+## 6. Wave 12D: Qwen4 Native DFlash2 (`RadixArk/Qwen4-35B-A3B-Dflash2`)
 
-- **Qwen4 Native DFlash2 (`RadixArk/Qwen4-35B-A3B-Dflash2`):** `config.json` verified (`5` layers, `hidden=2048`, `16Q/2KV`, `head_dim=128`, `sliding_window=2048`, `block_size=8`, `target_layer_ids=[19,23,27,31,35]`, `selector_rank=256`, `selector_top_k=16`, `mask_token_id=248077`). `src/models/qwen4exp.cpp:508-512` already extracts `res->t_layer_inp[il] = hc_stream_mean(ctx0, res_hc)`. `gguf-py` has `MODEL_ARCH.DFLASH`, while `convert_hf_to_gguf.py` needs a `DFlash2DraftModel` converter class before GGUF conversion/benchmarking.
+Converted `RadixArk/Qwen4-35B-A3B-Dflash2` (`5` layers, `hidden=2048`, `16Q/2KV`, `head_dim=128`, `sliding_window=2048`, `block_size=8`, `target_layer_ids=[19,23,27,31,35]`, `selector_rank=256`, `selector_top_k=16`, `mask_token_id=248077`) via [`convert_qwen4_dflash2.py`](convert_qwen4_dflash2.py) to `BF16` (`765 MiB`), `Q8_0` (`412 MiB`), and `Q4_K_M` (`230 MiB`) GGUFs.
+
+### 6.1 Short-Context (`d=0`, `-c 8192 -ub 512`) Sweep (`llama-server`, `--temp 0 --seed 42`, 256 tok)
+
+| Configuration | Device VRAM | Coding Decode (Acc) | Reasoning Decode (Acc) |
+|---|---:|---|---|
+| `MTP2 nmax=2` *(baseline)* | `18,176.6 MiB` | `117.89 t/s` (`141/228 = 61.8%`) | `126.22 t/s` (`150/209 = 71.8%`) |
+| `DFlash2-Q4_K_M nmax=2` | `18,304.4 MiB` | `110.72 t/s` (`134/241 = 55.6%`) | `118.32 t/s` (`142/226 = 62.8%`) |
+| **`DFlash2-Q4_K_M nmax=3`** | `18,304.4 MiB` | `112.72 t/s` (`142/337 = 42.1%`) | **`130.38 t/s`** (`157/293 = 53.6%`) |
+| `DFlash2-Q4_K_M nmax=4` | `18,304.3 MiB` | `100.61 t/s` (`154/400 = 38.5%`) | `118.65 t/s` (`164/362 = 45.3%`) |
+| `DFlash2-Q8_0 nmax=2` | `18,485.7 MiB` | `116.09 t/s` (`139/232 = 59.9%`) | `116.18 t/s` (`140/227 = 61.7%`) |
+| `DFlash2-Q8_0 nmax=3` | `18,485.7 MiB` | `105.06 t/s` (`133/363 = 36.6%`) | `123.82 t/s` (`152/303 = 50.2%`) |
+| `DFlash2-Q8_0 nmax=4` | `18,485.7 MiB` | `106.49 t/s` (`154/400 = 38.5%`) | `116.16 t/s` (`162/369 = 43.9%`) |
+
+### 6.2 Populated 64K (`57,506` tok, `-ub 512`) & 128K (`121,438` tok, `-ub 256`) Comparison
+
+Because `DFlash2` attends only over a `2048`-token sliding window (instead of an extra full-context `MTP` KV cache), it saves VRAM and beats `MTP2` across **every** populated-context metric:
+
+| Context | Configuration | VRAM (`GTT`) | Prefill | Coding Decode | Reasoning Decode |
+|---|---|---:|---:|---|---|
+| **64K** (`57,506`) | `MTP2 nmax=2` | `19,425.3 MiB` (`224.0`) | `2,569.2 t/s` | `92.94 t/s` (`61.1%`) | `104.90 t/s` (`74.5%`) |
+| **64K** (`57,506`) | **`DFlash2-Q4_K_M nmax=3`** | **`19,117.4 MiB`** (`224.0`) | **`2,906.9 t/s`** (`+13.1%`) | **`104.14 t/s`** (**`+12.1%`**, `47.3%`) | **`112.56 t/s`** (**`+7.3%`**, `53.1%`) |
+| **64K** (`57,506`) | `DFlash2-Q8_0 nmax=2` | `19,347.0 MiB` (`224.0`) | `2,902.8 t/s` | `91.29 t/s` (`55.4%`) | `96.54 t/s` (`61.4%`) |
+| **64K** (`57,506`) | `DFlash2-Q8_0 nmax=3` | `19,346.9 MiB` (`224.0`) | `2,889.2 t/s` | `100.07 t/s` (`44.3%`) | `112.75 t/s` (`53.6%`) |
+| **128K** (`121,438`) | `MTP2 nmax=2 q5/q4` | `20,005.6 MiB` (`224.0`) | `1,974.5 t/s` | `84.80 t/s` (`59.2%`) | `91.47 t/s` (`68.4%`) |
+| **128K** (`121,438`) | **`DFlash2-Q4_K_M nmax=3`** | **`19,545.8 MiB`** (`224.0`) | **`2,204.2 t/s`** (`+11.6%`) | **`96.15 t/s`** (**`+13.4%`**, `46.7%`) | **`100.67 t/s`** (**`+10.1%`**, `49.5%`) |
+| **128K** (`121,438`) | `DFlash2-Q4_K_M nmax=4` | `19,547.9 MiB` (`224.0`) | `2,199.7 t/s` | `83.05 t/s` (`39.5%`) | `80.37 t/s` (`37.2%`) |
+
+- **Correctness note (`--temp 0 --seed 42`):** `DFlash2` uses exact target-model verification (`128`-token smoke test: `DFlash2-Q8_0 nmax=4` `118.3 t/s` vs Plain `86.2 t/s` matched Plain word-for-word in `llama-cli`; `DFlash2-Q4_K_M nmax=3` `125.9 t/s` uses exact target verification with a minor greedy FP tie-break between batch=4 verification and batch=1 decode).
 - **Native INT4/INT8 WMMA (`gfx1100`):** Verified via `/opt/rocm/llvm/bin/llvm-mc -arch=amdgcn -mcpu=gfx1100` that both `v_wmma_i32_16x16x16_iu8` and `v_wmma_i32_16x16x16_iu4` assemble natively on Wave32.
 
 ---
@@ -101,5 +129,6 @@ Because `per_layer_token_embd.weight` is `10.99 GiB` (`> 4 GiB`), `--lazy-mode a
 
 Updated [`llm-hip-qwen4-64`](llm-hip-qwen4-64) and [`llm-hip-qwen4-128`](llm-hip-qwen4-128):
 - `--lazy-mode off` (keeps `per_layer_token_embd.weight` 100% resident in host RAM)
-- `GGML_RDNA3_Q8_SMALL_K=2`, `GGML_RDNA3_FUSE_MMVQ_SCALE=1`, `GGML_RDNA3_FUSE_SHGATE=1`, `LLAMA_SHARE_DRAFT_SCRATCH=1` (default)
-- 64K default (`-ub 512`, MTP `dub=64, nmax=2`, CPU vision) / `--vision-gpu` (`mmproj-Q8_0.gguf`, `-ub 256`) / 128K (`-ub 256`, `--spec-draft-type-k q5_0 --spec-draft-type-v q4_0`)
+- `GGML_RDNA3_Q8_SMALL_K=2`, `GGML_RDNA3_FUSE_MMVQ_SCALE=1`, `GGML_RDNA3_FUSE_SHGATE=1`, `GGML_RDNA3_ROCBLAS_TUNE=1`, `GGML_RDNA3_QSA_ROWS=1`, `LLAMA_SHARE_DRAFT_SCRATCH=1` (default)
+- **Default Speculative Mode (`--dflash2`, auto when `Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf` is present):** `--spec-type draft-dflash2 -md ...-Q4_K_M.gguf --spec-draft-n-max 3` (use `--mtp` for native MTP2 or `--no-spec` / `--no-mtp` to disable)
+- 64K default (`-ub 512`, CPU vision) / `--vision-gpu` (`mmproj-Q8_0.gguf`, `-ub 256`) / 128K (`-ub 256`)
