@@ -1,0 +1,105 @@
+#!/bin/sh
+# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Waves 1-6 + Long-Context Waves 1-3 RDNA3 HIP + MTP).
+# Usage: llm-hip-qwen4-64 [--64k|--128k] [--no-mtp] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
+set -eu
+
+SERVER_DIR="${LLAMA_SERVER_DIR:-$HOME/Projects/llama.cpp-rocm/build/bin}"
+SERVER="$SERVER_DIR/llama-server"
+MODEL="${QWEN4_MODEL:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf}"
+MMPROJ="${QWEN4_MMPROJ:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/mmproj-F16.gguf}"
+MMPROJ_GPU="${QWEN4_MMPROJ_GPU:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/mmproj-Q8_0.gguf}"
+
+ctx_size=65536
+ubatch_size=512
+mtp=1
+vision=1
+vision_gpu=0
+dry=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run)
+            dry=1
+            shift
+            ;;
+        --no-mtp)
+            mtp=0
+            shift
+            ;;
+        --no-vision)
+            vision=0
+            shift
+            ;;
+        --vision-gpu)
+            vision=1
+            vision_gpu=1
+            ubatch_size=256
+            shift
+            ;;
+        --64k|-64k)
+            ctx_size=65536
+            if [ "$vision_gpu" = "0" ]; then
+                ubatch_size=512
+            fi
+            shift
+            ;;
+        --128k|-128k)
+            ctx_size=131072
+            ubatch_size=256
+            shift
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+[ -x "$SERVER" ] || { echo "llama-server not found at $SERVER" >&2; exit 1; }
+
+export LD_LIBRARY_PATH="$SERVER_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -f /usr/lib/libjemalloc.so.2 ]; then
+    export LD_PRELOAD="/usr/lib/libjemalloc.so.2${LD_PRELOAD:+:$LD_PRELOAD}"
+fi
+
+# RDNA3 HIP kernel flags (caller env override preserved)
+export GGML_RDNA3_Q8_SMALL_K="${GGML_RDNA3_Q8_SMALL_K:-2}"
+export GGML_RDNA3_FUSE_MMVQ_SCALE="${GGML_RDNA3_FUSE_MMVQ_SCALE:-1}"
+export GGML_RDNA3_FUSE_SHGATE="${GGML_RDNA3_FUSE_SHGATE:-1}"
+
+set -- \
+    -m "$MODEL" --device ROCm0 -ngl 99 --fit off \
+    -c "$ctx_size" -np 1 -b 512 -ub "$ubatch_size" -t 8 -tb 8 \
+    -fa on -ctk q5_0 -ctv q4_0 \
+    --lazy-mode off --cache-ram 0 --cache-prompt --ctx-checkpoints 8 --jinja \
+    --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0 \
+    --repeat-penalty 1 --presence-penalty 0 \
+    --reasoning on --reasoning-budget 2048 \
+    --chat-template-kwargs '{"reasoning_effort":"low"}' \
+    --alias 'Qwen4-35B-A3B-UD-IQ3_S.gguf,Qwen4-35B-A3B' \
+    --no-ui --host 127.0.0.1 --port 8080 -lv 4 \
+    "$@"
+
+if [ "$mtp" = "1" ]; then
+    if [ "$ctx_size" -ge 131072 ]; then
+        set -- --spec-type draft-mtp --spec-draft-n-ubatch 64 --spec-draft-n-max 2 --spec-draft-type-k q5_0 --spec-draft-type-v q4_0 "$@"
+    else
+        set -- --spec-type draft-mtp --spec-draft-n-ubatch 64 --spec-draft-n-max 2 "$@"
+    fi
+fi
+
+if [ "$vision" = "1" ]; then
+    if [ "$vision_gpu" = "1" ]; then
+        gpu_proj="$MMPROJ_GPU"
+        [ -f "$gpu_proj" ] || gpu_proj="$MMPROJ"
+        if [ -f "$gpu_proj" ]; then
+            set -- --mmproj "$gpu_proj" --image-max-tokens 1536 "$@"
+        fi
+    elif [ -f "$MMPROJ" ]; then
+        set -- --mmproj "$MMPROJ" --no-mmproj-offload "$@"
+    fi
+fi
+
+if [ "$dry" = "1" ]; then
+    exec python3 -c 'import shlex, sys; print(shlex.join(sys.argv[1:]))' "$SERVER" "$@"
+fi
+
+exec "$SERVER" "$@"

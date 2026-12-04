@@ -42,6 +42,8 @@ summation order changes; measured error is ~1e-7 relative and greedy output can 
 | `LLAMA_DFLASH_VOCAB_TRIM` | `98304` | 10 | Trims DFlash2 draft LM head vocabulary for 2.36× faster draft head | exact |
 | `LLAMA_DFLASH_SKIP_ANCHOR` | `1` | 10 | Anchor-column skip in DFlash2 speculative verification | exact |
 | `LLAMA_SHARE_DRAFT_SCRATCH` | `1` | 11 | Ref-counted shared compute `vbuffer` between target & drafter (`−174…−463 MiB`, default `1`) | exact |
+| `GGML_RDNA3_FUSE_MMVQ_SCALE` | `1` | 12 | Fuses `{MUL_MAT(quantized, ncols=1..4), SCALE}` into `mul_mat_vec_q` (`+1.95%` @ 58K, default `1`) | exact |
+| `GGML_RDNA3_FUSE_SHGATE` | `1` | 12 | Fuses `{MUL_MAT(F32, ne01=1, ne11<=8), SIGMOID}` into `rdna3_shgate_sigmoid_f32` (`+2.96%` @ `d=0`, default `1`) | exact |
 
 † Prefill attention order differs from the stock FlashAttention kernel; every end-to-end comparison in this repo
 still produced identical 384-token greedy outputs (see [BENCHMARKING.md](BENCHMARKING.md)).

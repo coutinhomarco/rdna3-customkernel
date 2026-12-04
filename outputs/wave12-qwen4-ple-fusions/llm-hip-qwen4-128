@@ -1,0 +1,5 @@
+#!/bin/sh
+# Interactive 128K coding profile for Qwen4-35B-A3B (Waves 1-6 + Long-Context Waves 1-3 RDNA3 HIP + MTP).
+# Usage: llm-hip-qwen4-128 [--no-mtp] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
+set -eu
+exec "$HOME/.local/bin/llm-hip-qwen4-64" --128k "$@"
