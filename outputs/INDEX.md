@@ -19,6 +19,7 @@ ROCm install and distro).
 | [wave8a-fusions](wave8a-fusions/README.md) | IQ3_S LDS+panel, SwiGLU for 57/64 layers, GDN scan |
 | [wave8b-fusions](wave8b-fusions/README.md) | Mixed SwiGLU, `dot_v8`, NT attention loads — **current best build** |
 | [wave9-wide-draft](wave9-wide-draft/README.md) | `cols = 7 \| 8` kernels and the case for `n_max = 4` |
+| [qwen4-35b-a3b](qwen4-35b-a3b/README.md) | Qwen4-35B-A3B (`qwen4exp`) port, Waves 1–6 over upstream `59b7165` (+17.9% tg64, 101.6 t/s 32K MTP) |
 
 ## Decode attention & prefill
 
