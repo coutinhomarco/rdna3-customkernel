@@ -1,0 +1,112 @@
+[
+  {
+    "label": "DF2-Q6 nmax=3 ub512",
+    "ctx": 131072,
+    "ub": 512,
+    "spec": "df2-q6",
+    "nmax": 3,
+    "p_min": 0.0,
+    "ok": true,
+    "pp_tps": 2699.5336681660106,
+    "pp_tokens": 126870,
+    "vram_mib": 19921.3,
+    "gtt_mib": 174.8,
+    "free_vram_mib": 542.7,
+    "workloads": {
+      "coding": {
+        "tps": 90.26,
+        "pred_n": 256,
+        "pred_ms": 2825.11,
+        "cache_n": 126358,
+        "draft_n": 342,
+        "draft_acc": 140,
+        "acc_rate": 0.4094,
+        "eff_n_draft": 2.948,
+        "mean_accepted": 1.207,
+        "ms_per_step": 24.35,
+        "text_prefix": "# AsyncBatchScheduler\n\nThe original `BatchScheduler` is a synchronous stub with duplicated definitions and no real execution. Below is a complete, production-or"
+      },
+      "reasoning": {
+        "tps": 107.81,
+        "pred_n": 256,
+        "pred_ms": 2365.3,
+        "cache_n": 126393,
+        "draft_n": 278,
+        "draft_acc": 161,
+        "acc_rate": 0.5791,
+        "eff_n_draft": 2.926,
+        "mean_accepted": 1.695,
+        "ms_per_step": 24.9,
+        "text_prefix": "The user wants a proof that there are infinitely many primes of the form 4k + 3.\nThey also want an explanation of why the analogous product fails directly for p"
+      },
+      "tool_call": {
+        "tps": 79.27,
+        "pred_n": 256,
+        "pred_ms": 3216.86,
+        "cache_n": 126395,
+        "draft_n": 385,
+        "draft_acc": 126,
+        "acc_rate": 0.3273,
+        "eff_n_draft": 2.962,
+        "mean_accepted": 0.969,
+        "ms_per_step": 24.75,
+        "text_prefix": "```json\n[\n  {\n    \"id\": \"audit-001\",\n    \"tool\": \"shell.exec\",\n    \"arguments\": {\n      \"command\": \"rocm-smi --showmeminfo vram --showuse\",\n      \"cwd\": \"/opt/r"
+      }
+    }
+  },
+  {
+    "label": "DF2-Q6 nmax=5 ub512",
+    "ctx": 131072,
+    "ub": 512,
+    "spec": "df2-q6",
+    "nmax": 5,
+    "p_min": 0.0,
+    "ok": true,
+    "pp_tps": 2711.251984233836,
+    "pp_tokens": 126870,
+    "vram_mib": 19925.3,
+    "gtt_mib": 174.8,
+    "free_vram_mib": 538.7,
+    "workloads": {
+      "coding": {
+        "tps": 79.27,
+        "pred_n": 256,
+        "pred_ms": 3216.91,
+        "cache_n": 126358,
+        "draft_n": 528,
+        "draft_acc": 148,
+        "acc_rate": 0.2803,
+        "eff_n_draft": 4.889,
+        "mean_accepted": 1.37,
+        "ms_per_step": 29.79,
+        "text_prefix": "# AsyncBatchScheduler\n\nThe original `BatchScheduler` is a synchronous stub with a single `submit` method and a metrics dict. Below is a complete, production-ori"
+      },
+      "reasoning": {
+        "tps": 102.14,
+        "pred_n": 256,
+        "pred_ms": 2496.65,
+        "cache_n": 126393,
+        "draft_n": 419,
+        "draft_acc": 170,
+        "acc_rate": 0.4057,
+        "eff_n_draft": 4.872,
+        "mean_accepted": 1.977,
+        "ms_per_step": 29.03,
+        "text_prefix": "The user wants a proof that there are infinitely many primes of the form 4k + 3.\nThey also want an explanation of why the analogous product fails directly for p"
+      },
+      "tool_call": {
+        "tps": 74.36,
+        "pred_n": 256,
+        "pred_ms": 3429.09,
+        "cache_n": 126395,
+        "draft_n": 566,
+        "draft_acc": 141,
+        "acc_rate": 0.2491,
+        "eff_n_draft": 4.922,
+        "mean_accepted": 1.226,
+        "ms_per_step": 29.82,
+        "text_prefix": "```json\n[\n  {\n    \"id\": \"audit-01\",\n    \"tool\": \"shell.exec\",\n    \"arguments\": {\n      \"command\": \"rocm-smi --showmeminfo vram --showproductname --showtemp\",\n  "
+      }
+    }
+  }
+]
