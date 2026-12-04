@@ -59,6 +59,7 @@ were removed from the working tree (-194 MB); **build from the patches** instead
 | [hardware-tuning](hardware-tuning/README.md) | Power cap, memory clock, undervolt vs speed and tokens/joule |
 | [vllm-octave](vllm-octave/README.md) | vLLM comparison |
 | [context-tuned](context-tuned/README.md), [context-tuned-v2](context-tuned-v2/README.md) | Early combined builds and serving measurements |
+| [wave11-vram-speculative](wave11-vram-speculative/README.md) | Wave 11: shared target/draft scratch arena (`e7c36fa`), Qwen4 MTP & GPU vision (`mmproj-Q8_0`), and speculative depth optimization |
 
 > Several scripts in these folders contain absolute paths from the author's workstation
 > (`/home/marco/...`). Treat them as templates and adjust model/binary paths.

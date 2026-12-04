@@ -1,0 +1,274 @@
+From e7c36fa24c632e9493af45a8e3342d3c54852337 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Fri, 4 Dec 2026 13:06:01 -0300
+Subject: [PATCH] wave11(exp-d): share non-host compute scratch buffer between
+ target and draft/MTP
+
+---
+ common/speculative.cpp      | 14 +++++++++
+ ggml/include/ggml-alloc.h   |  3 ++
+ ggml/include/ggml-backend.h |  1 +
+ ggml/src/ggml-alloc.c       | 58 +++++++++++++++++++++++++++++++++++++
+ ggml/src/ggml-backend.cpp   |  7 +++++
+ include/llama.h             |  3 ++
+ src/llama-context.cpp       | 28 ++++++++++++++++++
+ src/llama-context.h         |  4 +++
+ 8 files changed, 118 insertions(+)
+
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index db54aef..9fe1727 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -3275,6 +3275,13 @@ common_speculative_init_result::common_speculative_init_result(
+         }
+ 
+         pimpl->context.reset(ctx_dft);
++
++        const char * share_env = std::getenv("LLAMA_SHARE_DRAFT_SCRATCH");
++        if (!share_env || std::string(share_env) != "0") {
++            if (llama_share_compute_buffers(ctx_tgt, ctx_dft)) {
++                LOG_INF("%s: shared non-host compute scratch buffer between target and draft\n", __func__);
++            }
++        }
+     } else if (spec_mtp) {
+         model_path = params.model.path;
+ 
+@@ -3287,6 +3294,13 @@ common_speculative_init_result::common_speculative_init_result(
+         }
+ 
+         pimpl->context.reset(ctx_dft);
++
++        const char * share_env = std::getenv("LLAMA_SHARE_DRAFT_SCRATCH");
++        if (!share_env || std::string(share_env) != "0") {
++            if (llama_share_compute_buffers(ctx_tgt, ctx_dft)) {
++                LOG_INF("%s: shared non-host compute scratch buffer between target and MTP\n", __func__);
++            }
++        }
+     }
+ }
+ 
+diff --git a/ggml/include/ggml-alloc.h b/ggml/include/ggml-alloc.h
+index 81cce2e..898deae 100644
+--- a/ggml/include/ggml-alloc.h
++++ b/ggml/include/ggml-alloc.h
+@@ -73,6 +73,9 @@ GGML_API bool ggml_gallocr_alloc_graph(ggml_gallocr_t galloc, struct ggml_cgraph
+ 
+ GGML_API size_t ggml_gallocr_get_buffer_size(ggml_gallocr_t galloc, int buffer_id);
+ 
++// Share non-host compute buffers of matching buffer types between two gallocr instances (keeps larger buffer)
++GGML_API bool ggml_gallocr_share_buffers(ggml_gallocr_t a, ggml_gallocr_t b);
++
+ // Utils
+ // Create a buffer and allocate all the tensors in a ggml_context
+ 
+diff --git a/ggml/include/ggml-backend.h b/ggml/include/ggml-backend.h
+index 4f63999..ee50228 100644
+--- a/ggml/include/ggml-backend.h
++++ b/ggml/include/ggml-backend.h
+@@ -370,6 +370,7 @@ extern "C" {
+ 
+     GGML_API ggml_backend_buffer_type_t ggml_backend_sched_get_buffer_type(ggml_backend_sched_t sched, ggml_backend_t backend);
+     GGML_API size_t                     ggml_backend_sched_get_buffer_size(ggml_backend_sched_t sched, ggml_backend_t backend);
++    GGML_API bool                       ggml_backend_sched_share_buffers(ggml_backend_sched_t a, ggml_backend_sched_t b);
+ 
+     GGML_API void                 ggml_backend_sched_set_tensor_backend(ggml_backend_sched_t sched, struct ggml_tensor * node, ggml_backend_t backend);
+     GGML_API ggml_backend_t       ggml_backend_sched_get_tensor_backend(ggml_backend_sched_t sched, struct ggml_tensor * node);
+diff --git a/ggml/src/ggml-alloc.c b/ggml/src/ggml-alloc.c
+index 90082d8..568a9bc 100644
+--- a/ggml/src/ggml-alloc.c
++++ b/ggml/src/ggml-alloc.c
+@@ -395,12 +395,16 @@ static size_t ggml_dyn_tallocr_max_size(struct ggml_dyn_tallocr * alloc, int chu
+ 
+ struct vbuffer {
+     ggml_backend_buffer_t chunks[GGML_VBUFFER_MAX_CHUNKS];
++    int ref_count;
+ };
+ 
+ static void ggml_vbuffer_free(struct vbuffer * buf) {
+     if (buf == NULL) {
+         return;
+     }
++    if (--buf->ref_count > 0) {
++        return;
++    }
+     for (int i = 0; i < GGML_VBUFFER_MAX_CHUNKS; ++i) {
+         ggml_backend_buffer_free(buf->chunks[i]);
+     }
+@@ -424,6 +428,7 @@ static struct vbuffer * ggml_vbuffer_alloc(ggml_backend_buffer_type_t buft, cons
+     if (buf == NULL) {
+         return NULL;
+     }
++    buf->ref_count = 1;
+ 
+     for (int n = 0; n < talloc->n_chunks; n++) {
+         size_t chunk_size = talloc->chunks[n]->max_size;
+@@ -1113,6 +1118,59 @@ size_t ggml_gallocr_get_buffer_size(ggml_gallocr_t galloc, int buffer_id) {
+     return ggml_vbuffer_size(galloc->buffers[buffer_id]);
+ }
+ 
++bool ggml_gallocr_share_buffers(ggml_gallocr_t a, ggml_gallocr_t b) {
++    if (!a || !b) {
++        return false;
++    }
++    bool shared = false;
++    for (int i = 0; i < a->n_buffers; i++) {
++        if (!a->buffers[i] || ggml_backend_buft_is_host(a->bufts[i])) {
++            continue;
++        }
++        if (a->buffers[i]->chunks[0] == NULL || (GGML_VBUFFER_MAX_CHUNKS > 1 && a->buffers[i]->chunks[1] != NULL)) {
++            continue;
++        }
++        for (int j = 0; j < b->n_buffers; j++) {
++            if (a->bufts[i] != b->bufts[j] || !b->buffers[j]) {
++                continue;
++            }
++            if (a->buffers[i] == b->buffers[j]) {
++                shared = true;
++                continue;
++            }
++            if (b->buffers[j]->chunks[0] == NULL || (GGML_VBUFFER_MAX_CHUNKS > 1 && b->buffers[j]->chunks[1] != NULL)) {
++                continue;
++            }
++            const size_t size_a = ggml_vbuffer_size(a->buffers[i]);
++            const size_t size_b = ggml_vbuffer_size(b->buffers[j]);
++            if (size_a >= size_b) {
++                struct vbuffer * old_b = b->buffers[j];
++                struct vbuffer * keep  = a->buffers[i];
++                keep->ref_count++;
++                for (int k = 0; k < b->n_buffers; k++) {
++                    if (b->buffers[k] == old_b) {
++                        b->buffers[k] = keep;
++                    }
++                }
++                ggml_vbuffer_free(old_b);
++            } else {
++                struct vbuffer * old_a = a->buffers[i];
++                struct vbuffer * keep  = b->buffers[j];
++                keep->ref_count++;
++                for (int k = 0; k < a->n_buffers; k++) {
++                    if (a->buffers[k] == old_a) {
++                        a->buffers[k] = keep;
++                    }
++                }
++                ggml_vbuffer_free(old_a);
++            }
++            shared = true;
++            break;
++        }
++    }
++    return shared;
++}
++
+ // utils
+ 
+ static struct ggml_tensor ** ggml_backend_alloc_ctx_tensors_from_buft_collect(
+diff --git a/ggml/src/ggml-backend.cpp b/ggml/src/ggml-backend.cpp
+index 88def15..18e3b9c 100644
+--- a/ggml/src/ggml-backend.cpp
++++ b/ggml/src/ggml-backend.cpp
+@@ -2634,6 +2634,13 @@ size_t ggml_backend_sched_get_buffer_size(ggml_backend_sched_t sched, ggml_backe
+     return ggml_gallocr_get_buffer_size(sched->galloc, backend_index);
+ }
+ 
++bool ggml_backend_sched_share_buffers(ggml_backend_sched_t a, ggml_backend_sched_t b) {
++    if (!a || !b) {
++        return false;
++    }
++    return ggml_gallocr_share_buffers(a->galloc, b->galloc);
++}
++
+ void ggml_backend_sched_set_tensor_backend(ggml_backend_sched_t sched, struct ggml_tensor * node, ggml_backend_t backend) {
+     GGML_ASSERT(sched);
+     int backend_index = ggml_backend_sched_backend_id(sched, backend);
+diff --git a/include/llama.h b/include/llama.h
+index 9cc17a8..348c865 100644
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -1142,6 +1142,9 @@ extern "C" {
+     // and is not necessary to call it explicitly in most cases
+     LLAMA_API void llama_synchronize(struct llama_context * ctx);
+ 
++    // Share non-host compute scratch buffers between two sequential contexts (e.g., target and draft)
++    LLAMA_API bool llama_share_compute_buffers(struct llama_context * ctx_a, struct llama_context * ctx_b);
++
+     // Token logits obtained from the last call to llama_decode()
+     // The logits for which llama_batch.logits[i] != 0 are stored contiguously
+     // in the order they have appeared in the batch.
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 8de28ed..e7053bf 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -621,6 +621,11 @@ llama_context::~llama_context() {
+     // wait for any pending asynchronous copies into the output buffers before they are freed
+     synchronize();
+ 
++    if (compute_peer) {
++        compute_peer->compute_peer = nullptr;
++        compute_peer = nullptr;
++    }
++
+     // when training, ggml_opt allocates extra buffers through the scheduler, so the sizes no longer match the expectation
+     if (!model.no_alloc() && !opt_ctx) {
+         for (size_t i = 0; i < backend_ptrs.size(); ++i) {
+@@ -931,6 +936,10 @@ void llama_context::sched_reserve() {
+ 
+     LLAMA_LOG_INFO("%s: reserve took %.2f ms, sched copies = %d\n",
+             __func__, (t_end_us - t_start_us)/1000.0, ggml_backend_sched_get_n_copies(sched.get()));
++
++    if (compute_peer && sched && compute_peer->sched) {
++        ggml_backend_sched_share_buffers(sched.get(), compute_peer->sched.get());
++    }
+ }
+ 
+ void llama_context::synchronize() {
+@@ -4715,6 +4724,25 @@ void llama_synchronize(llama_context * ctx) {
+     ctx->synchronize();
+ }
+ 
++bool llama_context::share_compute_buffers(llama_context & other) {
++    if (!sched || !other.sched) {
++        return false;
++    }
++    if (ggml_backend_sched_share_buffers(sched.get(), other.sched.get())) {
++        compute_peer = &other;
++        other.compute_peer = this;
++        return true;
++    }
++    return false;
++}
++
++bool llama_share_compute_buffers(llama_context * ctx_a, llama_context * ctx_b) {
++    if (!ctx_a || !ctx_b) {
++        return false;
++    }
++    return ctx_a->share_compute_buffers(*ctx_b);
++}
++
+ float * llama_get_logits(llama_context * ctx) {
+     ctx->synchronize();
+ 
+diff --git a/src/llama-context.h b/src/llama-context.h
+index e7ababe..1430fa3 100644
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -60,6 +60,8 @@ struct llama_context {
+ 
+     void synchronize();
+ 
++    bool share_compute_buffers(llama_context & other);
++
+     const llama_model   & get_model()   const;
+     const llama_cparams & get_cparams() const;
+ 
+@@ -408,6 +410,8 @@ private:
+ 
+     std::vector<swap_info> output_swaps;
+ 
++    llama_context * compute_peer = nullptr;
++
+     ggml_backend_sched_ptr sched;
+ 
+     sched_params sched_params_cur;
+-- 
+2.56.1
+
