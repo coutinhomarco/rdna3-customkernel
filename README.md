@@ -82,7 +82,7 @@ Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) ·
 | **Wave 9** | `cols = 7 \| 8` kernels for DFlash2's native block | **Negative** — documented `n_max = 4` ridge point on 7900 XT |
 | **Wave 10** | Zero-V-Load tile skipping (`ATTN_V7=6/7`), DFlash2 `VocabTrim=98304` (2.36× faster draft head), Anchor-Column Skip, `ngram-mod,draft-dflash` chaining, PR #33373 replay fix, P0 VOPD compiler audit | **+46.1% @ 64K** / **+49.9% @ 128K** coding; **+16.6%** @ 60K isolated attention |
 | **Wave 11** | Shared target/draft scratch arena (`e7c36fa`), `mmproj-Q8_0.gguf` GPU vision, MTP `nmax=2` & `dub=64`, HIP prefill profiling, `Q8_0 -> rocBLAS` (`ne11 > 64`, `5691209`) | **−174…−463 MiB** scratch; Qwen4 **+14.6%** 64K coding (`118.19 t/s`), **+9.0%–24.5%** prefill |
-| **Wave 12** | PLE physical RAM residency (`--lazy-mode off`, `100%` `mincore`), `GGML_RDNA3_FUSE_MMVQ_SCALE` (`413ddac`/`293d29f`), `GGML_RDNA3_FUSE_SHGATE` (`15f206f`), populated 57K/120K CPU+GPU profiles, DFlash2 & INT4/INT8 WMMA audits | `tg64 @ d=0` **+2.96%** (`86.39 t/s`), `tg64 @ d=58150` **+1.95%** (`78.04 t/s`), `0.14 MiB` PLE disk reads, 57K plain prefill **+2.05%** |
+| **Wave 12** | PLE RAM residency (`--lazy-mode off`), `MMVQ_SCALE` (`413ddac`/`293d29f`), `SHGATE` (`15f206f`), Strata `rocBLAS` 44-shape Tensile tuning (`3cf081f`), Strata `QSAROWS` (`4336253`) | **`pp2048` `3,638 t/s` (`+3.74%`)**, `tg64 @ d=0` **+2.96%** (`86.39 t/s`), `tg64 @ 58K` **`+1.63%–1.95%`**, `100%` PLE RAM (`0.14 MiB` disk reads) |
 
 ---
 

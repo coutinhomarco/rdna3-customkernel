@@ -78,6 +78,322 @@ index 01eb3cd..7f5d3b7 100644
      if (ggml_cuda_can_fuse(cgraph, i, { GGML_OP_RMS_NORM, GGML_OP_MUL, GGML_OP_ROPE, GGML_OP_VIEW, GGML_OP_SET_ROWS }, {})) {
          ggml_cuda_op_rms_norm_mul_rope_fused(*cuda_ctx, node, cgraph->nodes[i + 1], cgraph->nodes[i + 2], cgraph->nodes[i + 4]);
          return 4;
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 821d11d..3508040 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -2,6 +2,11 @@
+ #include "ggml-impl.h"
+ #include "ggml-backend-impl.h"
+ 
++#ifdef GGML_USE_HIP
++#define ROCBLAS_BETA_FEATURES_API
++#include <rocblas/rocblas.h>
++#endif
++
+ #include "ggml-cuda/allreduce.cuh"
+ #include "ggml-cuda/common.cuh"
+ #include "ggml-cuda/graph.cuh"
+@@ -1916,6 +1921,118 @@ struct batched_mul_mat_traits<GGML_TYPE_F16> {
+     static inline auto convert_nc(ggml_type src_type) { return ggml_get_to_fp16_nc_cuda(src_type); }
+ };
+ 
++#ifdef GGML_USE_HIP
++struct ggml_hip_tuned_gemm_entry {
++    int m, n, k;
++    bool is_bf16;
++    int32_t sol_id;
++};
++
++static int32_t ggml_hip_lookup_rocblas_sol(int m, int n, int k, ggml_type comp_type, bool f32_out) {
++    if (comp_type != GGML_TYPE_F16 && comp_type != GGML_TYPE_BF16) {
++        return 0;
++    }
++    if (comp_type == GGML_TYPE_F16 && f32_out) {
++        return 0;
++    }
++    const bool is_bf16 = (comp_type == GGML_TYPE_BF16);
++    static const bool enabled = []() {
++        const char * env = std::getenv("GGML_RDNA3_ROCBLAS_TUNE");
++        if (env && env[0] == '0') {
++            return false;
++        }
++        char ver[128] = {};
++        rocblas_get_version_string(ver, sizeof(ver));
++        return strncmp(ver, "5.8.0.", 6) == 0;
++    }();
++    if (!enabled) {
++        return 0;
++    }
++    static const ggml_hip_tuned_gemm_entry k_table[] = {
++        // N=512
++        {8192, 512, 2048, false, -1140856061},
++        {8192, 512,  256, false, -1140856095},
++        {2048, 512, 4096, false, -1140856092},
++        {2048, 512,  512, false, -1140856097},
++        { 512, 512, 2048, false, -1140856097},
++        { 260, 512, 8192, false, -1140856079},
++        { 128, 512, 2048, false, -1140856045},
++        {  64, 512, 2048, false, -1140856045},
++        {2048, 512, 2048, true,         -610},
++        { 512, 512, 2048, true,         -610},
++        { 128, 512, 2048, true,         -610},
++        // N=256
++        {8192, 256, 2048, false, -1140856069},
++        {8192, 256,  256, false, -1140856096},
++        {2048, 256, 4096, false, -1140856069},
++        {2048, 256,  512, false, -1140856074},
++        { 512, 256, 2048, false, -1140856093},
++        { 260, 256, 8192, false, -1140856053},
++        { 128, 256, 2048, false, -1140856045},
++        {  64, 256, 2048, false, -1140856057},
++        {2048, 256, 2048, true,         -610},
++        { 512, 256, 2048, true,         -610},
++        { 128, 256, 2048, true,         -610},
++        // N=128
++        {8192, 128, 2048, false, -1140856071},
++        {8192, 128,  256, false, -1140856092},
++        {2048, 128, 4096, false, -1140856097},
++        {2048, 128,  512, false, -1140856094},
++        { 512, 128, 2048, false, -1140856045},
++        { 260, 128, 8192, false, -1140856046},
++        { 128, 128, 2048, false, -1140856057},
++        {  64, 128, 2048, false, -1140856045},
++        {2048, 128, 2048, true,         -610},
++        { 512, 128, 2048, true,         -610},
++        { 128, 128, 2048, true,         -610},
++        // N=64
++        {8192,  64, 2048, false, -1140856069},
++        {8192,  64,  256, false, -1140856079},
++        {2048,  64, 4096, false, -1140856092},
++        {2048,  64,  512, false, -1140856089},
++        { 512,  64, 2048, false, -1140856040},
++        { 260,  64, 8192, false, -1140856036},
++        { 128,  64, 2048, false, -1140856046},
++        {  64,  64, 2048, false, -1140856050},
++        {2048,  64, 2048, true,         -610},
++        { 512,  64, 2048, true,         -610},
++        { 128,  64, 2048, true,         -610},
++    };
++    for (const auto & e : k_table) {
++        if (e.m == m && e.n == n && e.k == k && e.is_bf16 == is_bf16) {
++            return e.sol_id;
++        }
++    }
++    return 0;
++}
++
++static bool ggml_hip_try_rocblas_tuned(
++        int device, cudaStream_t stream, int m, int n, int k,
++        const void * alpha, const void * a, int lda, const void * b, int ldb,
++        const void * beta, void * c, int ldc, ggml_type comp_type, bool f32_out) {
++    const int32_t sol_id = ggml_hip_lookup_rocblas_sol(m, n, k, comp_type, f32_out);
++    if (sol_id == 0) {
++        return false;
++    }
++    static rocblas_handle rb_handles[GGML_CUDA_MAX_DEVICES] = {};
++    if (!rb_handles[device]) {
++        if (rocblas_create_handle(&rb_handles[device]) != rocblas_status_success) {
++            return false;
++        }
++    }
++    rocblas_handle rb_h = rb_handles[device];
++    rocblas_set_stream(rb_h, stream);
++    const rocblas_datatype dt_ab = (comp_type == GGML_TYPE_BF16) ? rocblas_datatype_bf16_r : rocblas_datatype_f16_r;
++    const rocblas_datatype dt_cd = (comp_type == GGML_TYPE_BF16) ? rocblas_datatype_f32_r  : rocblas_datatype_f16_r;
++    const rocblas_datatype dt_cp = (comp_type == GGML_TYPE_BF16) ? rocblas_datatype_f32_r  : rocblas_datatype_f16_r;
++    const rocblas_status st = rocblas_gemm_ex(
++        rb_h, rocblas_operation_transpose, rocblas_operation_none,
++        m, n, k, alpha, a, dt_ab, lda, b, dt_ab, ldb, beta, c, dt_cd, ldc, c, dt_cd, ldc,
++        dt_cp, rocblas_gemm_algo_solution_index, sol_id, 0);
++    return st == rocblas_status_success;
++}
++#endif
++
+ template<ggml_type compute_type>
+ static void ggml_cuda_mul_mat_cublas_impl(ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
+     using traits = batched_mul_mat_traits<compute_type>;
+@@ -2059,6 +2176,14 @@ static void ggml_cuda_mul_mat_cublas_impl(ggml_backend_cuda_context & ctx, const
+                                            (const float *) src1_ptr, s11,
+                     (const float *) beta,  (float       *)  dst_ptr, ldc));
+     } else if (ne12 == 1 && ne13 == 1) {
++#ifdef GGML_USE_HIP
++        if (GGML_CUDA_CC_IS_RDNA3_0(cc) &&
++                ggml_hip_try_rocblas_tuned(ctx.device, main_stream, (int) ne01, (int) ne11, (int) ne10,
++                    alpha, src0_ptr, (int) s01, src1_ptr, (int) s11,
++                    beta, dst_ptr, (int) ldc, compute_type, cu_data_type == CUDA_R_32F)) {
++            // Executed via tuned rocBLAS Tensile solution
++        } else
++#endif
+         CUBLAS_CHECK(
+             cublasGemmEx(cublas_h, CUBLAS_OP_T, CUBLAS_OP_N,
+                     ne01, ne11, ne10,
+diff --git a/ggml/src/ggml-cuda/lightning-indexer.cu b/ggml/src/ggml-cuda/lightning-indexer.cu
+index b5a5b14..f0b94de 100644
+--- a/ggml/src/ggml-cuda/lightning-indexer.cu
++++ b/ggml/src/ggml-cuda/lightning-indexer.cu
+@@ -328,6 +328,121 @@ static __global__ void lightning_indexer_kernel_vec(
+     }
+ }
+ 
++#ifdef GGML_USE_HIP
++template <int WARPS_PER_BLOCK, int K_VECS_PER_BLOCK, ggml_type TYPE_K, int NQ>
++static __global__ void lightning_indexer_kernel_qsa_rows(
++        const float * Q, const char * K, const float * W, const half * M, float * dst,
++        int64_t n_stream, int64_t n_batch, int64_t n_kv,
++        size_t nb1, size_t nb2, size_t nb3,
++        size_t nbq1, size_t nbq2, size_t nbq3,
++        size_t nbk1, size_t nbk2, size_t nbk3,
++        size_t nbw1, size_t nbw2, size_t nbw3,
++        size_t nbm1, size_t nbm2, size_t nbm3,
++        int64_t nem3) {
++    GGML_UNUSED_VARS(n_stream, n_batch, nb2, nbk1, nbw2, nbm2);
++    constexpr int K_VECS_PER_WARP = K_VECS_PER_BLOCK / WARPS_PER_BLOCK;
++    const int i_stream = blockIdx.z;
++    const int i_warp   = threadIdx.y;
++    const int i_lane   = threadIdx.x;
++    const int tid      = i_warp * 32 + i_lane;
++    const int start_kv_block = blockIdx.x * K_VECS_PER_BLOCK;
++    const int start_kv = start_kv_block + i_warp * K_VECS_PER_WARP;
++
++    // Load NQ queries (4 heads each) and weights into registers
++    float4 q_reg[NQ][4];
++    float  w_reg[NQ][4];
++#pragma unroll
++    for (int b = 0; b < NQ; ++b) {
++        const char  * qb = (const char  *) Q + b * nbq2 + i_stream * nbq3;
++        const float * wb = (const float *) ((const char *) W + b * nbw1 + i_stream * nbw3);
++#pragma unroll
++        for (int h = 0; h < 4; ++h) {
++            q_reg[b][h] = *(const float4 *) (qb + h * nbq1 + i_lane * sizeof(float4));
++            w_reg[b][h] = wb[h];
++        }
++    }
++
++    // Load & dequantize K once for all NQ queries
++    float4 k_reg_f[K_VECS_PER_WARP];
++    if constexpr (TYPE_K == GGML_TYPE_F32) {
++#pragma unroll
++        for (int k = 0; k < K_VECS_PER_WARP; ++k) {
++            const int i_kv = start_kv + k;
++            k_reg_f[k] = (i_kv < n_kv)
++                ? ((const float4 *) ((const char *) K + i_kv * nbk2 + i_stream * nbk3))[i_lane]
++                : make_float4(0.0f, 0.0f, 0.0f, 0.0f);
++        }
++    } else {
++        constexpr dequantize_V_t dequantize_k = get_dequantize_V<TYPE_K, float, 4>();
++#pragma unroll
++        for (int k = 0; k < K_VECS_PER_WARP; ++k) {
++            const int i_kv = start_kv + k;
++            if (i_kv < n_kv) {
++                dequantize_k((const void *) ((const char *) K + i_kv * nbk2 + i_stream * nbk3), &k_reg_f[k], i_lane * 4);
++            } else {
++                k_reg_f[k] = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
++            }
++        }
++    }
++
++    __shared__ float dst_shared[NQ][K_VECS_PER_BLOCK];
++
++#pragma unroll
++    for (int b = 0; b < NQ; ++b) {
++#pragma unroll
++        for (int k = 0; k < K_VECS_PER_WARP; ++k) {
++            float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
++            ggml_cuda_mad(s0, q_reg[b][0].x, k_reg_f[k].x); ggml_cuda_mad(s0, q_reg[b][0].y, k_reg_f[k].y);
++            ggml_cuda_mad(s0, q_reg[b][0].z, k_reg_f[k].z); ggml_cuda_mad(s0, q_reg[b][0].w, k_reg_f[k].w);
++            ggml_cuda_mad(s1, q_reg[b][1].x, k_reg_f[k].x); ggml_cuda_mad(s1, q_reg[b][1].y, k_reg_f[k].y);
++            ggml_cuda_mad(s1, q_reg[b][1].z, k_reg_f[k].z); ggml_cuda_mad(s1, q_reg[b][1].w, k_reg_f[k].w);
++            ggml_cuda_mad(s2, q_reg[b][2].x, k_reg_f[k].x); ggml_cuda_mad(s2, q_reg[b][2].y, k_reg_f[k].y);
++            ggml_cuda_mad(s2, q_reg[b][2].z, k_reg_f[k].z); ggml_cuda_mad(s2, q_reg[b][2].w, k_reg_f[k].w);
++            ggml_cuda_mad(s3, q_reg[b][3].x, k_reg_f[k].x); ggml_cuda_mad(s3, q_reg[b][3].y, k_reg_f[k].y);
++            ggml_cuda_mad(s3, q_reg[b][3].z, k_reg_f[k].z); ggml_cuda_mad(s3, q_reg[b][3].w, k_reg_f[k].w);
++
++            // Scatter-reduce 4 heads across Wave32 in 6 shuffles (xor 16, 8, 4, 2, 1)
++            const bool b16 = (i_lane & 16) != 0;
++            const float x01 = __shfl_xor(b16 ? s0 : s1, 16);
++            const float x23 = __shfl_xor(b16 ? s2 : s3, 16);
++            const float s01 = (b16 ? s1 : s0) + x01;
++            const float s23 = (b16 ? s3 : s2) + x23;
++            const bool b8 = (i_lane & 8) != 0;
++            const float x_all = __shfl_xor(b8 ? s01 : s23, 8);
++            float sa = (b8 ? s23 : s01) + x_all;
++            sa += __shfl_xor(sa, 4);
++            sa += __shfl_xor(sa, 2);
++            sa += __shfl_xor(sa, 1);
++
++            const float h1 = __shfl(sa, 16);
++            const float h2 = __shfl(sa, 8);
++            const float h3 = __shfl(sa, 24);
++            if (i_lane == 0) {
++                float sc = 0.0f;
++                sc += (sa > 0.0f ? sa : 0.0f) * w_reg[b][0];
++                sc += (h1 > 0.0f ? h1 : 0.0f) * w_reg[b][1];
++                sc += (h2 > 0.0f ? h2 : 0.0f) * w_reg[b][2];
++                sc += (h3 > 0.0f ? h3 : 0.0f) * w_reg[b][3];
++                dst_shared[b][i_warp * K_VECS_PER_WARP + k] = sc;
++            }
++        }
++    }
++    __syncthreads();
++
++    if (tid < K_VECS_PER_BLOCK) {
++        const int i_kv = start_kv_block + tid;
++        if (i_kv < n_kv) {
++#pragma unroll
++            for (int b = 0; b < NQ; ++b) {
++                const half * m_base = (const half *) ((const char *) M + b * nbm1 + (i_stream % nem3) * nbm3);
++                float * dst_base = (float *) ((char *) dst + b * nb1 + i_stream * nb3);
++                dst_base[i_kv] = dst_shared[b][tid] + __half2float(m_base[i_kv]);
++            }
++        }
++    }
++}
++#endif
++
+ // one block scores a tile of K_VECS_PER_BLOCK keys against TOKENS_PER_BLOCK tokens: the keys are
+ // staged in half precision and the queries of every head in float, each thread owns KEYS_PER_THREAD
+ // keys for one token, a warp shares its token so the query reads are broadcasts, and every key
+@@ -678,6 +793,39 @@ void ggml_cuda_lightning_indexer(ggml_backend_cuda_context & ctx, ggml_tensor *
+         LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F32)
+         GGML_ABORT("fatal error");
+     } else if (n_embd == 128 && n_head == 4) {
++#ifdef GGML_USE_HIP
++        static const bool use_qsa_rows = []() {
++            const char * env = std::getenv("GGML_RDNA3_QSA_ROWS");
++            return !env || env[0] != '0';
++        }();
++        if (use_qsa_rows && GGML_CUDA_CC_IS_RDNA3_0(cc) && n_batch >= 1 && n_batch <= 4) {
++            constexpr int K_VECS_PER_WARP = 8;
++            constexpr int WARPS_PER_BLOCK = 8;
++            constexpr int K_VECS_PER_BLOCK = K_VECS_PER_WARP * WARPS_PER_BLOCK;
++            dim3 block(32, WARPS_PER_BLOCK);
++            int num_kv_blocks = (n_kv + K_VECS_PER_BLOCK - 1) / K_VECS_PER_BLOCK;
++            dim3 grid(num_kv_blocks, 1, n_stream);
++            auto launch_nq = [&](auto nq_tag) {
++                constexpr int NQ = decltype(nq_tag)::value;
++                switch (k->type) {
++                    case GGML_TYPE_F16:  lightning_indexer_kernel_qsa_rows<WARPS_PER_BLOCK, K_VECS_PER_BLOCK, GGML_TYPE_F16,  NQ><<<grid, block, 0, ctx.stream()>>>((const float *)q->data, (const char *)k->data, (const float *)w->data, (const half *)m->data, (float *)dst->data, n_stream, n_batch, n_kv, nb1, nb2, nb3, nbq1, nbq2, nbq3, nbk1, nbk2, nbk3, nbw1, nbw2, nbw3, nbm1, nbm2, nbm3, nem3); break;
++                    case GGML_TYPE_Q4_0: lightning_indexer_kernel_qsa_rows<WARPS_PER_BLOCK, K_VECS_PER_BLOCK, GGML_TYPE_Q4_0, NQ><<<grid, block, 0, ctx.stream()>>>((const float *)q->data, (const char *)k->data, (const float *)w->data, (const half *)m->data, (float *)dst->data, n_stream, n_batch, n_kv, nb1, nb2, nb3, nbq1, nbq2, nbq3, nbk1, nbk2, nbk3, nbw1, nbw2, nbw3, nbm1, nbm2, nbm3, nem3); break;
++                    case GGML_TYPE_Q4_1: lightning_indexer_kernel_qsa_rows<WARPS_PER_BLOCK, K_VECS_PER_BLOCK, GGML_TYPE_Q4_1, NQ><<<grid, block, 0, ctx.stream()>>>((const float *)q->data, (const char *)k->data, (const float *)w->data, (const half *)m->data, (float *)dst->data, n_stream, n_batch, n_kv, nb1, nb2, nb3, nbq1, nbq2, nbq3, nbk1, nbk2, nbk3, nbw1, nbw2, nbw3, nbm1, nbm2, nbm3, nem3); break;
++                    case GGML_TYPE_Q5_0: lightning_indexer_kernel_qsa_rows<WARPS_PER_BLOCK, K_VECS_PER_BLOCK, GGML_TYPE_Q5_0, NQ><<<grid, block, 0, ctx.stream()>>>((const float *)q->data, (const char *)k->data, (const float *)w->data, (const half *)m->data, (float *)dst->data, n_stream, n_batch, n_kv, nb1, nb2, nb3, nbq1, nbq2, nbq3, nbk1, nbk2, nbk3, nbw1, nbw2, nbw3, nbm1, nbm2, nbm3, nem3); break;
++                    case GGML_TYPE_Q5_1: lightning_indexer_kernel_qsa_rows<WARPS_PER_BLOCK, K_VECS_PER_BLOCK, GGML_TYPE_Q5_1, NQ><<<grid, block, 0, ctx.stream()>>>((const float *)q->data, (const char *)k->data, (const float *)w->data, (const half *)m->data, (float *)dst->data, n_stream, n_batch, n_kv, nb1, nb2, nb3, nbq1, nbq2, nbq3, nbk1, nbk2, nbk3, nbw1, nbw2, nbw3, nbm1, nbm2, nbm3, nem3); break;
++                    case GGML_TYPE_Q8_0: lightning_indexer_kernel_qsa_rows<WARPS_PER_BLOCK, K_VECS_PER_BLOCK, GGML_TYPE_Q8_0, NQ><<<grid, block, 0, ctx.stream()>>>((const float *)q->data, (const char *)k->data, (const float *)w->data, (const half *)m->data, (float *)dst->data, n_stream, n_batch, n_kv, nb1, nb2, nb3, nbq1, nbq2, nbq3, nbk1, nbk2, nbk3, nbw1, nbw2, nbw3, nbm1, nbm2, nbm3, nem3); break;
++                    case GGML_TYPE_BF16: lightning_indexer_kernel_qsa_rows<WARPS_PER_BLOCK, K_VECS_PER_BLOCK, GGML_TYPE_BF16, NQ><<<grid, block, 0, ctx.stream()>>>((const float *)q->data, (const char *)k->data, (const float *)w->data, (const half *)m->data, (float *)dst->data, n_stream, n_batch, n_kv, nb1, nb2, nb3, nbq1, nbq2, nbq3, nbk1, nbk2, nbk3, nbw1, nbw2, nbw3, nbm1, nbm2, nbm3, nem3); break;
++                    case GGML_TYPE_F32:  lightning_indexer_kernel_qsa_rows<WARPS_PER_BLOCK, K_VECS_PER_BLOCK, GGML_TYPE_F32,  NQ><<<grid, block, 0, ctx.stream()>>>((const float *)q->data, (const char *)k->data, (const float *)w->data, (const half *)m->data, (float *)dst->data, n_stream, n_batch, n_kv, nb1, nb2, nb3, nbq1, nbq2, nbq3, nbk1, nbk2, nbk3, nbw1, nbw2, nbw3, nbm1, nbm2, nbm3, nem3); break;
++                    default: GGML_ABORT("fatal error");
++                }
++            };
++            if      (n_batch == 1) launch_nq(std::integral_constant<int, 1>{});
++            else if (n_batch == 2) launch_nq(std::integral_constant<int, 2>{});
++            else if (n_batch == 3) launch_nq(std::integral_constant<int, 3>{});
++            else                   launch_nq(std::integral_constant<int, 4>{});
++            return;
++        }
++#endif
+         // a batch smaller than a token tile, use vector kernel
+         constexpr int K_VECS_PER_WARP = 8;
+         constexpr int WARPS_PER_BLOCK = 8;
 diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
 index 51e11d1..e6cd12d 100644
 --- a/ggml/src/ggml-cuda/mmvq.cu

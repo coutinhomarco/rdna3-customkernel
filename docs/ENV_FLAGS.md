@@ -44,6 +44,8 @@ summation order changes; measured error is ~1e-7 relative and greedy output can 
 | `LLAMA_SHARE_DRAFT_SCRATCH` | `1` | 11 | Ref-counted shared compute `vbuffer` between target & drafter (`−174…−463 MiB`, default `1`) | exact |
 | `GGML_RDNA3_FUSE_MMVQ_SCALE` | `1` | 12 | Fuses `{MUL_MAT(quantized, ncols=1..4), SCALE}` into `mul_mat_vec_q` (`+1.95%` @ 58K, default `1`) | exact |
 | `GGML_RDNA3_FUSE_SHGATE` | `1` | 12 | Fuses `{MUL_MAT(F32, ne01=1, ne11<=8), SIGMOID}` into `rdna3_shgate_sigmoid_f32` (`+2.96%` @ `d=0`, default `1`) | exact |
+| `GGML_RDNA3_ROCBLAS_TUNE` | `1` | 12 | Per-shape `rocBLAS 5.8.0` Tensile solution lookup table for 44 Qwen4 `F16`/`BF16` GEMMs (`+3.74%` `pp2048`, default `1`) | exact (`PARITY_EXACT`) |
+| `GGML_RDNA3_QSA_ROWS` | `1` | 12 | Register-resident 4-head `QSAROWS` scorer (`NQ=1..4`) in `lightning-indexer.cu` (`+1.63%` `tg64 @ 58K`, default `1`) | exact (`PARITY_EXACT`) |
 
 † Prefill attention order differs from the stock FlashAttention kernel; every end-to-end comparison in this repo
 still produced identical 384-token greedy outputs (see [BENCHMARKING.md](BENCHMARKING.md)).

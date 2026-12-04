@@ -1,9 +1,9 @@
 # Wave 12: Qwen4 PLE Physical Residency, Populated 64K/128K Profiling & Decode Fusions
 
 **Target Hardware:** AMD Radeon RX 7900 XT (`gfx1100`, 20,464 MiB VRAM), Ryzen 7 5700X, 31 GiB System RAM, Linux  
-**Implementation Branch:** `/home/marco/Projects/llama.cpp-rocm` — branch `wave12-qwen4-opt` (commits `413ddac`, `15f206f`, `293d29f` over Wave 11 `5691209`)  
+**Implementation Branch:** `/home/marco/Projects/llama.cpp-rocm` — branch `wave12-qwen4-opt` (commits `413ddac`, `15f206f`, `293d29f`, `3cf081f`, `4336253` over Wave 11 `5691209`)  
 **Patch:** [`wave12-over-5691209.patch`](wave12-over-5691209.patch)  
-**Launchers & Tools:** [`llm-hip-qwen4-64`](llm-hip-qwen4-64) · [`llm-hip-qwen4-128`](llm-hip-qwen4-128) · [`check_ple_residency.py`](check_ple_residency.py) · [`ple_probe.cpp`](ple_probe.cpp) · [`summarize_tsv.py`](summarize_tsv.py)
+**Launchers & Tools:** [`llm-hip-qwen4-64`](llm-hip-qwen4-64) · [`llm-hip-qwen4-128`](llm-hip-qwen4-128) · [`tune_rocblas.cpp`](tune_rocblas.cpp) · [`rocblas_tuned_gfx1100.tsv`](rocblas_tuned_gfx1100.tsv) · [`gemm_shapes.cpp`](gemm_shapes.cpp) · [`strata_matrix.md`](strata_matrix.md) · [`check_ple_residency.py`](check_ple_residency.py) · [`ple_probe.cpp`](ple_probe.cpp) · [`summarize_tsv.py`](summarize_tsv.py)
 
 ---
 
@@ -66,6 +66,11 @@ Because `per_layer_token_embd.weight` is `10.99 GiB` (`> 4 GiB`), `--lazy-mode a
    - `llama-bench`: `tg64 @ d=0` `84.98 -> 85.52 t/s`, **`tg64 @ d=58150` `76.55 ± 0.57 -> 78.04 ± 0.49 t/s` (`+1.95%`)**, `pp2048 @ d=58150` `2,619.4 -> 2,652.3 t/s` (`+1.3%`).
 2. **`GGML_RDNA3_FUSE_SHGATE` (`15f206f`, default `1`):** Fuses `{MUL_MAT(F32, ne01=1, ne11<=8), SIGMOID}` into `rdna3_shgate_sigmoid_f32` (`unary.cu`, `unary.cuh`, `fusion.cu`), eliminating 40 `mul_mat_vec_f` + 40 `op_sigmoid` launches/token from shared-expert gating.
    - `llama-bench`: **`tg64 @ d=0` `83.91 ± 0.33 -> 86.39 ± 0.28 t/s` (`+2.96%`)**, `tg64 @ d=58150` `76.58 -> 77.38 t/s` (`+1.04%`).
+
+3. **Strata `rocBLAS` Per-Shape Tensile Solution Tuning (`GGML_RDNA3_ROCBLAS_TUNE=1`, `3cf081f`):** `hipblaslt` is absent on the system, but `librocblas.so.5.8` exports `rocblas_gemm_ex_get_solutions`. Offline autotuning ([`tune_rocblas.cpp`](tune_rocblas.cpp) -> [`rocblas_tuned_gfx1100.tsv`](rocblas_tuned_gfx1100.tsv)) validated **44** hot Qwen4 shapes across `N = 512, 256, 128, 64` (`1.09×–4.88×` per-shape, `max_err < 4.3e-2` FP16 / `< 1.13e-6` BF16).
+   - `llama-bench` (`-ub 512`, `pp2048 @ d=0`, `r=5`): `3,507.19 ± 32.40 ->` **`3,638.21 ± 39.29 t/s`** (**`+131.0 t/s`, `+3.74%`**; peak `3,644.84 t/s`), `PARITY_EXACT`.
+4. **Strata `QSAROWS` (`GGML_RDNA3_QSA_ROWS=1`, `4336253`):** Register-resident 4-head QSA scorer (`lightning_indexer_kernel_qsa_rows`, `NQ=1..4`) in `lightning-indexer.cu`: keeps all `4` heads of `NQ` queries in registers, reads `K` once across `NQ` verification queries, and uses Strata's 6-shuffle 4-head Wave32 reduction.
+   - `llama-bench`: `tg64 @ d=58150` `76.24 ± 0.56 ->` **`77.48 ± 0.29 t/s`** (**`+1.24 t/s`, `+1.63%`**), `tg64 @ d=121150` `71.94 ->` **`72.09 t/s`**, `PARITY_EXACT`.
 
 ### 4.2 Rejected
 - **`GGML_RDNA3_ROCBLAS_F32_OUT=1` (`ggml-cuda.cu`):** Direct `CUDA_R_32F` output on `ggml_cuda_mul_mat_cublas_impl<GGML_TYPE_F16>` regressed `pp2048` by **`-27.7%`** (`3,548.82 -> 2,565.72 t/s`, `tg64` `86.61 -> 84.89 t/s`) due to slower `gfx1100` Tensile `F16->F32` kernels vs `F16->F16` + `convert_unary_cont_vec4`. Reverted.
