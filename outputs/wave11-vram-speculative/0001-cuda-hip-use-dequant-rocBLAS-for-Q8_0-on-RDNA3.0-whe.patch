@@ -1,0 +1,26 @@
+From 5691209207720fd0680a5b942c0ff46bdb6258a0 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Fri, 4 Dec 2026 14:12:46 -0300
+Subject: [PATCH] cuda/hip: use dequant + rocBLAS for Q8_0 on RDNA3.0 when ne11
+ > 64
+
+---
+ ggml/src/ggml-cuda/mmq.cu | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/ggml/src/ggml-cuda/mmq.cu b/ggml/src/ggml-cuda/mmq.cu
+index e58c2fc..b7f6240 100644
+--- a/ggml/src/ggml-cuda/mmq.cu
++++ b/ggml/src/ggml-cuda/mmq.cu
+@@ -503,6 +503,8 @@ bool ggml_cuda_should_use_mmq(enum ggml_type type, int cc, int64_t ne11, int64_t
+                     return ne11 <= 128;
+                 case GGML_TYPE_Q6_K:
+                     return ne11 <= (GGML_CUDA_CC_IS_RDNA3_0(cc) ? 128 : 256);
++                case GGML_TYPE_Q8_0:
++                    return !GGML_CUDA_CC_IS_RDNA3_0(cc) || ne11 <= 64;
+                 case GGML_TYPE_IQ2_XS:
+                 case GGML_TYPE_IQ2_S:
+                     return GGML_CUDA_CC_IS_RDNA3_5(cc) || GGML_CUDA_CC_IS_RDNA4_M(cc) || ne11 <= 128;
+-- 
+2.56.1
+
