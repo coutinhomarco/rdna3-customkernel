@@ -1,0 +1,283 @@
+diff --git a/ggml/src/ggml-hip/rdna3/decode-v7.cuh b/ggml/src/ggml-hip/rdna3/decode-v7.cuh
+index 9b898f0d1..7a7d7add7 100644
+--- a/ggml/src/ggml-hip/rdna3/decode-v7.cuh
++++ b/ggml/src/ggml-hip/rdna3/decode-v7.cuh
+@@ -12,7 +12,7 @@ __device__ inline H load_h_nt(const void *src) {
+     H h; __builtin_memcpy(&h, &a, 2); return h;
+ }
+ 
+-template <int pf_mode, bool fast_exp2, bool nt_kv = false>
++template <int pf_mode, bool fast_exp2, bool nt_kv = false, int vskip_log2 = 0>
+ __global__ __launch_bounds__(512)
+ #if defined(__gfx1100__)
+ __attribute__((amdgpu_waves_per_eu(12, 12)))
+@@ -25,6 +25,7 @@ void attention_v7_d4(RdnaAttention in, float *__restrict__ partial, float *__res
+     __shared__ H prob[Q][tile + 8];                  //  2,560 B (stride 40 halves = 0-conflict quarter-wave H16)
+     __shared__ float old_weight[Q];                  //    128 B
+     __shared__ unsigned mask_nonzero;                //      4 B
++    __shared__ unsigned tile_needed;                 //      4 B
+ 
+     const int tid = threadIdx.x, wave = tid / 32, lane = tid % 32, col = lane % 16;
+     const int split = blockIdx.y, kvhead = blockIdx.x % 4, group = blockIdx.x / 4, splits = gridDim.y;
+@@ -65,6 +66,7 @@ void attention_v7_d4(RdnaAttention in, float *__restrict__ partial, float *__res
+ 
+     const float sc_eff = fast_exp2 ? (in.scale * 1.4426950408889634f) : in.scale;
+     float local_max[2] = {-INFINITY, -INFINITY}, local_sum[2] = {0.f, 0.f};
++    float sink_max[2] = {-INFINITY, -INFINITY};
+     F8 acc[2]{};
+ 
+     const int kt0 = tid / 32, kblk0 = (tid % 32) / 4, kj0 = (tid % 4) * 4;
+@@ -142,7 +144,99 @@ void attention_v7_d4(RdnaAttention in, float *__restrict__ partial, float *__res
+     __syncthreads();
+     const bool clear_split = (mask_nonzero == 0);
+ 
++    if constexpr (vskip_log2 > 0) {
++        if (split > 0 && n >= 64) {
++            issue_k(0);
++            commit_k();
++            __syncthreads();
++            {
++                F8 dot{};
++#pragma unroll
++                for (int f = 0; f < 4; ++f)
++                    dot = mma(load<H16>(values + (qk_piece * 16 + col) * stride + qk_d0 + f * 16), qr[f], dot);
++#pragma unroll
++                for (int j = 0; j < 8; ++j)
++                    scores[qk_ds][qk_g * 16 + col][qk_piece * 16 + 2 * j + (lane >> 4)] = dot[j];
++            }
++            __syncthreads();
++#pragma unroll
++            for (int r = 0; r < 2; ++r) {
++                int h = r * waves + wave, qi = (group * Q + h) / sharing;
++                float dot_sum = (scores[0][h][lane] + scores[1][h][lane]) + (scores[2][h][lane] + scores[3][h][lane]);
++                float s = -INFINITY;
++                if (qi < nq) {
++                    float bias = in.mask ? float(in.mask[size_t(qi) * in.mask_stride + lane]) : 0.f;
++                    if constexpr (fast_exp2)
++                        bias = (bias == 0.f) ? 0.f : (isfinite(bias) ? bias * 1.4426950408889634f : -INFINITY);
++                    s = dot_sum * sc_eff + bias;
++                }
++                sink_max[r] = score_reduce<true>(s);
++            }
++            __syncthreads();
++        }
++    }
++
+     for (int start = first; start < end; start += tile) {
++        if constexpr (vskip_log2 > 0) {
++            if (tid == 0) tile_needed = 0;
++            issue_k(start);
++            commit_k();
++            __syncthreads();
++            {
++                F8 dot{};
++#pragma unroll
++                for (int f = 0; f < 4; ++f)
++                    dot = mma(load<H16>(values + (qk_piece * 16 + col) * stride + qk_d0 + f * 16), qr[f], dot);
++#pragma unroll
++                for (int j = 0; j < 8; ++j)
++                    scores[qk_ds][qk_g * 16 + col][qk_piece * 16 + 2 * j + (lane >> 4)] = dot[j];
++            }
++            __syncthreads();
++
++            float s_arr[2];
++#pragma unroll
++            for (int r = 0; r < 2; ++r) {
++                int h = r * waves + wave, qi = (group * Q + h) / sharing;
++                float dot_sum = (scores[0][h][lane] + scores[1][h][lane]) + (scores[2][h][lane] + scores[3][h][lane]);
++                float s;
++                if (clear_split && start + tile <= n && qi < nq) {
++                    s = dot_sum * sc_eff;
++                } else {
++                    float bias = -INFINITY;
++                    if (start + lane < n && qi < nq)
++                        bias = in.mask ? float(in.mask[size_t(qi) * in.mask_stride + start + lane])
++                                       : (start + lane <= n - nq + qi ? 0.f : -INFINITY);
++                    if constexpr (fast_exp2)
++                        bias = (bias == 0.f) ? 0.f : (isfinite(bias) ? bias * 1.4426950408889634f : -INFINITY);
++                    s = dot_sum * sc_eff + bias;
++                }
++                s_arr[r] = s;
++                float tile_mx = score_reduce<true>(s);
++                if (qi < nq && tile_mx >= fmaxf(local_max[r], sink_max[r]) - float(vskip_log2)) {
++                    if (lane == 0) atomicOr(&tile_needed, 1u);
++                }
++            }
++            __syncthreads();
++            if (tile_needed == 0) continue;
++
++            issue_v(start);
++#pragma unroll
++            for (int r = 0; r < 2; ++r) {
++                int h = r * waves + wave;
++                float s = s_arr[r];
++                float previous = local_max[r];
++                float mx = score_reduce<true>(fmaxf(previous, s));
++                float factor = isfinite(mx) ? (fast_exp2 ? exp2f(previous - mx) : expf(previous - mx)) : 0.0f;
++                float p      = isfinite(mx) ? (fast_exp2 ? exp2f(s - mx)        : expf(s - mx))        : 0.0f;
++                prob[h][lane] = H(p);
++                float sum = score_reduce<false>(p);
++                local_max[r] = mx;
++                local_sum[r] = local_sum[r] * factor + sum;
++                if (lane == 0) old_weight[h] = factor;
++            }
++            commit_v();
++            __syncthreads();
++        } else {
+         if constexpr (pf_mode < 2) issue_k(start);
+         commit_k();
+         if constexpr (pf_mode >= 1) issue_v(start);
+@@ -192,6 +286,7 @@ void attention_v7_d4(RdnaAttention in, float *__restrict__ partial, float *__res
+             if (start + tile < end) issue_k(start + tile);
+         }
+         __syncthreads();
++        }
+ 
+ #pragma unroll
+         for (int b = 0; b < 2; ++b) {
+diff --git a/ggml/src/ggml-hip/rdna3/decode.hip b/ggml/src/ggml-hip/rdna3/decode.hip
+index bb42335e0..8ea2cc140 100644
+--- a/ggml/src/ggml-hip/rdna3/decode.hip
++++ b/ggml/src/ggml-hip/rdna3/decode.hip
+@@ -296,6 +296,8 @@ void launch(RdnaAttention in, float *partial, float *stats, int splits, int repe
+         if (v7 == 3) { attention_v7_d4<2, true,  false><<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
+         if (v7 == 4) { attention_v7_exact              <<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
+         if (v7 == 5) { attention_v7_d4<0, true,  true ><<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
++        if (v7 == 6) { attention_v7_d4<0, true,  true, 20><<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
++        if (v7 == 7) { attention_v7_d4<0, true,  true, 14><<<grid, 512, 0, stream>>>(in, partial, stats, repeats); return; }
+     }
+     static const bool tuned = [] {
+         const char *v = std::getenv("GGML_RDNA3_SCORE");
+diff --git a/ggml/src/ggml-hip/rdna3/native.hpp b/ggml/src/ggml-hip/rdna3/native.hpp
+index f80ae3169..f8987d081 100644
+--- a/ggml/src/ggml-hip/rdna3/native.hpp
++++ b/ggml/src/ggml-hip/rdna3/native.hpp
+@@ -40,7 +40,7 @@ inline int rdna_tiles_per_split(int nq) {
+         const char *value = std::getenv("GGML_RDNA3_ATTN_V7");
+         return value ? std::atoi(value) : 0;
+     }();
+-    return v7 == 5 ? 20 : 16;
++    return v7 >= 5 ? 20 : 16;
+ }
+ inline int rdna_split_count(int n, int nq) {
+     if (nq >= rdna_prefill_min_nq()) {
+diff --git a/src/models/dflash.cpp b/src/models/dflash.cpp
+index 98a8d1d9a..99fc6871a 100644
+--- a/src/models/dflash.cpp
++++ b/src/models/dflash.cpp
+@@ -479,7 +479,20 @@ ggml_tensor * llama_model_dflash::graph_base::build_layers(ggml_tensor * inp_tok
+ }
+ 
+ ggml_tensor * llama_model_dflash::graph_base::build_logits(ggml_tensor * cur) {
+-    const auto [output, output_s] = get_lm_head(*this, model);
++    auto [output, output_s] = get_lm_head(*this, model);
++    static const int64_t vocab_trim = []() -> int64_t {
++        const char * env = std::getenv("LLAMA_DFLASH_VOCAB_TRIM");
++        return env ? std::atoll(env) : 0;
++    }();
++    if (vocab_trim > 0 && vocab_trim < output->ne[1] && !model.d2t && model.dflash_selector_hidden && this->n_outputs == 0) {
++        const int64_t n_trim = (vocab_trim / 16) * 16;
++        if (n_trim >= hparams.dflash_selector_top_k) {
++            if (output_s && output_s->ne[1] == output->ne[1]) {
++                output_s = ggml_view_2d(ctx0, output_s, output_s->ne[0], n_trim, output_s->nb[1], 0);
++            }
++            output = ggml_view_2d(ctx0, output, output->ne[0], n_trim, output->nb[1], 0);
++        }
++    }
+     cur = build_lora_mm(output, cur, output_s);
+ 
+     // DFlash2 feeds these logits to the selector, so they need the target's output
+diff --git a/src/models/dflash2.cpp b/src/models/dflash2.cpp
+index b384d9527..2945f237d 100644
+--- a/src/models/dflash2.cpp
++++ b/src/models/dflash2.cpp
+@@ -129,7 +129,7 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     const int64_t rank     = hparams.dflash_selector_rank;
+     const int64_t n_blocks = g.ubatch.n_seqs_unq;
+     GGML_ASSERT(n_blocks > 0 && n_tokens % n_blocks == 0);
+-    GGML_ASSERT(res->t_logits->ne[1] == n_tokens);
++    GGML_ASSERT(res->t_logits->ne[1] == n_tokens || res->t_logits->ne[1] == n_tokens - n_blocks);
+     if (!tokens) {
+         return;
+     }
+@@ -137,26 +137,30 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     const int64_t tokens_per_block = n_tokens / n_blocks;
+     const int64_t block_size = std::min<int64_t>(tokens_per_block, hparams.dflash_block_size);
+     const int64_t row_used   = top_k + top_k * top_k;
++    const bool    skipped_anchor = (res->t_logits->ne[1] == (tokens_per_block - 1) * n_blocks);
++    const int64_t logits_tokens  = res->t_logits->ne[1];
++    const int64_t logits_per_blk = skipped_anchor ? (tokens_per_block - 1) : tokens_per_block;
+ 
+     ggml_tensor * candidates  = ggml_top_k(ctx0, res->t_logits, top_k);
+-    ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], n_tokens);
++    ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], logits_tokens);
+     ggml_tensor * unary       = ggml_reshape_2d(ctx0,
+-            ggml_get_rows(ctx0, logits_rows, candidates), top_k, n_tokens);
++            ggml_get_rows(ctx0, logits_rows, candidates), top_k, logits_tokens);
+     ggml_tensor * gate        = g.build_lora_mm(model.dflash_selector_hidden, res->t_embd);
+ 
+     // Everything below indexes [.., tokens_per_block, n_blocks]: the block
+     // position varies fastest, sequences are the outer dimension.
+-    ggml_tensor * cand_blk  = ggml_reshape_3d(ctx0, candidates, top_k, tokens_per_block, n_blocks);
+-    ggml_tensor * unary_blk = ggml_reshape_3d(ctx0, unary,      top_k, tokens_per_block, n_blocks);
++    ggml_tensor * cand_blk  = ggml_reshape_3d(ctx0, candidates, top_k, logits_per_blk,   n_blocks);
++    ggml_tensor * unary_blk = ggml_reshape_3d(ctx0, unary,      top_k, logits_per_blk,   n_blocks);
+     ggml_tensor * gate_blk  = ggml_reshape_3d(ctx0, gate,       rank,  tokens_per_block, n_blocks);
+ 
+     // a position's score reads only the candidate sets at pos-1 and pos, so a run
+     // of positions has no internal dependency and scores in one batched matmul
+     auto score_run = [&](int64_t beg_pos, int64_t n_pos, ggml_tensor * pred_ids) {
++        const int64_t logit_beg = skipped_anchor ? (beg_pos - 1) : beg_pos;
+         ggml_tensor * cand_run = ggml_cont(ctx0, ggml_view_3d(ctx0, cand_blk, top_k, n_pos, n_blocks,
+-                    cand_blk->nb[1], cand_blk->nb[2], beg_pos * cand_blk->nb[1]));
++                    cand_blk->nb[1], cand_blk->nb[2], logit_beg * cand_blk->nb[1]));
+         ggml_tensor * unary_run = ggml_cont(ctx0, ggml_view_3d(ctx0, unary_blk, top_k, n_pos, n_blocks,
+-                    unary_blk->nb[1], unary_blk->nb[2], beg_pos * unary_blk->nb[1]));
++                    unary_blk->nb[1], unary_blk->nb[2], logit_beg * unary_blk->nb[1]));
+         ggml_tensor * gate_run = ggml_cont(ctx0, ggml_view_3d(ctx0, gate_blk, rank, n_pos, n_blocks,
+                     gate_blk->nb[1], gate_blk->nb[2], beg_pos * gate_blk->nb[1]));
+ 
+@@ -195,9 +199,10 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+         packed = ggml_concat(ctx0, packed, score_run(1, 1, anchor_ids), 1);
+     }
+     if (block_size > 2) {
++        const size_t prev_off = skipped_anchor ? 0 : cand_blk->nb[1];
+         ggml_tensor * prev_ids = ggml_reshape_1d(ctx0,
+                 ggml_cont(ctx0, ggml_view_3d(ctx0, cand_blk, top_k, block_size - 2, n_blocks,
+-                        cand_blk->nb[1], cand_blk->nb[2], cand_blk->nb[1])),
++                        cand_blk->nb[1], cand_blk->nb[2], prev_off)),
+                 top_k * (block_size - 2) * n_blocks);
+         packed = ggml_concat(ctx0, packed, score_run(2, block_size - 2, prev_ids), 1);
+     }
+@@ -218,7 +223,18 @@ llama_model_dflash::graph_dflash2::graph_dflash2(const llm_graph_params & params
+     ggml_tensor * inp_tokens = build_inp_tokens();
+     ggml_tensor * cur        = build_layers(inp_tokens);
+ 
++    static const bool skip_anchor = []() -> bool {
++        const char * env = std::getenv("LLAMA_DFLASH_SKIP_ANCHOR");
++        return !env || std::atoi(env) != 0;
++    }();
++    if (skip_anchor && this->n_outputs == 0 && ubatch.n_seqs_unq == 1 && n_tokens > 1) {
++        cur = ggml_view_2d(ctx0, cur, cur->ne[0], n_tokens - 1, cur->nb[1], cur->nb[1]);
++    }
++
+     build_logits(cur);
+ 
+     build_dflash2_selector(*this, model, inp_tokens);
++    if (this->n_outputs == 0) {
++        res->t_logits = nullptr;
++    }
+ }
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index e37661a9a..fb1e1e1d5 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -4902,7 +4902,7 @@ private:
+                     accepted = server_sample_and_accept_synth(
+                             slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft,
+                             synth_probs, slot.spec_synth_rng, slot.spec_is_replay);
+-                } else if (slot.spec_is_replay && slot.use_spec_rejection()) {
++                } else if (slot.spec_is_replay) {
+                     accepted = server_accept_replay(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft);
+                 } else if (use_rejection) {
+                     accepted = common_sampler_sample_and_accept_n_rejection(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, slot.spec_draft_q);

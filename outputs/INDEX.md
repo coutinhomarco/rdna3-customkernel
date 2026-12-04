@@ -2,10 +2,9 @@
 
 Every folder contains a README with method, raw measurements and (usually) the patch against upstream llama.cpp
 `e6d624b9a`. **The patches in older folders are historical and are all superseded by**
-[`patches/rdna3-gfx1100-waves1-9-over-upstream-e6d624b9a.patch`](../patches/rdna3-gfx1100-waves1-9-over-upstream-e6d624b9a.patch).
-Prebuilt `*.tar.zst` runtimes (`rdna3-decode-v*`, `context-tuned*`, `draft-width-runtime`) are old snapshots kept
-for reproducibility of the early write-ups; **prefer building from the patch** (they were built against one specific
-ROCm install and distro).
+[`patches/rdna3-gfx1100-waves1-10-over-upstream-e6d624b9a.patch`](../patches/rdna3-gfx1100-waves1-10-over-upstream-e6d624b9a.patch).
+Old prebuilt `*.tar.zst` runtimes (`rdna3-decode-v*`, `context-tuned*`, `draft-width-runtime`) and `libggml-vulkan.so.1`
+were removed from the working tree (-194 MB); **build from the patches** instead (they are still in git history if needed).
 
 > Experiments before Wave 1 are summarised, with what was adopted vs rejected, in [docs/EARLY_EXPERIMENTS.md](../docs/EARLY_EXPERIMENTS.md).
 
@@ -17,8 +16,10 @@ ROCm install and distro).
 | [wave6-matvec](wave6-matvec/README.md) | Decode-once quantized MatVecs, inline Q8KPanel32; stock-vs-Wave-6 tables |
 | [wave7-attention](wave7-attention/README.md) | Zero-LDS 16-wave decode attention, partial-tile prefill |
 | [wave8a-fusions](wave8a-fusions/README.md) | IQ3_S LDS+panel, SwiGLU for 57/64 layers, GDN scan |
-| [wave8b-fusions](wave8b-fusions/README.md) | Mixed SwiGLU, `dot_v8`, NT attention loads — **current best build** |
+| [wave8b-fusions](wave8b-fusions/README.md) | Mixed SwiGLU, `dot_v8`, NT attention loads (Waves 1–9 best) |
 | [wave9-wide-draft](wave9-wide-draft/README.md) | `cols = 7 \| 8` kernels and the case for `n_max = 4` |
+| [wave10-vskip-vocabtrim](wave10-vskip-vocabtrim/README.md) | Zero-V-load tile skipping (`ATTN_V7=6/7`), DFlash2 `VocabTrim`, anchor skip, `ngram-mod` hybrid, PR #33373 |
+| [inkling2-mini](inkling2-mini/README.md) | Inkling-2-Mini (`inkling2_loop` + `dspark`) port, Waves 1–9 over upstream `441d04598` (+17.7% copy) |
 | [qwen4-35b-a3b](qwen4-35b-a3b/README.md) | Qwen4-35B-A3B (`qwen4exp`) port, Waves 1–6 over upstream `59b7165` (+17.9% tg64, 101.6 t/s 32K MTP) |
 
 ## Decode attention & prefill
@@ -55,6 +56,7 @@ ROCm install and distro).
 |---|---|
 | [answer-quality](answer-quality/README.md) | Coding / held-out / thinking answer suites at 64K and 128K |
 | [gpu-profile](gpu-profile/README.md) | Event-trace tooling and per-version kernel breakdowns |
+| [runtime-speculative-optimization](runtime-speculative-optimization/README.md) | Graph-enabled cycle profiling (Exp A), `--backend-sampling` (Exp B-lite), Grouped NVFP4 MoE (Exp E), Piecewise Graphs (Exp F), [external research matrix](runtime-speculative-optimization/external-research-matrix.md), and [rejected experiments](runtime-speculative-optimization/rejected-experiments.md) |
 | [hardware-tuning](hardware-tuning/README.md) | Power cap, memory clock, undervolt vs speed and tokens/joule |
 | [vllm-octave](vllm-octave/README.md) | vLLM comparison |
 | [context-tuned](context-tuned/README.md), [context-tuned-v2](context-tuned-v2/README.md) | Early combined builds and serving measurements |

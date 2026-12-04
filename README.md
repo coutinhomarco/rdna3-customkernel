@@ -1,121 +1,151 @@
 # rdna3-customkernel
 
-**Faster LLM inference on AMD RDNA3 (`gfx1100`) — custom HIP kernels for llama.cpp, tuned and measured on a Radeon RX 7900 XT (20 GB).**
+**High-throughput LLM inference on AMD RDNA3 (`gfx1100`) — custom HIP kernels, speculative execution, and runtime profiling for `llama.cpp`, tuned and validated on a Radeon RX 7900 XT (20 GB).**
 
-This repository is an open lab notebook: patches against upstream [llama.cpp](https://github.com/ggml-org/llama.cpp),
-every benchmark's raw data, GPU profiles, failed experiments, and the reasoning behind each kernel. If you own a
-7900-series card and want to run a ~27 B model with speculative decoding at 64K–128K context, or you just want to
-learn what actually moves the needle on RDNA3, start here.
+This repository is a reproducible engineering lab notebook containing upstream-ready `llama.cpp` patches, raw benchmark suites, HIP Graph-enabled cycle profiles, negative results, and the hardware reasoning behind every kernel. If you run ~27B–30B models with speculative decoding at 64K–128K context on a 7900-series GPU — or want to understand what actually limits RDNA3 inference throughput — start here.
 
-> **Status:** research code, one model family, one GPU model. The headline build is reproducible and bit-exact in
-> strict mode, but it is *not* a general-purpose llama.cpp fork. See [Scope & limitations](#scope--limitations).
+> **Status:** Research-grade patches targeting `gfx1100` on top of upstream [`llama.cpp`](https://github.com/ggml-org/llama.cpp) (`e6d624b9a`). All custom kernels are opt-in via `GGML_RDNA3_*` environment variables, and strict mode preserves bit-exact parity with stock kernels. See [Scope & limitations](#scope--limitations).
 
-## Results at a glance
+---
 
-Workload: `Qwen3.8-27B UD-IQ4_XS` + `DFlash2 Q4_K_M` draft (speculative decoding, `n_max = 4`), KV cache `K=q5_0 / V=q4_0`,
-greedy decoding, HIP Graphs, RX 7900 XT, ROCm 7.2.4. Baseline = **untouched** upstream llama.cpp `e6d624b9a`.
+## Executive Summary & Benchmarks
 
-**128K context (123,324-token prompt, `-ub 256`, 18.7 GiB peak VRAM)**
+All measurements were collected on an **AMD Radeon RX 7900 XT** (20 GB VRAM, 253 W power profile, 84 CUs, Wave32, 756.9 GB/s measured shader read roof) on Linux with **ROCm/HIP 7.x** and **HIP Graphs enabled**.
 
-| Metric | Stock Vulkan | Stock HIP | **This repo (Wave 8B)** | vs Vulkan | vs HIP |
+### 1. Qwen3.8-27B vs. Stock Upstream (`e6d624b9a`) at 128K Context
+Workload: `Qwen3.8-27B-UD-IQ4_XS` + `DFlash2-Q4_K_M` (`n_max = 4`), KV cache `K=q5_0 / V=q4_0`, greedy decoding (`temp=0, top_k=1`), `123,324`-token prompt, `-ub 256`, `18.7 GiB` peak VRAM (strict bit-exact Wave 8B):
+
+| Metric | Stock Vulkan | Stock HIP | **Wave 8B (Strict)** | vs. Vulkan | vs. HIP |
 |---|---:|---:|---:|---:|---:|
-| Cold prefill (tok/s) | 329 | 429 | **≈ 620** | 1.9× | 1.4× |
-| Decode, coding (tok/s) | 44.4 | 33.8 | **77.2** | 1.7× | 2.3× |
-| Decode, exact copy (tok/s) | 57.6 | 50.2 | **108.4** | 1.9× | 2.2× |
+| Cold prefill (`tok/s`) | 329 | 429 | **≈ 620** | 1.9× | 1.4× |
+| Decode, coding (`tok/s`) | 44.4 | 33.8 | **77.2** | 1.7× | 2.3× |
+| Decode, exact copy (`tok/s`) | 57.6 | 50.2 | **108.4** | 1.9× | 2.2× |
 
-**Smaller windows (same hardware, same stack)** — decode tok/s, strict-exact build
+---
 
-| Context | Coding | Exact copy |
-|---|---:|---:|
-| 10K | 96.3 | 131.5 |
-| 64K | 82.9 | 94.3 |
-| 128K | 77.2 | 108.4 |
+### 2. Qwen3.8-27B: Wave 8B → Wave 10 at Actual Cached Context Depths (64K & 128K)
+Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/tools/bench_full_suite.py) (`ATTN_V7=7`, `LLAMA_DFLASH_VOCAB_TRIM=98304`, `LLAMA_DFLASH_SKIP_ANCHOR=1`, `--spec-type ngram-mod,draft-dflash`, greedy `temp=0, top_k=1`):
+- **64K**: `cache_n = 58,500`, `-ub 512`, `18.21 GiB` peak VRAM
+- **128K**: `cache_n = 120,900`, `-ub 256`, `19.32 GiB` peak VRAM
 
-Outputs are **bit-identical** to the unpatched kernels in strict mode (identical SHA-256 of 384 greedy tokens at
-10K / 64K / 128K across coding and copy workloads; 128/128 tokens with `max|Δlogprob| = 0`).
-Full tables, methodology and raw JSON: [Optimization history](docs/OPTIMIZATION_HISTORY.md) · [Before the waves](docs/EARLY_EXPERIMENTS.md) ·
-[Benchmarking](docs/BENCHMARKING.md) · [Wave 6 stock-vs-patched](outputs/wave6-matvec/README.md#cumulative-gain-from-pure-stock-upstream-llamacpp-e6d624b9a-zero-custom-kernels) ·
-[Wave 8B](outputs/wave8b-fusions/README.md) ·
-[Qwen4-35B-A3B port](outputs/qwen4-35b-a3b/README.md) (77.77 t/s tg64, +17.9% / 101.6 t/s 32K MTP).
+| Metric | Wave 8B (64K) | **Wave 10 (64K)** | 64K Delta | Wave 8B (128K) | **Wave 10 (128K)** | 128K Delta |
+|---|---:|---:|---:|---:|---:|---:|
+| **Coding (`tok/s`)** | 82.03 | **119.85** | **+46.1%** | 69.17 | **103.70** *(cold 96.92)* | **+49.9%** *(+40.1% cold)* |
+| **Reasoning (`tok/s`)** | 48.11 | **49.10** | **+2.1%** | 43.53 | **43.99** | **+1.1%** |
+| **Prose (`tok/s`)** | 66.00 | **80.02** *(cold 76.83)* | **+21.2%** | 53.85 | **68.52** *(cold 60.79)* | **+27.2%** |
+| **Incremental Prefill (`tok/s`)** | 581.69 | **596.26** | **+2.5%** | 429.30 | **429.72** | +0.1% |
+| **Coding Draft Acceptance** | 58.0% | **83.7%** | **+25.7 pp** | 54.7% | **85.6%** | **+30.9 pp** |
+| **Peak VRAM (`GiB`)** | 18.21 | **18.21** | 0.00 | 19.32 | **19.32** | 0.00 |
+| **Coding Efficiency (`tok/J`)** | 0.413 | **0.564** | **+36.6%** | 0.318 | **0.480** | **+50.9%** |
 
-## What's in the box
+> **Strict bit-exact mode:** Setting `GGML_RDNA3_ATTN_V7=5` with `VocabTrim=98304`, `AnchorSkip=1`, and `ngram-mod` preserves 100% bit-exact SHA-256 parity with unpatched kernels (`93.54` coding / `142.60` copy on `quick-bench.py`, and `163.38` copy with `ngram-mod`). `ATTN_V7=7` enables Zero-V-Load tile skipping ($2^{-14}$ threshold) for the additional long-context speedup above.
 
-- **One patch** that applies to upstream llama.cpp `e6d624b9a`: [`patches/rdna3-gfx1100-waves1-9-over-upstream-e6d624b9a.patch`](patches/rdna3-gfx1100-waves1-9-over-upstream-e6d624b9a.patch)
-  (43 files, ≈ 7.5 k lines: ~20 fusion/MatVec/attention kernels, all behind opt-in `GGML_RDNA3_*` env flags).
-- **Build, launch and benchmark scripts** in [`scripts/`](scripts/).
-- **Documentation** in [`docs/`](docs/) — architecture, flag reference, optimization history, RDNA3 lessons, benchmarking
-  methodology, troubleshooting.
-- **~45 experiments** with raw data in [`outputs/`](outputs/INDEX.md): the pre-wave Vulkan→HIP groundwork and its rejected
-  ideas ([`docs/EARLY_EXPERIMENTS.md`](docs/EARLY_EXPERIMENTS.md)), the Wave 1–9 kernel work, prefill and decode attention,
-  IQ4_XS layouts, adaptive draft width, vLLM comparison, power/clock/undervolt study.
+---
 
-## Quick start
+### 3. Inkling-2-Mini (`UD-Q3_K_XL`, `inkling2_loop` NVFP4 MoE + `dspark`)
+64K-configured speculative decoding (`n_max = 4`, greedy `temp=0, top_k=1`):
 
-Requirements: AMD RX 7900 XTX/XT (`gfx1100`), Linux, **ROCm/HIP 7.x** (`/opt/rocm`), CMake, git, a C++ toolchain,
-`jemalloc` (recommended), and your own GGUF files for the target model and its DFlash2 draft.
+| Configuration | Exact Copy (`tok/s`) | Coding (`tok/s`) | Notes |
+|---|---:|---:|---|
+| **Stock Baseline** | 133.91 | 104.25 | Upstream `441d04598` |
+| **Wave 9** | 157.63 *(+17.7%)* | 104.32 | Custom NVFP4 / attention kernels |
+| **Wave 9 + `ngram-mod,draft-dflash`** | **185.35** *(+17.6% / +38.4% vs stock)* | **104.00** cold / **186.89** warm | 100% bit-exact (`n-match=8`) |
+
+Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Inkling-2-Mini](outputs/inkling2-mini/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
+
+---
+
+## Optimization Progression (Phase 0 – Wave 10)
+
+| Phase | Focus | Key Effect |
+|---|---|---|
+| **0 — Groundwork** | Vulkan → native HIP: Wave32 WMMA decode attention (`v1–v3.2`), tiled prefill, IQ4_XS panel + fused SwiGLU, shared rollback slots, adaptive draft width ([details](docs/EARLY_EXPERIMENTS.md)) | 64K coding 59.9 → 80.6 tok/s; 128K 44.8 → 72.7; 64K prefill 448 → 764 tok/s |
+| **Waves 1–5** | Graph-wide quantized activation cache, direct GDN state access (`−144 MB/step`), fused Add+RMS / GDN / conv / QK-norm / attention-out | +6–8% decode |
+| **Wave 6** | Decode-once `Q4_K`/`Q5_K`/`Q6_K`/`IQ3` MatVecs, coalesced `Q8KPanel32`, pipelined IQ4_XS `down_proj` (LM head at 93% of HBM peak) | +10–13% decode |
+| **Wave 7** | Zero-LDS 16-wave long-context decode attention, partial-tile prefill | −29…−37% attention time; +8% decode @ 128K |
+| **Wave 8A / 8B** | `IQ3_S` LDS grid, fused SwiGLU for 57/64 FFN layers, Wave32 GDN scan, vectorized `dot_v8`, non-temporal KV loads | +2–3% decode @ 128K (strict bit-exact baseline) |
+| **Wave 9** | `cols = 7 \| 8` kernels for DFlash2's native block | **Negative** — documented `n_max = 4` ridge point on 7900 XT |
+| **Wave 10** | Zero-V-Load tile skipping (`ATTN_V7=6/7`), DFlash2 `VocabTrim=98304` (2.36× faster draft head), Anchor-Column Skip, `ngram-mod,draft-dflash` chaining, PR #33373 replay fix, P0 VOPD compiler audit | **+46.1% @ 64K** / **+49.9% @ 128K** coding; **+16.6%** @ 60K isolated attention |
+
+---
+
+## Runtime & Speculative Profiling Findings
+
+We profiled production HIP Graph-enabled execution using a custom `LD_PRELOAD` interposer ([`graph_trace.cpp`](outputs/runtime-speculative-optimization/tools/graph_trace.cpp)) to quantify GPU active time vs. host/synchronization gaps, and tested three runtime/MoE hypotheses (full details in [outputs/runtime-speculative-optimization/](outputs/runtime-speculative-optimization/README.md)):
+
+- **Experiment A (HIP Graph-Enabled Cycle Profile)**:
+  - **Qwen3.8-27B (Wave 10 Coding)**: **88.6%** GPU active (`3,517.25 ms` across `1,186` graph launches), **11.4%** host/idle gap (`454.4 ms`, Amdahl ceiling **+12.9%**).
+  - **Inkling-2-Mini (Wave 9 Coding)**: **85.0%** GPU active (`3,322.35 ms` across `3,001` graph launches), **15.0%** host/idle gap (`588.1 ms`, Amdahl ceiling **+17.6%**).
+- **Experiment F (Piecewise HIP Graphs — Rejected / No-Go)**: Total `hipStreamBeginCapture` / `EndCapture` / `Instantiate` / `GraphExecUpdate` overhead is only **0.32%** of wall time on Qwen3.8-27B and **0.57%** on Inkling-2-Mini coding (`1.15%` on copy).
+- **Experiment B-lite (`--backend-sampling` — Rejected)**: Cuts `d2h_async` logit transfers by **49%–77%** (`716 → 168 MB` on Qwen3.8-27B, `992 → 506 MB` on Inkling-2-Mini), but GPU-side sampling kernels add **+105–112 ms** of GPU active time, leaving end-to-end throughput flat (`99.89 → 99.51` and `104.32 → 103.22 tok/s`).
+- **Experiment E (Inkling-2-Mini MoE Routing Overlap & Grouped NVFP4 v1)**: Measured `22.12 / 40` unique experts per verification step (`1.80×` theoretical weight reuse across 3,400 MoE calls). A dynamic `rpb=2` grouped NVFP4 prototype regressed **~4×** (`103.90 → 26.67 tok/s`) due to VGPR scratch spills from runtime-indexed `tmp[r][m]` arrays and was reverted; future attempts require compile-time specialized `M=2/3/4` bucket kernels.
+
+See [rejected-experiments.md](outputs/runtime-speculative-optimization/rejected-experiments.md) and [external-research-matrix.md](outputs/runtime-speculative-optimization/external-research-matrix.md) for the complete audit.
+
+---
+
+## Quick Start
+
+**Requirements:** AMD RX 7900 XT/XTX (`gfx1100`), Linux, **ROCm/HIP 7.x** (`/opt/rocm`), CMake, Git, C++ toolchain, `jemalloc` (recommended), and GGUF weights for the target model + draft model.
 
 ```bash
 git clone https://github.com/coutinhomarco/rdna3-customkernel && cd rdna3-customkernel
 
-# 1. clone upstream at the pinned commit, apply the patch, build llama-server for gfx1100
+# 1. Clone upstream llama.cpp (e6d624b9a), apply patch, and build llama-server for gfx1100
+#    (scripts/build.sh applies Waves 1-9 by default; apply patches/rdna3-gfx1100-waves1-10-over-upstream-e6d624b9a.patch for Wave 10)
 scripts/build.sh                     # -> ./llama.cpp-rdna3/build-hip/bin/llama-server
 
-# 2. serve (64K or 128K window; sets every GGML_RDNA3_* flag and the tuned -ub)
+# 2. Serve (64K or 128K window; sets GGML_RDNA3_* flags and tuned -ub)
 MODEL=/path/Qwen3.8-27B-UD-IQ4_XS.gguf \
 DRAFT=/path/Qwen3.8-27B-DFlash2-Q4_K_M.gguf \
-scripts/run-server.sh 128k           # or 64k;  EXACT=1 for strict bit-exact mode
+scripts/run-server.sh 128k           # or 64k; EXACT=1 for strict bit-exact mode
 
-# 3. measure decode speed / acceptance / output hash against the running server
+# 3. Benchmark decode throughput, draft acceptance, and output SHA-256
 python3 scripts/quick-bench.py
 ```
 
-The server exposes the normal llama.cpp HTTP API on `127.0.0.1:8080`. All custom kernels are opt-in; run the same
-binary without the `GGML_RDNA3_*` variables to get stock behaviour for an A/B comparison. Full flag list:
-[docs/ENV_FLAGS.md](docs/ENV_FLAGS.md).
-
-## How it got faster
-
-| Phase | Focus | Effect |
-|---|---|---|
-| **0 — before the waves** | Stock Vulkan → native HIP: wave32 WMMA decode attention (v1–v3.2), tiled prompt attention, IQ4_XS panel + fused SwiGLU, shared rollback slots, adaptive draft width — and ~12 rejected screens ([details](docs/EARLY_EXPERIMENTS.md)) | 64K coding 59.9 → 80.6 tok/s, 128K 44.8 → 72.7; prefill 64K 448 → 764 tok/s |
-| 1–5 | Graph-wide quantized-activation cache and fused Add+RMS / GDN / conv / QK-norm / attention-out kernels | +6–8 % decode |
-| 6 | Decode-once Q4_K/Q5_K/Q6_K/IQ3 MatVecs, coalesced `Q8KPanel32`, pipelined IQ4_XS `down_proj` (LM head at 93 % of HBM peak) | +10–13 % decode |
-| 7 | Zero-LDS 16-wave long-context decode attention, partial-tile prefill | −29…−37 % attention time, +8 % decode @128K |
-| 8A / 8B | IQ3_S LDS grid, SwiGLU fused for 57/64 FFN layers, Wave32 GDN scan, vectorized `dot_v8`, non-temporal KV loads | +2–3 % decode @128K |
-| 9 | Kernels for 7/8 columns (DFlash2's native block). Result: **negative** — `n_max = 4` is the optimum on a 7900 XT | documented ridge point |
-
-Kernel-level story (what each does, why, and what failed): [docs/RDNA3_LESSONS.md](docs/RDNA3_LESSONS.md) ·
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Repository map
-
+For **Wave 10** builds, add the Wave 10 runtime flags:
+```bash
+export GGML_RDNA3_ATTN_V7=7           # use 5 for strict 0-ULP bit-exact parity
+export LLAMA_DFLASH_VOCAB_TRIM=98304
+export LLAMA_DFLASH_SKIP_ANCHOR=1
+# llama-server args:
+# --spec-type ngram-mod,draft-dflash --spec-ngram-mod-n-match 8 --spec-ngram-mod-n-min 4 --spec-ngram-mod-n-max 4
 ```
-patches/       single upstream-ready patch (Waves 1–9)
+
+All custom kernels are opt-in; omit the `GGML_RDNA3_*` variables to run stock `llama.cpp` behavior for A/B testing. Full flag documentation: [docs/ENV_FLAGS.md](docs/ENV_FLAGS.md).
+
+---
+
+## Repository Map
+
+```text
+patches/       Consolidated patches over upstream llama.cpp e6d624b9a (Waves 1-9 and Waves 1-10)
 scripts/       build.sh · run-server.sh · quick-bench.py
 docs/          ARCHITECTURE · ENV_FLAGS · EARLY_EXPERIMENTS · OPTIMIZATION_HISTORY · RDNA3_LESSONS · BENCHMARKING · TROUBLESHOOTING · LEGACY_CHANGELOG
-outputs/       one folder per experiment: README, raw JSON/traces, incremental patches, harness scripts  (see outputs/INDEX.md)
-CONTRIBUTING.md   how to report results from other cards / send kernels
+outputs/       Per-experiment READMEs, raw benchmarks, traces, incremental patches, and tools (see outputs/INDEX.md)
+  ├── wave10-vskip-vocabtrim/             Wave 10 delta patch and Qwen3.8-27B 64K/128K results
+  ├── runtime-speculative-optimization/   Experiments A/B/E/F, external research matrix, rejected ledger, graph_trace.cpp
+  └── inkling2-mini/                      Inkling-2-Mini port and benchmarks
+CONTRIBUTING.md   Guidelines for reporting results from other cards or submitting kernels
 ```
 
-## Scope & limitations
+---
 
-- **Hardware**: developed on one XFX RX 7900 XT (20 GB, 253 W profile, ROCm 7.2.4, CachyOS). `gfx1100` siblings
-  (7900 XTX / GRE) should work but are untested; other architectures are not supported.
-- **Model**: kernels are shaped for Qwen3.8-27B (hybrid Gated-DeltaNet + attention, IQ4_XS/IQ3/Q4_K/Q5_K mix) with a
-  DFlash2 draft. They fall back to stock kernels on other shapes, so other models run — without the speed-up.
-- **Upstream**: pinned to llama.cpp `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`; the patch will need rebasing for newer trees.
-- **Numerics**: strict mode (`EXACT=1`) is bit-identical to the stock kernels on every tested workload. The default
-  fast mode changes FP32 summation order in two kernels (error ≈ 1e-7) and is within noise of strict mode on speed.
-- **Scripts in `outputs/`** contain absolute paths from the author's machine; treat them as templates.
-- Numbers depend on your prompt, acceptance rate, power profile and silicon; expect ±2 % run-to-run.
+## Scope & Limitations
 
-## Contributing & results from other cards
+- **Hardware:** Tuned and verified on an XFX RX 7900 XT (20 GB, 253 W profile, ROCm/HIP 7.x, CachyOS). Sibling `gfx1100` cards (7900 XTX / GRE) should work but are untested; other architectures are unsupported.
+- **Model Scope:** Kernels target Qwen3.8-27B (hybrid Gated-DeltaNet + attention, `IQ4_XS`/`IQ3`/`Q4_K`/`Q5_K` mix) with DFlash2, and Inkling-2-Mini (`inkling2_loop` NVFP4 MoE). Other tensor shapes automatically fall back to stock kernels.
+- **Upstream Base:** Pinned to `llama.cpp` `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`; rebasing is required for newer upstream trees.
+- **Numerical Modes:** Strict mode (`EXACT=1` / `ATTN_V7=5`) is bit-identical to stock kernels. Fast mode changes FP32 summation order in two kernels (`~1e-7` delta), and `ATTN_V7=7` skips attention tiles below $2^{-14}$ of the running max.
+- **Reproducibility:** Scripts under `outputs/` may reference workstation paths and should be treated as templates. Expect ~±2% run-to-run variance depending on silicon, power limits, and prompt cache state.
 
-Benchmarks from other 7000-series cards, ROCm versions and distros are the most useful contribution — see
-[CONTRIBUTING.md](CONTRIBUTING.md).
+---
 
-## Acknowledgements & license
+## Contributing
 
-Built on [llama.cpp / ggml](https://github.com/ggml-org/llama.cpp) (MIT). Draft model approach: DFlash2 block-diffusion
-speculative decoding. Repository contents are released under the [MIT License](LICENSE); model weights are not included
-and remain under their own licenses.
+Benchmarks from other RX 7000-series GPUs, ROCm releases, and Linux distributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Acknowledgements & License
+
+Built on [llama.cpp / ggml](https://github.com/ggml-org/llama.cpp) (MIT). Speculative drafting uses DFlash2 / DSpark block-diffusion draft models. Repository contents are released under the [MIT License](LICENSE); model weights are not included and remain under their respective licenses.
