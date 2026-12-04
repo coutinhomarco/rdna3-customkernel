@@ -66,3 +66,26 @@ Target: `/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/Qwen4-35B-A3
 
 - **`260 W` sweet spot:** `253 W` throttled `SCLK` when MCLK was raised to `1300 MHz`; `260 W` unlocked 100% of `282 W` performance with lower heat/power.
 - **`-ot token_embd.weight=ROCm0`:** Tested at `1300 MHz / 253 W` (`98.8` vs `98.9 t/s`) — neutral, so keeping `token_embd.weight` (`333 MiB`) on CPU/Host preserves VRAM headroom.
+
+## Long-Context Waves 1–3 (`UD-IQ3_S`, `1325 MHz` MCLK / `282 W`, `-60 mV`)
+
+Commits on `rdna3-qwen4-opt` (over `1f93e64`):
+- **LC Wave 1 (`10ac228`, `fattn-vec.cuh`):** Warp-level empty sparse-mask tile skip (`isfinite(maskh)` + `!any_nz` `V_row` skip) guarded by `k_VKQ_max > 2048`. Cuts `128K` `flash_attn_ext_vec` **15.8×** (`1,036.10 µs/call` -> `65.66 µs/call`).
+- **LC Wave 2 (`4734a75`, `fattn.cu`):** Enable `amd_wmma_available(cc)` for sparse `flash_attn_ext_f16` prefill on RDNA3, with `ncols1 * ncols2 < 16 || Q->ne[0] > 256` guard so `Q->ne[1] <= 4` falls back cleanly without hitting `NO_DEVICE_CODE`. Cuts `128K` `flash_attn_ext_f16` **5.4×** (`16.51 ms/call` -> `3.08 ms/call`).
+- **LC Wave 3 (`91b50ae`, `fattn.cu`):** Route small-batch (`Q->ne[1] <= 8`) sparse quantized KV attention (`K->ne[1] > 2048`, e.g. MTP speculative verification) to `fattn-vec` instead of dequantizing the full KV cache to F16 for dense MMA.
+
+### Populated Context Sweep (`llama-bench -ngl 99 -fa 1 -ctk q5_0 -ctv q4_0 -p 512 -n 64 -r 3`)
+
+| Populated Context | `pp512` (`1f93e64`) | `pp512` (**`91b50ae`**) | `pp512` Delta | `tg64` (`1f93e64`) | `tg64` (**`91b50ae`**) | `tg64` Delta |
+|---|---:|---:|---:|---:|---:|---:|
+| `d=4096` (4K) | `1,897.61 ± 19.37 t/s` | **`1,874.23 ± 22.43 t/s`** | `-1.2%` | `78.20 ± 0.65 t/s` | **`78.79 ± 0.57 t/s`** | `+0.8%` |
+| `d=16384` (16K) | `1,723.60 ± 9.03 t/s` | **`1,848.95 ± 5.85 t/s`** | `+7.3%` | `72.03 ± 0.69 t/s` | **`77.01 ± 1.02 t/s`** | `+6.9%` |
+| `d=32768` (32K) | `1,527.99 ± 9.12 t/s` | **`1,882.99 ± 5.54 t/s`** | `+23.2%` | `64.72 ± 0.52 t/s` | **`76.28 ± 0.78 t/s`** | `+17.9%` |
+| `d=58150` (64K) | `1,207.10 ± 4.78 t/s` | **`1,906.24 ± 10.94 t/s`** | **`+57.9%`** | `56.22 ± 0.19 t/s` | **`75.50 ± 0.70 t/s`** | **`+34.3%`** |
+| `d=121150` (128K) | `799.45 ± 5.98 t/s` | **`1,745.26 ± 28.31 t/s`** | **`+118.3% (2.18×)`** | `41.29 ± 0.10 t/s` | **`72.29 ± 0.72 t/s`** | **`+75.1%`** *(91.7% vs 4K)* |
+
+### Populated 57K (`-c 65536`) & Short-Context `64K + MTP` (`llama-cli --temp 0`)
+
+- **57K prompt + MTP (`--spec-type draft-mtp`):** `70.7 t/s` (LC Wave 2 `4734a75`, `Prompt: 2,560.5 t/s`) -> **`80.4 t/s`** (LC Wave 3 `91b50ae`, `Prompt: 2,562.8 t/s`, **+13.7%**; plain decode `--spec-type none`: `75.0 t/s`, `Prompt: 2,773.2 t/s`).
+- **Short-context `64K + MTP` (`91b50ae`):** Reasoning (`-n 128`): **`101.9 t/s`**; C++20 coding (`-n 192`): **`98.5 t/s`**.
+- **`128K` VRAM (`-c 131072 -ctk q5_0 -ctv q4_0 -fa on --lazy-mode auto -fit off`):** `18,292 MiB` self (**`1,728 MiB` free**) without MTP; `18,763 MiB` self (**`504 MiB` free**) with MTP.
