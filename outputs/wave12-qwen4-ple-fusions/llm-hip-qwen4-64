@@ -6,7 +6,8 @@ set -eu
 SERVER_DIR="${LLAMA_SERVER_DIR:-$HOME/Projects/llama.cpp-rocm/build/bin}"
 SERVER="$SERVER_DIR/llama-server"
 MODEL="${QWEN4_MODEL:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf}"
-DFLASH="${QWEN4_DFLASH:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf}"
+DFLASH_Q8="${QWEN4_DFLASH_Q8:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q8_0.gguf}"
+DFLASH_Q4="${QWEN4_DFLASH_Q4:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf}"
 MMPROJ="${QWEN4_MMPROJ:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/mmproj-F16.gguf}"
 MMPROJ_GPU="${QWEN4_MMPROJ_GPU:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/mmproj-Q8_0.gguf}"
 
@@ -71,6 +72,17 @@ export GGML_RDNA3_FUSE_SHGATE="${GGML_RDNA3_FUSE_SHGATE:-1}"
 export GGML_RDNA3_ROCBLAS_TUNE="${GGML_RDNA3_ROCBLAS_TUNE:-1}"
 export GGML_RDNA3_QSA_ROWS="${GGML_RDNA3_QSA_ROWS:-1}"
 export GGML_RDNA3_FUSE_MMQ_GLU="${GGML_RDNA3_FUSE_MMQ_GLU:-1}"
+
+# Select optimal DFlash2 quant from ILP/Knapsack study:
+# - 64K (no GPU vision): Q8_0 (wins all 5 ILP profiles & CVaR, 1,026 MiB free VRAM)
+# - 128K or GPU vision:  Q4_K_M (preserves 672+ MiB VRAM headroom with -ub 512)
+if [ -n "${QWEN4_DFLASH:-}" ]; then
+    DFLASH="$QWEN4_DFLASH"
+elif [ "$ctx_size" -lt 131072 ] && [ "$vision_gpu" = "0" ] && [ -f "$DFLASH_Q8" ]; then
+    DFLASH="$DFLASH_Q8"
+else
+    DFLASH="$DFLASH_Q4"
+fi
 
 if [ "$spec_mode" = "auto" ]; then
     if [ -f "$DFLASH" ]; then
