@@ -3,9 +3,8 @@
 Every folder contains a README with method, raw measurements and (usually) the patch against upstream llama.cpp
 `e6d624b9a`. **The patches in older folders are historical and are all superseded by**
 [`patches/rdna3-gfx1100-waves1-10-over-upstream-e6d624b9a.patch`](../patches/rdna3-gfx1100-waves1-10-over-upstream-e6d624b9a.patch).
-Prebuilt `*.tar.zst` runtimes (`rdna3-decode-v*`, `context-tuned*`, `draft-width-runtime`) are old snapshots kept
-for reproducibility of the early write-ups; **prefer building from the patch** (they were built against one specific
-ROCm install and distro).
+Old prebuilt `*.tar.zst` runtimes (`rdna3-decode-v*`, `context-tuned*`, `draft-width-runtime`) and `libggml-vulkan.so.1`
+were removed from the working tree (-194 MB); **build from the patches** instead (they are still in git history if needed).
 
 > Experiments before Wave 1 are summarised, with what was adopted vs rejected, in [docs/EARLY_EXPERIMENTS.md](../docs/EARLY_EXPERIMENTS.md).
 
