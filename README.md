@@ -51,7 +51,7 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 | **Wave 9** | 157.63 *(+17.7%)* | 104.32 | Custom NVFP4 / attention kernels |
 | **Wave 9 + `ngram-mod,draft-dflash`** | **185.35** *(+17.6% / +38.4% vs stock)* | **104.00** cold / **186.89** warm | 100% bit-exact (`n-match=8`) |
 
-Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Inkling-2-Mini](outputs/inkling2-mini/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
+Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Inkling-2-Mini](outputs/inkling2-mini/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
 
 ---
 

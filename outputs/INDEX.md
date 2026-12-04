@@ -20,6 +20,7 @@ were removed from the working tree (-194 MB); **build from the patches** instead
 | [wave9-wide-draft](wave9-wide-draft/README.md) | `cols = 7 \| 8` kernels and the case for `n_max = 4` |
 | [wave10-vskip-vocabtrim](wave10-vskip-vocabtrim/README.md) | Zero-V-load tile skipping (`ATTN_V7=6/7`), DFlash2 `VocabTrim`, anchor skip, `ngram-mod` hybrid, PR #33373 |
 | [inkling2-mini](inkling2-mini/README.md) | Inkling-2-Mini (`inkling2_loop` + `dspark`) port, Waves 1–9 over upstream `441d04598` (+17.7% copy) |
+| [qwen4-35b-a3b](qwen4-35b-a3b/README.md) | Qwen4-35B-A3B (`qwen4exp`) port, Waves 1–6 over upstream `59b7165` (+17.9% tg64, 101.6 t/s 32K MTP) |
 
 ## Decode attention & prefill
 
