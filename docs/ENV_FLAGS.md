@@ -39,6 +39,9 @@ summation order changes; measured error is ~1e-7 relative and greedy output can 
 | `GGML_RDNA3_SCORE` | `5` | 7 | Tuned Q·K score path in decode attention | exact |
 | `GGML_RDNA3_IQ3_PANEL` | `1` | 8A | LDS `iq3s_grid` + branchless sign-negation IQ3_S MatVec | exact |
 | `GGML_RDNA3_SWIGLU_EXT` | `1` | 8A/8B | Split-wave fused SwiGLU for 9 uniform/mixed quant pairs (57/64 FFN layers) | exact |
+| `LLAMA_DFLASH_VOCAB_TRIM` | `98304` | 10 | Trims DFlash2 draft LM head vocabulary for 2.36× faster draft head | exact |
+| `LLAMA_DFLASH_SKIP_ANCHOR` | `1` | 10 | Anchor-column skip in DFlash2 speculative verification | exact |
+| `LLAMA_SHARE_DRAFT_SCRATCH` | `1` | 11 | Ref-counted shared compute `vbuffer` between target & drafter (`−174…−463 MiB`, default `1`) | exact |
 
 † Prefill attention order differs from the stock FlashAttention kernel; every end-to-end comparison in this repo
 still produced identical 384-token greedy outputs (see [BENCHMARKING.md](BENCHMARKING.md)).

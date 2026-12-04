@@ -30,6 +30,8 @@ Cold prefill of 123K tokens: stock Vulkan 329 tok/s, stock HIP 429 tok/s, this r
 | 8A | FFN & GDN | IQ3_S LDS grid + 4-op branchless sign trick (−32 %), IQ4_XS SwiGLU at 673 GB/s, split-wave SwiGLU for 9 quant pairs, Wave32 GDN scan (−40 %) | [wave8a-fusions](../outputs/wave8a-fusions/README.md) |
 | 8B | Mixed layers & attention loads | Unblocked 18 mixed SwiGLU layers (57/64 fused), `dot_v8` for 129 k=5120 MatVecs, non-temporal KV loads | [wave8b-fusions](../outputs/wave8b-fusions/README.md) |
 | 9 | Wide drafts (`cols = 7 \| 8`) | All kernels extended to 7/8 columns with 0 spills; DFlash2 native block (n_max 7) gives +29 % / +55 % tokens per cycle **but cycles cost +56–62 %** → net loss. `n_max = 4` stays optimal on this GPU | [wave9-wide-draft](../outputs/wave9-wide-draft/README.md) |
+| 10 | Attention tile-skip + DFlash2 trim | Zero-V-Load tile skipping (`ATTN_V7=6/7`), DFlash2 `VocabTrim=98304`, Anchor-Column Skip, `ngram-mod,draft-dflash` chaining, PR #33373 replay fix. **+46.1% @ 64K** / **+49.9% @ 128K** coding | [wave10-vskip-vocabtrim](../outputs/wave10-vskip-vocabtrim/README.md) |
+| 11 | Qwen4 VRAM, MTP & Prefill | Shared target/draft scratch arena (`e7c36fa`, −174…−463 MiB), `mmproj-Q8_0.gguf` GPU vision, MTP `nmax=2` & `dub=64`, HIP prefill profiling, `Q8_0 -> rocBLAS` (`ne11 > 64`, `5691209`, **+9.0%–24.5%** prefill) | [wave11-vram-speculative](../outputs/wave11-vram-speculative/README.md) |
 
 ## Side studies
 
@@ -40,3 +42,4 @@ Cold prefill of 123K tokens: stock Vulkan 329 tok/s, stock HIP 429 tok/s, this r
 | IQ4_XS weight layouts / wave assignments | Integrated kernel won; repacking gave ≤ 2 % | [iq4-layout](../outputs/iq4-layout/README.md), [iq4-columns](../outputs/iq4-columns/README.md) |
 | Adaptive draft width | +10.7–11.8 % on exact copy | [draft-width](../outputs/draft-width/README.md) |
 | GPU profiles per version | kernel-family breakdowns | [gpu-profile](../outputs/gpu-profile/README.md) |
+| Qwen4-35B-A3B (`UD-IQ3_S`) HIP prefill profile & MMQ | `Q8_0 -> rocBLAS` (+9.0%–24.5%), rejected MMQ/MMVF screens | [profiling_opt_report](../outputs/wave11-vram-speculative/profiling_opt_report.md) |

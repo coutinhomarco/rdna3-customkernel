@@ -77,6 +77,11 @@ the activation cache therefore uses a pre-allocated arena keyed by device pointe
 | Wide drafts (`n_max = 7`) | coding −15…−26 % end to end, copy mixed (+20 % at 64K exact, ≈0 or negative elsewhere) — see §2 |
 | `-ub 512` at 128K | missed 4 of 290 coding cases in the quality suite; `-ub 256` kept |
 | `mmq_few` / MMQ for 4–8 columns on HIP | bypassed in favour of the custom MatVecs (`MMVQ_MAX_BATCH_SIZE = 8`) |
+| `GGML_RDNA3_Q6K_MMQ=1` (`Q6_K -> MMQ` @ `ne11 >= 512`) | `3,266.7 -> 3,184.5 t/s` (−82.2 t/s) on Qwen4; `rocBLAS` beats `Q6_K` MMQ on `gfx1100` |
+| `Q5_K -> rocBLAS` (`ne11 > 128`) on Qwen4 | `3,267.4 -> 3,237.1 t/s` (−30.3 t/s); `Q5_K` MMQ (`occupancy=4`) beats `dequant + rocBLAS` |
+| Widening `mmq-config-rdna3.cuh` to `I=128, nthreads=256` (`Q5_K` & MoE `J=16`) | `2,798–2,825 t/s` (−442…−469 t/s) on Qwen4; starved CU/tile parallelism across 256 MoE experts |
+| `GGML_RDNA3_MMVF_MAX_BS=64` / `TRANSP_MMVF=0` on Qwen4 | `tg64` `86.32 -> 84.95 t/s` / neutral (`3,265.7 t/s`); reverted |
+| Target KV `q4_0/q4_0` under Qwen4 MTP | `109.4 -> 106.1 t/s`, MTP acceptance `0.645 -> 0.568`, diverges greedy (`q5_0/q4_0` kept default) |
 | Higher power cap | +3–4 % speed for −6 % tokens/J |
 
 ## 8. KV-cache and VRAM budget (20 GiB card)
@@ -84,3 +89,10 @@ the activation cache therefore uses a pre-allocated arena keyed by device pointe
 `K=q5_0`, `V=q4_0` for target and draft: ~17.8 GiB at 64K, ~18.7 GiB at 128K (19.1 GiB with `n_max = 7`).
 There is no room for `f16` KV at 128K. Each extra draft token costs one extra GDN rollback slot per recurrent layer
 (≈ 3.15 MB × 48 layers ≈ 0.15 GiB).
+
+## 9. Qwen4-35B-A3B, Shared Scratch Arena & Prefill (`MMQ` vs `rocBLAS`)
+
+- **Share target/drafter compute scratch (`LLAMA_SHARE_DRAFT_SCRATCH=1`):** Target and drafter never execute concurrently during speculative verification/drafting. Ref-counted `vbuffer` sharing in `ggml_gallocr` (`e7c36fa`) saves **174 MiB** on Qwen4 64K MTP and **280–463 MiB** on Qwen3.8 + DFlash2 with 0-ULP bit-exact parity.
+- **`Q8_0` prefill belongs on `rocBLAS` above `ne11 = 64` on `gfx1100` (`5691209`):** `Q8_0` `mul_mat_q` uses `occupancy=1` (`vgpr=246`) and took `11.1%` of Qwen4 prefill. Routing `ne11 > 64` to `dequant + rocBLAS` eliminated `Q8_0` MMQ completely and gained **+9.0%** (`ub=512`: `3,267 -> 3,562 t/s`), **+17.7%** (`ub=256`: `2,555 -> 3,007 t/s`), and **+24.5%** (`ub=128`: `1,656 -> 2,062 t/s`), while `ne11 <= 64` stayed faster on MMQ (`1,352` vs `1,345 t/s`).
+- **MTP depth & vision:** `n_max = 2` with `--spec-draft-n-ubatch 64` beats `n_max = 3/4` on Qwen4 (`+6.8%` reasoning, `+1.3%` coding); `mmproj-Q8_0.gguf` (`582.4 MiB`, `−275.2 MiB`) enables 64K + MTP + GPU vision (`982 MiB` free).
+- **Benchmarking hygiene under `power_dpm_force_performance_level=auto`:** Idle `SCLK` sits at `115 MHz`, causing `-p 512` cold runs to swing `±554 t/s` (`1,928–3,048 t/s`) and making one-time init kernels (`op_repeat` `19.13 ms` vs `0.043 ms` steady-state) look artificially hot. Always warm up the GPU and measure prefill with `-p 2048 -n 64 -r 5` (`±0.6%` variance).

@@ -51,11 +51,26 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 | **Wave 9** | 157.63 *(+17.7%)* | 104.32 | Custom NVFP4 / attention kernels |
 | **Wave 9 + `ngram-mod,draft-dflash`** | **185.35** *(+17.6% / +38.4% vs stock)* | **104.00** cold / **186.89** warm | 100% bit-exact (`n-match=8`) |
 
-Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Inkling-2-Mini](outputs/inkling2-mini/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
+---
+
+### 4. Qwen4-35B-A3B (`UD-IQ3_S`, 256-Expert MoE + MTP + Vision — Wave 11)
+`Qwen4-35B-A3B-UD-IQ3_S` (`27.75 GiB` + `11.3 GiB` host PLE) with MTP (`blk.40`), `K=q5_0 / V=q4_0`, greedy `temp=0`, shared target/draft scratch arena (`LLAMA_SHARE_DRAFT_SCRATCH=1`, `e7c36fa`), and `Q8_0 -> rocBLAS` prefill routing (`5691209`):
+
+| Metric | Baseline | **Wave 11** | Delta |
+|---|---:|---:|---:|
+| **64K Coding (`llama-cli`, MTP `nmax=2`)** | `103.15 t/s` | **`118.19 t/s`** | **`+14.6%`** |
+| **64K Reasoning (`llama-cli`, MTP `nmax=2`)** | `105.82 t/s` | **`116.39 t/s`** | **`+10.0%`** |
+| **64K + `--vision-gpu` (`mmproj-Q8_0.gguf`)** | *OOM crash* | **`119.2 t/s` (`982 MiB` free)** | **Enabled** |
+| **128K MTP Free VRAM (`-ub 256`, `dub=64`, `q5/q4` draft KV)** | `518 MiB` | **`1,162 MiB`** | **`+644 MiB`** (`~776 MiB` lower peak) |
+| **Prefill `pp2048 @ d=0` (`-ub 512`)** | `3,267.37 t/s` | **`3,562.46 t/s`** | **`+9.0%`** |
+| **Prefill `pp2048 @ d=0` (`-ub 256`)** | `2,555.13 t/s` | **`3,007.04 t/s`** | **`+17.7%`** |
+| **Prefill `pp2048 @ d=0` (`-ub 128`)** | `1,656.17 t/s` | **`2,061.87 t/s`** | **`+24.5%`** |
+
+Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Wave 11 (Qwen4)](outputs/wave11-vram-speculative/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Inkling-2-Mini](outputs/inkling2-mini/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
 
 ---
 
-## Optimization Progression (Phase 0 – Wave 10)
+## Optimization Progression (Phase 0 – Wave 11)
 
 | Phase | Focus | Key Effect |
 |---|---|---|
@@ -66,6 +81,7 @@ Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) ·
 | **Wave 8A / 8B** | `IQ3_S` LDS grid, fused SwiGLU for 57/64 FFN layers, Wave32 GDN scan, vectorized `dot_v8`, non-temporal KV loads | +2–3% decode @ 128K (strict bit-exact baseline) |
 | **Wave 9** | `cols = 7 \| 8` kernels for DFlash2's native block | **Negative** — documented `n_max = 4` ridge point on 7900 XT |
 | **Wave 10** | Zero-V-Load tile skipping (`ATTN_V7=6/7`), DFlash2 `VocabTrim=98304` (2.36× faster draft head), Anchor-Column Skip, `ngram-mod,draft-dflash` chaining, PR #33373 replay fix, P0 VOPD compiler audit | **+46.1% @ 64K** / **+49.9% @ 128K** coding; **+16.6%** @ 60K isolated attention |
+| **Wave 11** | Shared target/draft scratch arena (`e7c36fa`), `mmproj-Q8_0.gguf` GPU vision, MTP `nmax=2` & `dub=64`, HIP prefill profiling, `Q8_0 -> rocBLAS` (`ne11 > 64`, `5691209`) | **−174…−463 MiB** scratch; Qwen4 **+14.6%** 64K coding (`118.19 t/s`), **+9.0%–24.5%** prefill |
 
 ---
 
@@ -125,6 +141,7 @@ scripts/       build.sh · run-server.sh · quick-bench.py
 docs/          ARCHITECTURE · ENV_FLAGS · EARLY_EXPERIMENTS · OPTIMIZATION_HISTORY · RDNA3_LESSONS · BENCHMARKING · TROUBLESHOOTING · LEGACY_CHANGELOG
 outputs/       Per-experiment READMEs, raw benchmarks, traces, incremental patches, and tools (see outputs/INDEX.md)
   ├── wave10-vskip-vocabtrim/             Wave 10 delta patch and Qwen3.8-27B 64K/128K results
+  ├── wave11-vram-speculative/            Wave 11 Qwen4 VRAM/MTP/Vision, HIP prefill profile, and Q8_0->rocBLAS patch
   ├── runtime-speculative-optimization/   Experiments A/B/E/F, external research matrix, rejected ledger, graph_trace.cpp
   └── inkling2-mini/                      Inkling-2-Mini port and benchmarks
 CONTRIBUTING.md   Guidelines for reporting results from other cards or submitting kernels
@@ -135,7 +152,7 @@ CONTRIBUTING.md   Guidelines for reporting results from other cards or submittin
 ## Scope & Limitations
 
 - **Hardware:** Tuned and verified on an XFX RX 7900 XT (20 GB, 253 W profile, ROCm/HIP 7.x, CachyOS). Sibling `gfx1100` cards (7900 XTX / GRE) should work but are untested; other architectures are unsupported.
-- **Model Scope:** Kernels target Qwen3.8-27B (hybrid Gated-DeltaNet + attention, `IQ4_XS`/`IQ3`/`Q4_K`/`Q5_K` mix) with DFlash2, and Inkling-2-Mini (`inkling2_loop` NVFP4 MoE). Other tensor shapes automatically fall back to stock kernels.
+- **Model Scope:** Kernels target Qwen3.8-27B (hybrid Gated-DeltaNet + attention, `IQ4_XS`/`IQ3`/`Q4_K`/`Q5_K` mix) with DFlash2, Qwen4-35B-A3B (`UD-IQ3_S`, 256-expert MoE + MTP + Vision), and Inkling-2-Mini (`inkling2_loop` NVFP4 MoE). Other tensor shapes automatically fall back to stock kernels.
 - **Upstream Base:** Pinned to `llama.cpp` `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`; rebasing is required for newer upstream trees.
 - **Numerical Modes:** Strict mode (`EXACT=1` / `ATTN_V7=5`) is bit-identical to stock kernels. Fast mode changes FP32 summation order in two kernels (`~1e-7` delta), and `ATTN_V7=7` skips attention tiles below $2^{-14}$ of the running max.
 - **Reproducibility:** Scripts under `outputs/` may reference workstation paths and should be treated as templates. Expect ~±2% run-to-run variance depending on silicon, power limits, and prompt cache state.
