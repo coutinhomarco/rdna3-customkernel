@@ -12,17 +12,11 @@ SERVER="${LLAMA_SERVER:-$HERE/../../llama.cpp-rdna3/build-hip/bin/llama-server}"
 [ -x "$SERVER" ] || { echo "llama-server not found at $SERVER (set LLAMA_SERVER)" >&2; exit 1; }
 
 MTP="${MTP:-0}"
-if [ -z "${CTX+x}" ]; then
-    if [ "$MTP" = "1" ]; then
-        CTX=32768
-    else
-        CTX=65536
-    fi
-fi
+CTX="${CTX:-65536}"
 
-# Guard 20 GiB RX 7900 XT VRAM: MTP + >32K context can exhaust desktop VRAM.
-if [ "$MTP" = "1" ] && [ "$CTX" -gt 32768 ]; then
-    echo "Refusing MTP=1 with CTX=$CTX (>32768) on 20 GiB VRAM; use CTX=32768 or MTP=0." >&2
+# Guard 20 GiB RX 7900 XT VRAM: UD-IQ3_S fits MTP at 64K (1,514 MiB free); UD-Q3_K_XL needs CTX=32768 with MTP=1.
+if [ "$MTP" = "1" ] && [ "$CTX" -gt 65536 ]; then
+    echo "Refusing MTP=1 with CTX=$CTX (>65536) on 20 GiB VRAM; use CTX<=65536 or MTP=0." >&2
     exit 1
 fi
 

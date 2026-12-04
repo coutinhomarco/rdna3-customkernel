@@ -31,3 +31,25 @@ KV cache: `-ctk q5_0 -ctv q4_0 -fa 1` (native `q5_0-q4_0` FlashAttention compile
   - Wave 3: `370.84 ms` (`11.24 ms/tok`, `2,222` launches/tok via `dsv4_hc_post_f32<false, true>`)
   - Wave 4: `375.16 ms` (`11.37 ms/tok`, `2,142` launches/tok via `dsv4_hc_pre_f32<true, true>`, `quantize_q8_1` 11,979 -> 9,339 calls; `Q4_K/IQ3_S/IQ4_XS` `nwarps` bump added `+6.88 ms` to revert in W5)
 - 64k context (`-c 65536 -ctk q5_0 -ctv q4_0 -fa on --lazy-mode auto -fit off`) uses `18,607 MiB` on `ROCm0` (`1,424 MiB` free).
+
+## `UD-IQ3_S` Results (Wave 6 `1f93e64`, `-ctk q5_0 -ctv q4_0 -fa 1`)
+
+Target: `/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf` (`27.75 GiB`)
+
+| Metric | Value | Notes |
+|---|---:|---|
+| `llama-bench` `pp512 @ d=0` | `2200.59 ± 74.86 t/s` | +11.5% vs `UD-Q3_K_XL` |
+| `llama-bench` `tg64 @ d=0` | **`84.74–85.00 t/s`** | +9.3% vs `UD-Q3_K_XL` (`77.77 t/s`) |
+| `llama-bench` `pp512 @ d=16384` | `1872.22 ± 9.66 t/s` | — |
+| `llama-bench` `tg64 @ d=16384` | **`74.26–74.50 t/s`** | +8.5% vs `UD-Q3_K_XL` (`68.66 t/s`) |
+| `llama-cli` `64K` (no MTP) | **`82.4 t/s`** | `17,524 MiB` self (`2,496 MiB` free on `ROCm0`) |
+| `llama-cli` `64K` + **MTP** (reasoning) | **`95.1–97.9 t/s`** | `36.7%` accept (`66/180`), len `2.10`, **`1,514 MiB` free** |
+| `llama-cli` `64K` + **MTP** (C++20 coding) | **`110.2 t/s`** | `49.8%` accept (`114/229`), len `2.48` |
+| `roctracer` `tg32 @ d=0` | **`280.34 ms` (`8.49 ms/tok`)** | HIP Graphs captured 31/33 steps (`8.07 ms/tok` graphed) |
+
+### Wave 7 Rejected Experiments (`UD-IQ3_S`, all reverted)
+- `Q6_K`/`Q5_K`/`Q4_K` `small_k` (`rows_per_block=4`): regressed (`81.59–81.71 t/s` `d=0`, `72.18–72.36` `d=16384`) due to `QK_K=256` register pressure lowering occupancy.
+- `rdna3_rowwave_project` (`4w×2r`, `cols=1..4`): flat (`85.08` `d=0`, `74.58` `d=16384`, `97.3` `64K+MTP`), still re-decodes weights per column.
+- `rdna_decode_once` (`Q4_K`/`Q5_K`/`Q6_K`): regressed slightly (`84.05` `d=0`, `73.57` `d=16384`, `95.5` `64K+MTP`) on `k=2048` (`8` super-blocks).
+- `fattn-vec` `nthreads_KQ_q = 8 / 32`: `32` improved `d=16384` (`75.53 t/s`) & `d=32768` (`67.69 t/s`), but dropped `d=0` to `71.90 t/s`; conditional `ne11 >= 2048` also hit `d=0` (`81.00 t/s`) because `K->ne[1]` is full allocated KV size.
+- `rdna3_sigmoid_mul_q8`: regressed (`81.53` `d=0`, `93.0` `64K+MTP`) and diverged on greedy `--temp 0` due to non-contiguous 3D tensor strides.
