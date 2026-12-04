@@ -53,3 +53,16 @@ Target: `/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/Qwen4-35B-A3
 - `rdna_decode_once` (`Q4_K`/`Q5_K`/`Q6_K`): regressed slightly (`84.05` `d=0`, `73.57` `d=16384`, `95.5` `64K+MTP`) on `k=2048` (`8` super-blocks).
 - `fattn-vec` `nthreads_KQ_q = 8 / 32`: `32` improved `d=16384` (`75.53 t/s`) & `d=32768` (`67.69 t/s`), but dropped `d=0` to `71.90 t/s`; conditional `ne11 >= 2048` also hit `d=0` (`81.00 t/s`) because `K->ne[1]` is full allocated KV size.
 - `rdna3_sigmoid_mul_q8`: regressed (`81.53` `d=0`, `93.0` `64K+MTP`) and diverged on greedy `--temp 0` due to non-contiguous 3D tensor strides.
+
+### Hardware Tuning Sweep (`UD-IQ3_S`, `-60 mV` undervolt, `1f93e64`)
+
+| MCLK / PPT | `pp512 @ d=0` | `tg64 @ d=0` | `pp512 @ d=16384` | `tg64 @ d=16384` | `64K+MTP` Reasoning | `64K+MTP` C++20 Coding |
+|---|---:|---:|---:|---:|---:|---:|
+| `1249 MHz` / `253 W` | `2,200.59 t/s` | `85.00 t/s` | `1,872.22 t/s` | `74.50 t/s` | `95.1–97.9 t/s` | `110.2 t/s` |
+| `1300 MHz` / `253 W` | `1,911.38 t/s` | `82.03 t/s` | `1,807.21 t/s` | `72.17 t/s` | **`98.9 t/s`** | `117.0 t/s` |
+| `1300 MHz` / `260 W` | `3,044.91 t/s` | `85.91 t/s` | `2,451.67 t/s` | `74.92 t/s` | `98.8 t/s` | `117.2 t/s` |
+| `1300 MHz` / `282 W` | **`3,051.13 t/s`** | `85.99 t/s` | `2,453.03 t/s` | `74.91 t/s` | `98.6 t/s` | `117.2 t/s` |
+| **`1325 MHz` / `282 W`** | `3,047.97 t/s` | **`86.56 t/s`** | **`2,459.59 t/s`** | **`75.38 t/s`** | **`99.6 t/s`** | **`117.7 t/s`** |
+
+- **`260 W` sweet spot:** `253 W` throttled `SCLK` when MCLK was raised to `1300 MHz`; `260 W` unlocked 100% of `282 W` performance with lower heat/power.
+- **`-ot token_embd.weight=ROCm0`:** Tested at `1300 MHz / 253 W` (`98.8` vs `98.9 t/s`) — neutral, so keeping `token_embd.weight` (`333 MiB`) on CPU/Host preserves VRAM headroom.

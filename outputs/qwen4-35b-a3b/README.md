@@ -16,6 +16,7 @@ Custom HIP / RDNA3 (`gfx1100`, AMD Radeon RX 7900 XT, 84 CUs, Wave32, 20 GiB VRA
 | `llama-cli` `32k` + MTP (`--spec-type draft-mtp`) | 92.6 t/s | **95.9–101.6 t/s** | **+3.6–9.7%** |
 | **`UD-IQ3_S`** `tg64 @ d=0` / `d=16384` | — | **85.00 t/s** / **74.50 t/s** | **+9.3% / +8.5% vs `UD-Q3_K_XL`** |
 | **`UD-IQ3_S`** `64K` + MTP (`-c 65536`) | — | **95.1–97.9 t/s** *(coding **110.2 t/s**)* | **Fits 64K + MTP** (`1,514 MiB` free) |
+| **`UD-IQ3_S`** (`1325 MHz` MCLK, `282 W`, `-60 mV`) | — | **86.56 t/s** `d=0` / **75.38 t/s** `d=16384` | **`3,048` `pp512`, `99.6` / `117.7 t/s` `64K+MTP`** |
 | `roctracer` pure decode `tg32` | 414.54 ms (2,382 launches/tok) | **359.83 ms** (1,980 launches/tok) | **-402 launches/tok** |
 | `roctracer` `quantize_q8_1` calls (`tg32`) | 14,949 calls (27.58 ms) | **3,993 calls (7.85 ms)** | **-73.3% calls** |
 
