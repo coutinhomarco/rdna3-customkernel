@@ -1,0 +1,52 @@
+{
+  "schema_version": "2.0",
+  "run_id": "example_64k_populated",
+  "timestamp_utc": "2026-12-04T00:00:00Z",
+  "git_commit": "c3a8a63",
+  "env_flags": {
+    "GGML_RDNA3_DFLASH2_SKIP_ANCHOR": "1",
+    "GGML_RDNA3_FUSE_DFLASH2_CONV": "1",
+    "GGML_RDNA3_FUSE_SHGATE_FULL": "1",
+    "GGML_RDNA3_MMVQ_B4_WIDE": "1",
+    "GGML_RDNA3_FUSE_FILL_REPEAT": "1",
+    "GGML_RDNA3_FUSE_MMVQ_SCALE": "0",
+    "GGML_CUDA_GRAPH_CHUNK_SIZE": "512"
+  },
+  "context": {
+    "ctx_allocated": 65536,
+    "cache_n_populated": 62761,
+    "ubatch": 512,
+    "spec_mode": "draft-dflash2",
+    "n_max": 3
+  },
+  "telemetry": {
+    "vram_peak_mib": 19378.5,
+    "free_vram_mib": 1085.5,
+    "gtt_peak_mib": 173.8,
+    "gtt_spill_detected": false,
+    "avg_power_w": null,
+    "tokens_per_joule": null,
+    "avg_sclk_mhz": null,
+    "avg_mclk_mhz": null,
+    "peak_temp_c": null
+  },
+  "correctness": {
+    "mode": "strict",
+    "class": "C1+C3",
+    "isolated_max_abs_err": 5.3e-9
+  },
+  "workloads": {
+    "coding": {
+      "prompt_n": 4,
+      "prompt_tps": 41.34,
+      "pred_n": 256,
+      "pred_ms": 2818.18,
+      "pred_tps": 90.48,
+      "draft_n": 381,
+      "draft_acc": 127,
+      "mean_accepted": 0.984,
+      "ms_per_step": 21.85,
+      "sha256_prefix": "18a26e9dcf28da1d"
+    }
+  }
+}

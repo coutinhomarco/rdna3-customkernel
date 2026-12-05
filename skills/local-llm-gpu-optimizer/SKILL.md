@@ -1,128 +1,89 @@
 ---
 name: local-llm-gpu-optimizer
 description: >-
-  Systematic end-to-end methodology for optimizing local LLM inference
-  (llama.cpp / custom CUDA, HIP/ROCm, Metal, or Vulkan backends) to the
-  hardware limits of any GPU. Use when the user asks to benchmark, profile,
-  tune, or write custom kernels/serving configurations for local LLM inference,
-  long-context (32K-128K+) serving, speculative decoding (MTP, DFlash/DFlash2,
-  n-gram), VRAM budgeting, or mathematical serving-space optimization (0-1 ILP,
-  Pareto frontier, Knapsack, CVaR, KKT/Newton, and asymptotic roofline analysis).
+  Modular, hardware-aware mathematical and algorithmic framework for optimizing
+  local LLM inference (llama.cpp / CUDA, HIP/ROCm, Metal, Vulkan) toward
+  physical hardware limits. Covers hierarchical roofline, Red-Blue Pebble I/O
+  bounds, work-span/Little's Law MLP, algebraic/graph fusion, kernel autotuning,
+  speculative decoding (Dinkelbach, prefix survival, calibration), honest
+  MILP/KKT/SOSC serving optimization, 6-level numerical correctness, statistical
+  validation, and power/clock elasticity.
 ---
 
-# Local LLM GPU Inference Optimizer
+# Local LLM GPU Inference Optimizer v2.0
 
-A hardware-agnostic, evidence-driven runbook for squeezing maximum **correct, reproducible** throughput and context capacity out of any local GPU (AMD RDNA3/RDNA4/CDNA via HIP/ROCm, NVIDIA Turing–Blackwell via CUDA, Apple Silicon via Metal, or Vulkan).
+A modular, evidence-driven framework for discovering, implementing, and validating **mathematically grounded** optimizations for local LLM inference on any GPU.
+
+> **Core Principle:** Eliminate unnecessary computation and data movement *before* accelerating existing work. Always answer five questions: (1) minimum computation required, (2) minimum data movement required, (3) minimum hardware time under active constraints, (4) measured gap vs. those limits, and (5) whether an algebraic, algorithmic, scheduling, or kernel change closes that gap without breaking required numerical guarantees.
 
 ---
 
 ## Non-Negotiable Rules
 
-1. **Measure real populated context depth, not just `-c` allocation.** An empty 128K KV buffer behaves nothing like 120K populated tokens. Always prefill to target depth before measuring decode, incremental prefill, or speculative acceptance.
-2. **Track both Device VRAM and Host/GTT spill.** On ROCm/Linux check `/sys/class/drm/card*/device/mem_info_vram_used` and `mem_info_gtt_used`; on CUDA check `nvidia-smi`; on Metal check unified memory wired/swap pressure. Any silent spill to system RAM invalidates a "fits in VRAM" claim.
-3. **Preserve strict greedy parity (`--temp 0 --seed 42`).** Diff actual generated text (prefer `llama-server` `/completion` JSON `"content"` over CLI stdout/stderr redirection, as interactive CLIs often print responses to stderr). Reject or revert regressions immediately and log why.
-4. **Profile before coding.** Never optimize an isolated kernel before measuring `%` runtime share at target depth and computing its Amdahl ceiling.
-5. **Never blindly port ISA assumptions.** Wave32 vs Wave64, register/occupancy cliffs, WMMA/MFMA/Tensor Core operand layouts, and BLAS heuristics differ sharply across GPUs. Verify instruction support and occupancy on the target device first.
-6. **Gate every code change behind an env var.** Default enabled (`=1`), toggleable (`=0`) so A/B benchmarks run on the exact same binary.
+1. **Measure real populated context depth, not empty `-c` allocation.** Prefill to target depth before measuring decode, incremental prefill, or speculative acceptance.
+2. **Track both Device VRAM and Host/GTT spill.** On ROCm/Linux read `/sys/class/drm/card*/device/mem_info_vram_used` and `mem_info_gtt_used`; on CUDA use `nvidia-smi`; on Metal monitor wired/swap pressure. Any silent spill invalidates a "fits in VRAM" claim.
+3. **Declare explicit numerical correctness class (6-level taxonomy).** Never rely blindly on a single greedy SHA alone for sparse MoE/recurrent models where a `0.5 ULP` reduction change flips a tie-break expert; pair isolated double-precision kernel verification with end-to-end token/distribution checks (see `references/numerical-and-statistics.md`).
+4. **Enforce statistical significance before claiming a win.** Run paired/interleaved A/B repetitions, record effective clocks/power/temp, and compute confidence intervals via `scripts/stats_validator.py`. Classify results as `CONFIRMED_WIN`, `LIKELY_WIN`, `INCONCLUSIVE`, or `CONFIRMED_REGRESSION`.
+5. **Profile before coding and verify firing rates after coding.** Compute `%` runtime share and Amdahl ceiling before editing; after building a fusion/kernel, trace it to confirm it actually fires (`> 0` launches) before benchmarking.
+6. **Separate universal laws from hardware/model constants.** Never assume RDNA3 Wave32/VGPR cliffs, CUDA Tensor Core tiles, or Qwen4/DFlash2 constants apply to other GPUs or models — discover or verify constants on the live target device.
+7. **Gate every code change behind an env var.** Default `=1`, toggleable `=0` for identical-binary A/B testing. Revert regressions immediately and log them using `templates/experiment.md`.
 
 ---
 
-## Phase 1: Hardware, Backend & Model Audit
+## Progressive Disclosure Map (Load Only What Applies)
 
-Collect ground-truth constants before tuning anything:
-
-1. **Hardware Roofline & Limits**
-   - Record GPU ISA/arch, CU/SM count, warp/wavefront size (`32` or `64`), total VRAM, nominal & measured shader memory-bandwidth roof (`BW_eff`), peak FP16/INT8/FP8 matrix throughput (`P`), register-file occupancy cliffs (e.g., RDNA3 `96 / 128 / 192 / 256` VGPRs), host RAM, and NVMe speed.
-   - Compute hardware ridge points: $I^* = P / BW_{\text{eff}}$ (FLOPs/byte).
-2. **Exact Model Architecture & Tensor Placement**
-   - Inspect GGUF metadata (e.g., via `gguf.GGUFReader`) for exact `L`, attention vs recurrent/SSM layer counts, MoE `E` / active `k_e`, KV heads, head dim, sparse-attention `top_k` / `compress_ratio`, and drafter specs (`L_d`, sliding window `W`, `block_size`).
-   - Audit tensor placement (`-lv 4` or loader logs): confirm **zero** transformer/expert/router tensors accidentally landed on CPU.
-   - Check large host-resident tables (e.g., PLE/n-gram embeddings): verify physical RAM residency (`mincore` / `VmRSS` / disk read bytes). If `--lazy-mode auto` pages from SSD on every token, switch to `--lazy-mode off` (`MAP_POPULATE`) if host RAM allows.
-   - Check for **unused weight layers** loaded in VRAM (e.g., native MTP layers when using an external drafter) and verify they are skipped.
-
----
-
-## Phase 2: End-to-End Profiling (Host Split + GPU Kernels)
-
-1. **Measure Host/CPU Split First (with GPU Graphs ON)**
-   - Before attempting async CPU/GPU overlap, time CPU-side lookups/transfers with graphs enabled. If `< 1%` of step time once resident in RAM, close host-overlap work and focus on GPU.
-2. **Capture GPU Kernel Profile at Target Populated Depth**
-   - Run a kernel-level trace (ROCm `rocprof` or `LD_PRELOAD` HIP event tracer with graphs disabled; CUDA `nsys`/`ncu`; Metal Instruments) separately for **Prefill** (`pp2048` at target `-ub`) and **Decode** (`tg64` at `d=0` and populated `d=64K/128K`).
-   - Demangle symbols (`c++filt`) and group into families: `MMQ / MatVecQ`, `BLAS / GEMM`, `FlashAttention`, `SSM / GDN / Conv`, `Sparse Indexer / TopK`, `Norm / HC / Elementwise`, `Quantize`.
-   - Record `%` share and call count per family to locate the true bottleneck.
+| Stage / Need | Reference to Read | Companion Script / Template |
+| :--- | :--- | :--- |
+| Physical bounds, roofline, I/O lower bounds, MLP | [bounds-and-physics.md](references/bounds-and-physics.md) | [roofline_io_bounds.py](scripts/roofline_io_bounds.py) |
+| Correctness taxonomy, CIs, paired tests, interactions | [numerical-and-statistics.md](references/numerical-and-statistics.md) | [stats_validator.py](scripts/stats_validator.py) |
+| Speculative decoding, prefix survival, Dinkelbach, MILP/KKT/SOSC, task-time, CVaR | [serving-and-speculative.md](references/serving-and-speculative.md) | [serving_optimizer.py](scripts/serving_optimizer.py), [speculative_analyzer.py](scripts/speculative_analyzer.py) |
+| Algebraic rewrites, cost-aware fusion, aliasing, graph-cache stability | [graph-and-fusion.md](references/graph-and-fusion.md) | [experiment.md](templates/experiment.md) |
+| Multi-fidelity kernel autotuning, VGPR/occupancy pruning, ISA checks | [kernel-and-autotuning.md](references/kernel-and-autotuning.md) | [hardware-model-profile.json](templates/hardware-model-profile.json) |
+| Peak-liveness VRAM budgeting, mixed precision, power/clock elasticity | [memory-and-energy.md](references/memory-and-energy.md) | [energy_elasticity.py](scripts/energy_elasticity.py) |
+| Multi-agent concurrent serving (`-np > 1`, TTFT/ITL/P95) | [multi-agent-serving.md](references/multi-agent-serving.md) | [benchmark-result.json](templates/benchmark-result.json) |
+| **Hardware-specific constants** | [amd-rdna3.md](references/hardware/amd-rdna3.md), [nvidia-cuda.md](references/hardware/nvidia-cuda.md), [apple-metal.md](references/hardware/apple-metal.md) | — |
+| **Model-architecture playbooks** | [moe-hybrid-gdn-qsa.md](references/models/moe-hybrid-gdn-qsa.md), [speculative-drafters.md](references/models/speculative-drafters.md) | — |
 
 ---
 
-## Phase 3: Asymptotic & Roofline Decomposition
+## Unified 12-Step Iterative Workflow
 
-Build an exact Big-$\Theta$ table (FLOPs, VRAM/PCIe IO bytes, VRAM/RAM space, arithmetic intensity $I$) as a function of context depth $S$, micro-batch $B$, layers $L$, hidden size $d$, experts $(E, k_e)$, sliding window $W$, and draft depth $n$.
-
-Partition the system into **4 weakly coupled subproblems** by scaling invariant so each can be optimized independently:
-
-1. **$O(n)$ — Speculative Decoding & Verification:** Drafter cost vs target verification $t_{\text{verify}}(B = n + 1)$ and expected accepted tokens $\mathbb{E}[A(n)]$. Highest decode multiplier once single-token `MatVecQ` approaches `BW_eff`.
-2. **$O(B)$ — Prefill GEMM & MoE:** Compare per-expert effective batch $B_{\text{eff}} = B \cdot k_e / E$ against the hardware ridge point $I^*$. Identify `MatVecQ -> MMQ` and `MMQ -> BLAS` crossover thresholds.
-3. **$O(1)$ in $S$ — Single-Token Decode Trunk:** Bandwidth-bound weight reads (`MatVecQ`) plus launch-bound elementwise/norm/routing tail.
-4. **$O(S)$ — Long-Context Attention, Indexer & KV Cache:** Compute both VRAM growth (`bytes/tok`) and empirical latency slope (`ms / 100K tok`) to derive the crossover depth $S^*$ where $O(S)$ equals $O(1)$.
-
----
-
-## Phase 4: Verification Cost Curve & Multi-Workload Matrix
-
-1. **Expose Hidden Batch Cliffs (`t_verify(B)`):**
-   - Run `llama-bench -p 1,2,3,4,5,6,7,8 -n 0 -r 3` at `d = 0`, `64K`, and `128K`.
-   - Convert to `ms/eval = 1000 * B / tps` and inspect $\Delta t(B-1 \to B)$. Sharp non-linear jumps (e.g., `+20%` at `B = 4 -> 5`) pinpoint dispatch cliffs (MoE `MMVQ -> MMQ` cutoffs, indexer batch limits, or fused-kernel batch caps).
-   - Run a kernel profile diff between `B` and `B+1` across any cliff to identify the exact offending kernels in seconds.
-2. **Multi-Workload Populated Matrix (`llama-server`, `--temp 0 --seed 42`):**
-   - Pre-populate KV cache to target depth (`--cache-prompt`), then measure at least **3 distinct workloads** (`256+` tokens each):
-     1. **Coding** (grounded in the cached context)
-     2. **Reasoning** (chain-of-thought / math)
-     3. **Structured Output / Tool Calls** (JSON schemas)
-   - Sweep feasible combinations of: Plain (`n=0`), Native MTP, external drafters (e.g., DFlash/DFlash2 across `Q4_K_M`, `Q6_K`, `Q8_0`), hybrid `ngram-mod + drafter`, `n_max`, `-ub`, adaptive confidence thresholds (`--spec-draft-p-min`), and CPU vs GPU vision.
-   - Record per config: `pp t/s`, per-workload `tg t/s`, `draft_n`, `draft_acc`, $\mathbb{E}[A]$, `ms/step`, `VRAM`, `GTT/spill`, and text parity.
-   - **Check GPU Graph Capture Stability:** If variable-length adaptive drafting (`p_min > 0`) runs slower than fixed `n_max` at the same effective `n` and `E[A]`, verify whether varying `B = n_t + 1` is invalidating a single-slot CUDA/HIP Graph cache (`gamma ~ 5-6 ms/step`).
+1. **Discover hardware & model constants:** Record device ceilings (shader streaming BW, FP16/INT8/FP8 matrix throughput, memory latency, register/LDS cliffs, power cap) and exact GGUF architecture/placement (`templates/hardware-model-profile.json`). Verify zero accidental CPU offload and confirm physical RAM residency (`--lazy-mode off` / `mincore`) for intentional host-resident tables.
+2. **Establish reproducible populated baselines:** Measure cold prefill, incremental prefill, plain decode, and speculative decode across >= 3 distinct workloads (`coding`, `reasoning`, `tool_call`) at short, mid (e.g. `64K`), and max (e.g. `128K`) populated depths with fixed warmups and logged clocks/VRAM/GTT.
+3. **Profile complete execution:** Measure host/CPU split first (with GPU graphs ON); then capture GPU kernel traces at target populated depth and verify top runtime families (`MatVecQ/MMQ`, `BLAS`, `Attention`, `Recurrent/GDN`, `Indexer/TopK`, `Norm/Elementwise`, `Quantize`).
+4. **Derive hierarchical & I/O lower bounds (`roofline_io_bounds.py`):** Compute per-kernel `t_lower_bound`, `io_efficiency`, `time_efficiency`, `remaining_theoretical_speedup`, work-span $(W, D)$, and Little's Law required in-flight bytes.
+5. **Diagnose active bottleneck regime (Decision Tree below):** Classify each hot operator as bandwidth-bound, compute/VALU-bound, launch/sync-bound, latency/MLP-bound, capacity-bound, or speculative-overhead-bound.
+6. **Expose hidden cliffs (`t_verify(B)` & depth curves):** Sweep `B = 1..8` at `d = 0, 64K, 128K` to pinpoint dispatch cliffs, graph-cache resets, and $O(S)$ vs $O(1)$ crossover depth $S^*$.
+7. **Generate & filter optimization candidates:** Apply algebraic rewrites, algorithmic alternatives, fusion partitioning, autotuning, or serving/speculative changes. Reject candidates that fail numerical validity, hardware feasibility, or Amdahl ROI (`priority = expected_e2e_gain * confidence / experiment_cost`).
+8. **Solve serving & speculative subproblems (`serving_optimizer.py`, `speculative_analyzer.py`):** Explicitly label optimality type (`measured-set exact`, `MILP`, `local KKT surrogate`, `hardware bound`). Validate surrogates on held-out points and check true constrained SOSC on the active-constraint nullspace.
+9. **Implement isolated, env-gated experiments:** One hypothesis per experiment (`templates/experiment.md`). Verify fusion firing rate in a trace before timing.
+10. **Validate numerical correctness (`numerical-and-statistics.md`):** Run isolated double-precision reference checks (`max_abs_err`, `ULP`, `KL`/`logprob`) plus populated end-to-end checks under `strict` vs `experimental` mode.
+11. **Measure performance, energy & statistical significance (`stats_validator.py`, `energy_elasticity.py`):** Paired/interleaved A/B runs with bootstrap CIs and factorial checks for interactions (e.g., flag × context depth, flag × VRAM). Revert and log any regression or `INCONCLUSIVE` complexity.
+12. **Recompute headroom & check termination criteria:** Repeat Steps 3–11 until stopping criteria hold, then package optimal configurations into self-contained launchers with `--dry-run` verification.
 
 ---
 
-## Phase 5: Mathematical Optimization of the Serving Space
+## Bottleneck Decision Tree
 
-Write a reproducible Python script over the measured JSON dataset to solve four complementary models:
-
-1. **Exact 0–1 ILP & 3D Pareto Frontier**
-   - Binary variables for context $c$, micro-batch $u$, speculative `(method, nmax)` pair, vision mode $v$, kernel flags $f_k$, and host residency $p$ (linearizing any coupled terms like `ctx * mtp_kv` via McCormick/Fortet inequalities).
-   - Hard constraints: SOS1 mutual exclusion, `VRAM <= VRAM_total - M_safe`, `GTT_spill == 0`, host RAM cap, exact target verification.
-   - Solve for multiple weight profiles (Balanced, Coding, Reasoning, Tool-Call, Prefill-heavy) and extract the non-dominated **3D Pareto frontier** `(mean_decode, prefill, free_VRAM)`.
-2. **Sensitivity & Shadow Prices**
-   - Compute exact marginal gains at the optimum:
-     - $\frac{\partial T}{\partial \mathbb{E}[A]} = \frac{1000}{t_{\text{step}}}$ (value of `+0.1` accepted tok/step)
-     - $\frac{\partial T}{\partial t_{\text{step}}} \approx -\frac{T^2}{1000(1 + \mathbb{E}[A])}$ (value of `-1 ms` verification latency)
-     - Marginal prefill/decode value per `+100 MiB` VRAM freed (especially where it unlocks a larger `-ub` or higher-precision drafter).
-3. **Stochastic / Robust Optimization (`CVaR`) & 0–1 Knapsack**
-   - Compute worst-workload floor ($\text{CVaR}_{1/3} = \min_\omega T(x, \omega)$) and variance across `{coding, reasoning, tool_call}` to check whether the average optimum is also robust.
-   - Rank every discrete VRAM consumer (`-ub` jump, drafter quant upgrade, KV quant upgrade, GPU vision) by `utility / 100 MiB` under the VRAM cap.
-4. **Continuous KKT + Primal-Dual Newton Search**
-   - Fit smooth concave/convex surrogates to measured data: acceptance $A(n) = A_{\max}(1 - e^{-\beta n})$, step latency $T_{\text{step}}(n)$ (both current cliff and post-cliff-fix), drafter size-quality tradeoff $g(m_d)$, and prefill $P(u) = P_{\max}(1 - e^{-\alpha u})$.
-   - Solve the KKT system ($\nabla_x \mathcal{L} = 0$, $g_j \le 0$, $\lambda_j \ge 0$, $\lambda_j g_j = 0$, SOSC $\nabla^2_{xx}\mathcal{L} \succ 0$) via Primal-Dual Interior-Point Newton (`||r_KKT|| < 1e-9`).
-   - **Why this matters:** The continuous optimum often reveals **untested intermediate points** (e.g., $m_d^* \approx 330\text{ MiB} \implies$ quantize drafter to `Q6_K` between `Q4_K_M` and `Q8_0`) and quantifies exact KKT multipliers $\lambda_{\text{VRAM}}^*$ when VRAM binds.
+- **Active weight-read `time_efficiency < 50%` AND high kernel count (`> 500/step`)?**
+  → Launch/sync-bound. Load `graph-and-fusion.md`: verify GPU graph capture stability (`sched_graph_realloc`, chunk size), eliminate wasted work (anchor skip, vocab trim), fuse adjacent small ops while checking VGPR cliffs and trace firing counts.
+- **Weight-read kernel `io_efficiency < 75%` with low launch overhead?**
+  → Memory/MLP/VGPR-bound. Load `bounds-and-physics.md` + `kernel-and-autotuning.md`: check Little's Law in-flight bytes, `.vgpr_count` / scratch spills, vectorized loads (`b128`), non-temporal streaming loads, and `nwarps`/`rows_per_block` grid.
+- **High `t_verify(B)` jump at $B \to B+1$ or adaptive drafting slower than fixed `n_max`?**
+  → Speculative/dispatch cliff. Load `serving-and-speculative.md` + `models/speculative-drafters.md`: run `speculative_analyzer.py` for per-position survival, Dinkelbach $n^*$, Oracle ceiling, and graph-recapture audit.
+- **Latency grows steeply with context $S$?**
+  → $O(S)$ attention/indexer-bound. Load `models/moe-hybrid-gdn-qsa.md`: eliminate $O(S)$ mask materialization, test sparse tile-skipping / native indexed FA / RadiK selection, audit KV cache compression.
+- **Prefill lags compute roof or `MCLK` elasticity is negative?**
+  → Compute/power/dispatch-bound. Load `memory-and-energy.md` + `kernel-and-autotuning.md`: audit `MMQ` vs tuned `BLAS` crossover, fused `gate+up+GLU` MMA, and PPT/clock elasticity.
+- **VRAM near cap (`< 500 MiB` free) or GTT spill `> baseline`?**
+  → Capacity-bound. Load `memory-and-energy.md`: share target/draft scratch arenas, optimize peak liveness, run 0-1 Knapsack over `-ub`, drafter quant, KV quant, and vision offload.
 
 ---
 
-## Phase 6: Targeted Kernel & Runtime Implementation Loop
+## Experiment Termination Criteria (Fixed-Point Convergence)
 
-Attack bottlenecks strictly in ROI order, validating every change with A/B benchmarks (`env=0` vs `env=1`) and greedy parity:
-
-1. **Zero-code / High-ROI Runtime Wins:** Physical RAM residency (`--lazy-mode off`), skipping unused MTP layers, unlocking larger `-ub` from freed VRAM, testing KKT-predicted drafter quantizations (`Q6_K`/`Q8_0`/`Q4_K_M`), and sliding-window drafters (`O(1)` KV in $S$).
-2. **Speculative Verification & Graph Pool:** Eliminate `t_verify(B)` cliffs (raise MoE `MMVQ` max batch for sparse MoEs, chunk sparse indexers cleanly to `B <= 8` without extra register pressure, extend fused scale/gate kernels to `B <= 8`), and key the GPU Graph map by `(first_node_ptr, n_nodes, tensor_shapes)` with an LRU cap (`<= 16`) so variable batches replay captured graphs.
-3. **Prefill Throughput:** Offline per-shape BLAS/Tensile/cuBLASLt solution autotuning for hot GEMM shapes; enable fused `gate + up + GLU` in quantized MMA (`MMQ`) for the model's exact weight quant types when the architecture's MMA C-tile pairs up/gate rows in-lane.
-4. **Decode Tail Fusions:** Fuse adjacent small kernels (`MUL_MAT_VEC_Q + SCALE`, `MUL_MAT(F32, 1-row) + SIGMOID`, norm+quantize) **only** when register count stays strictly within the target GPU's occupancy tier.
-5. **Revert Failures Cleanly:** Any change that slows down end-to-end throughput, causes GTT spill, increases register spills, or breaks greedy parity must be reverted and recorded in a rejected-experiments table.
-
----
-
-## Phase 7: Production Packaging & Verification
-
-1. **Self-Contained Launchers:** Encode the optimal ILP/KKT configuration per context tier (`64K`, `128K`, `--vision-gpu`, fallback `--mtp` / `--no-spec`) into clean shell launchers with `--dry-run` support and environment-variable overrides.
-2. **Final Validation Checklist:**
-   - Verify `--dry-run` for every mode/flag combination.
-   - Verify exact greedy parity (`--temp 0`) on the final binary.
-   - Verify zero GTT/host spill at maximum populated context.
-   - Save raw benchmark JSONs, solver scripts, consolidated diff/patch, and a before-vs-after summary table so every claim is 100% reproducible.
+Stop iterating and package production launchers when **all four** hold:
+1. **Diminishing kernel ROI:** No remaining single-operator or local-subgraph candidate has a realistic Amdahl ceiling `> 1–2%` end-to-end without violating numerical strictness or rewriting the engine into full-layer persistent megakernels.
+2. **Capacity / speculative equilibrium:** VRAM utilization is tightly packed with zero GTT spill (`>= safety margin`), and speculative `(drafter, n_max)` sits at the certified Dinkelbach/empirical optimum.
+3. **Hardware cross-validation closes:** Empirical clock/power elasticity (`e_mclk`, `e_power`) agrees with the analytical hierarchical roofline breakdown, leaving no unexplained multi-millisecond mystery gaps.
+4. **Full validation passes:** Final launchers pass `--dry-run`, zero GTT spill at max populated context, declared numerical correctness checks, and all rejected experiments are logged.

@@ -1,0 +1,42 @@
+{
+  "sysfs": {
+    "power_dpm_force_performance_level": "auto",
+    "power1_cap_w": 290.0,
+    "power1_cap_max_w": 333.0,
+    "sysfs_writable": false
+  },
+  "pp2048": {
+    "label": "pp2048",
+    "avg_ts": 3758.24,
+    "stddev_ts": 14.5,
+    "tok_per_j": 118.5564,
+    "telemetry": {
+      "n": 184,
+      "median_sclk_mhz": 2171.0,
+      "max_sclk_mhz": 2813.0,
+      "median_mclk_mhz": 96.0,
+      "median_fclk_mhz": 1000.0,
+      "mean_power_w": 31.7,
+      "max_power_w": 289.0,
+      "max_t_junc_c": 65.0,
+      "max_t_mem_c": 70.0
+    }
+  },
+  "tg64": {
+    "label": "tg64",
+    "avg_ts": 90.31,
+    "stddev_ts": 0.03,
+    "tok_per_j": 1.0582,
+    "telemetry": {
+      "n": 29,
+      "median_sclk_mhz": 2556.5,
+      "max_sclk_mhz": 2879.0,
+      "median_mclk_mhz": 772.0,
+      "median_fclk_mhz": 1200,
+      "mean_power_w": 85.34,
+      "max_power_w": 180.0,
+      "max_t_junc_c": 53.0,
+      "max_t_mem_c": 64.0
+    }
+  }
+}

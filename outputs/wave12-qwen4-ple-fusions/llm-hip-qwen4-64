@@ -1,6 +1,6 @@
 #!/bin/sh
-# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Wave 12 + DFlash2 / MTP).
-# Usage: llm-hip-qwen4-64 [--64k|--128k] [--dflash2|--mtp|--no-mtp|--no-spec] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
+# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Wave 14 + DFlash2 / MTP).
+# Usage: llm-hip-qwen4-64 [--64k|--128k] [--dflash2|--ngram|--mtp|--no-mtp|--no-spec] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
 set -eu
 
 SERVER_DIR="${LLAMA_SERVER_DIR:-$HOME/Projects/llama.cpp-rocm/build/bin}"
@@ -15,6 +15,7 @@ MMPROJ_GPU="${QWEN4_MMPROJ_GPU:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-I
 ctx_size=65536
 ubatch_size=512
 spec_mode="auto"
+use_ngram=0
 vision=1
 vision_gpu=0
 dry=0
@@ -26,6 +27,11 @@ while [ $# -gt 0 ]; do
             ;;
         --dflash2)
             spec_mode="dflash2"
+            shift
+            ;;
+        --ngram)
+            spec_mode="dflash2"
+            use_ngram=1
             shift
             ;;
         --mtp)
@@ -80,6 +86,7 @@ export GGML_RDNA3_DFLASH2_SKIP_ANCHOR="${GGML_RDNA3_DFLASH2_SKIP_ANCHOR:-1}"
 export GGML_RDNA3_FUSE_DFLASH2_CONV="${GGML_RDNA3_FUSE_DFLASH2_CONV:-1}"
 export GGML_RDNA3_MMVQ_B4_WIDE="${GGML_RDNA3_MMVQ_B4_WIDE:-1}"
 export GGML_RDNA3_FUSE_FILL_REPEAT="${GGML_RDNA3_FUSE_FILL_REPEAT:-1}"
+export GGML_RDNA3_DFLASH2_VOCAB_TRIM="${GGML_RDNA3_DFLASH2_VOCAB_TRIM:-98304}"
 
 # Select optimal DFlash2 quant from KKT/Newton + ILP study:
 # - Default (64K & 128K, no GPU vision): Q6_K (320 MiB = continuous KKT optimum m_d*≈330 MiB)
@@ -126,7 +133,11 @@ set -- \
 
 if [ "$spec_mode" = "dflash2" ]; then
     [ -f "$DFLASH" ] || { echo "DFlash2 model not found at $DFLASH" >&2; exit 1; }
-    set -- --spec-type draft-dflash2 -md "$DFLASH" --spec-draft-n-max 3 "$@"
+    if [ "$use_ngram" = "1" ]; then
+        set -- --spec-type ngram-mod,draft-dflash2 -md "$DFLASH" --spec-draft-n-max 3 "$@"
+    else
+        set -- --spec-type draft-dflash2 -md "$DFLASH" --spec-draft-n-max 3 "$@"
+    fi
 elif [ "$spec_mode" = "mtp" ]; then
     if [ "$ctx_size" -ge 131072 ]; then
         set -- --spec-type draft-mtp --spec-draft-n-ubatch 64 --spec-draft-n-max 2 --spec-draft-type-k q5_0 --spec-draft-type-v q4_0 "$@"

@@ -1,0 +1,53 @@
+{
+  "schema_version": "2.0",
+  "hardware": {
+    "gpu_name": "AMD Radeon RX 7900 XT",
+    "arch": "gfx1100",
+    "backend": "HIP/ROCm",
+    "cu_or_sm_count": 84,
+    "simds_per_cu": 4,
+    "wave_or_warp_size": 32,
+    "vram_total_mib": 20464.0,
+    "baseline_gtt_mib": 175.0,
+    "l2_or_ic_mib": 80.0,
+    "bw_nominal_gbs": 800.0,
+    "bw_eff_gbs": 756.9,
+    "mem_latency_ns": 250.0,
+    "peak_fp16_mma_tflops": 103.0,
+    "peak_int8_mma_tops": 206.0,
+    "peak_fp32_valu_tflops": 51.5,
+    "vgpr_occupancy_cliffs": [96, 128, 192, 256],
+    "power_cap_w": 282.0,
+    "clock_sclk_max_mhz": 2800,
+    "clock_mclk_mhz": 1325,
+    "voltage_offset_mv": -60
+  },
+  "model": {
+    "name": "Qwen4-35B-A3B-UD-IQ3_S",
+    "n_layers": 40,
+    "n_gdn_or_ssm_layers": 30,
+    "n_attn_layers": 10,
+    "hidden_dim": 2048,
+    "vocab_size": 248320,
+    "moe_experts_total": 256,
+    "moe_experts_active": 8,
+    "sparse_attn_topk": 2048,
+    "indexer_compress_ratio": 4,
+    "kv_quant_k": "q5_0",
+    "kv_quant_v": "q4_0",
+    "kv_bytes_per_tok": 6400,
+    "indexer_k_bytes_per_tok": 640,
+    "active_gpu_weights_b1_gb": 2.408,
+    "active_gpu_weights_b4_gb": 3.773,
+    "host_resident_table_gb": 10.99,
+    "drafter": {
+      "name": "Qwen4-35B-A3B-DFlash2-Q6_K",
+      "type": "parallel_block",
+      "n_layers": 5,
+      "window_size": 2048,
+      "weight_mib": 320.0,
+      "active_step_gb": 0.26,
+      "fixed_kv_mib": 10.0
+    }
+  }
+}
