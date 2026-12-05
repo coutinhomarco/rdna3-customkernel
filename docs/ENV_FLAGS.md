@@ -46,6 +46,19 @@ summation order changes; measured error is ~1e-7 relative and greedy output can 
 | `GGML_RDNA3_FUSE_SHGATE` | `1` | 12 | Fuses `{MUL_MAT(F32, ne01=1, ne11<=8), SIGMOID}` into `rdna3_shgate_sigmoid_f32` (`+2.96%` @ `d=0`, default `1`) | exact |
 | `GGML_RDNA3_ROCBLAS_TUNE` | `1` | 12 | Per-shape `rocBLAS 5.8.0` Tensile solution lookup table for 44 Qwen4 `F16`/`BF16` GEMMs (`+3.74%` `pp2048`, default `1`) | exact (`PARITY_EXACT`) |
 | `GGML_RDNA3_QSA_ROWS` | `1` | 12 | Register-resident 4-head `QSAROWS` scorer (`NQ=1..4`) in `lightning-indexer.cu` (`+1.63%` `tg64 @ 58K`, default `1`) | exact (`PARITY_EXACT`) |
+| `GGML_RDNA3_DFLASH2_VOCAB_TRIM` | `98304` | 14 | Zero-copy `output.weight` slice for DFlash2 draft LM head (skips 252 MiB/step on Qwen4) | exact |
+| `GGML_RDNA3_STAGED_H2D` | `1` | 15 | 4-slot pinned `hipHostMalloc` staging + in-graph `rdna3_batched_d2d_copy` (`29→3` H2D calls/step, default `1`) | exact |
+| `GGML_RDNA3_GPU_ARGMAX` | `1` | 15 | 2-stage deterministic `float4` on-GPU greedy argmax (`3.97 MB→16 B` target D2H, default `1`) | exact |
+| `GGML_RDNA3_FUSE_HC_SCALE_SILU` | `1` | 15 | Fuses HC `SCALE + [VIEW] + SILU + Q8_1` (`rdna3_scale_silu_q8_256`, 81 sites/step, default `1`) | exact |
+| `GGML_RDNA3_FUSE_GDN_CONV` | `1` | 15 | Fuses GDN `SSM_CONV + SILU + Q/K L2-norm` (`rdna3_gdn_conv_silu_l2norm_128`, 30 sites/step, default `1`) | exact |
+| `GGML_RDNA3_FUSE_GDN_GATES` | `1` | 15 | Fuses GDN `ADD + SOFTPLUS + MUL` + `SIGMOID(beta)` (`rdna3_gdn_decay_gates_f32`, 30 sites/step, default `1`) | exact |
+| `GGML_RDNA3_FUSE_GDN_NORM_GATE` | `1` | 15 | Fuses post-GDN `RMS_NORM + MUL + SIGMOID + MUL + Q8_1` (`rdna3_gdn_norm_sigmoid_q8_128`, 30 sites/step, default `1`) | exact |
+| `GGML_RDNA3_FUSE_ATTN_FWHT_GATE` | `1` | 15 | Fuses QSA `FWHT-64 + strided gate SIGMOID + MUL + Q8_1` (`rdna3_attn_fwht64_sigmoid_mul_q8`, 10 sites/step, default `1`) | exact |
+| `GGML_RDNA3_FUSE_ROPE_FWHT` | `1` | 15 | Fuses QSA `RMS_NORM + MUL + mRoPE + FWHT-256` (`rdna3_rms_norm_mul_rope_fwht256_f32`, 20 sites/step, default `1`) | exact |
+| `GGML_RDNA3_FAST_TOPK` | `1` | 15 | 2-stage single-pass block Top-K replacing 10-launch radix Top-K for `dflash2` (`k<=32`, default `1`) | exact |
+| `GGML_RDNA3_FUSE_SWIGLU_Q8` | `1` | 15 | Fuses `SWIGLU + Q8_1` cache emission for shared experts & drafter (45 sites/step, default `1`) | exact |
+| `GGML_RDNA3_FUSION_STATS` | `0` | 15 | Logs fusion hit counts per kernel name to `stderr` for verification | debug |
+| `SPEC_TIMING_FILE` | unset | 15 | Output path for Phase 0 7-phase unprofiled trace (requires `-DLLAMA_SPEC_TIMING_TRACE=ON` build) | debug |
 
 † Prefill attention order differs from the stock FlashAttention kernel; every end-to-end comparison in this repo
 still produced identical 384-token greedy outputs (see [BENCHMARKING.md](BENCHMARKING.md)).

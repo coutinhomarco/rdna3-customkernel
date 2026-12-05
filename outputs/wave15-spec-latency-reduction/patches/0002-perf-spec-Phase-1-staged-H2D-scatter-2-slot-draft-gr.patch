@@ -1,0 +1,1046 @@
+From 0f36aaccd22d0db44056b034ec377e2478ed1878 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Sat, 5 Dec 2026 17:50:19 -0300
+Subject: [PATCH 2/7] perf(spec): Phase 1 staged H2D scatter, 2-slot draft
+ graph cache, GPU greedy argmax
+
+---
+ common/sampling.cpp             |   8 ++
+ ggml/src/ggml-backend-impl.h    |   4 +
+ ggml/src/ggml-backend.cpp       |  66 ++++++++++-
+ ggml/src/ggml-cuda/argmax.cu    | 132 ++++++++++++++++++++-
+ ggml/src/ggml-cuda/ggml-cuda.cu | 196 ++++++++++++++++++++++++++++++++
+ include/llama.h                 |   4 +
+ src/llama-context.cpp           | 145 ++++++++++++++++++++---
+ src/llama-context.h             |  19 +++-
+ src/llama-graph.cpp             |  14 ++-
+ src/llama-graph.h               |   6 +
+ tools/server/server-context.cpp |  51 +++++++++
+ 11 files changed, 617 insertions(+), 28 deletions(-)
+
+diff --git a/common/sampling.cpp b/common/sampling.cpp
+index 078bfd984..6dd164aef 100644
+--- a/common/sampling.cpp
++++ b/common/sampling.cpp
+@@ -624,6 +624,14 @@ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_co
+     auto & chain = gsmpl->chain;
+     auto & cur_p = gsmpl->cur_p; // initialized by set_logits
+ 
++    // On-GPU greedy argmax fast-path (only active when caller verified pure greedy with no grammar/penalties/probs)
++    {
++        const llama_token fast_id = llama_get_greedy_argmax_ith(ctx, idx);
++        if (fast_id != LLAMA_TOKEN_NULL) {
++            return fast_id;
++        }
++    }
++
+     gsmpl->set_logits(ctx, idx);
+ 
+     // Check if a backend sampler has already sampled a token in which case we
+diff --git a/ggml/src/ggml-backend-impl.h b/ggml/src/ggml-backend-impl.h
+index 482d6b33c..08566bb3e 100644
+--- a/ggml/src/ggml-backend-impl.h
++++ b/ggml/src/ggml-backend-impl.h
+@@ -172,6 +172,10 @@ extern "C" {
+ 
+         // (optional) sort/optimize the nodes in the graph
+         void                      (*graph_optimize)    (ggml_backend_t backend, struct ggml_cgraph * cgraph, struct ggml_backend_graph_optimize_params * params);
++
++        // (optional) coalesce multiple small host->device async tensor copies into a persistent pinned staging slab + device scatter
++        // returns true if all copies were safely staged out of caller host memory (no stream sync needed)
++        bool                      (*set_tensors_staged_async)(ggml_backend_t backend, struct ggml_tensor * const * tensors, const void * const * data, const size_t * sizes, size_t n_tensors);
+     };
+ 
+     struct ggml_backend {
+diff --git a/ggml/src/ggml-backend.cpp b/ggml/src/ggml-backend.cpp
+index 768e41735..af5251b9d 100644
+--- a/ggml/src/ggml-backend.cpp
++++ b/ggml/src/ggml-backend.cpp
+@@ -2304,10 +2304,68 @@ static enum ggml_status ggml_backend_sched_compute_splits(ggml_backend_sched_t s
+         // copy the input tensors to the split backend
+         // the weights in host memory are copied last, so that the copy callback can read the other inputs of the split
+         bool host_read_pending = false;
+-        for (int input_id = 0; input_id < split->n_inputs; input_id++) {
+-            struct ggml_tensor * input = split->inputs[input_id];
+-            if (!ggml_backend_sched_is_host_weight(input) && sched->hv_tensor_requires_copy[hash_id(input)]) {
+-                host_read_pending |= ggml_backend_sched_copy_input(sched, split, input);
++        if (split_backend->iface.set_tensors_staged_async != NULL &&
++                sched->fast_async_host_input[split_backend_id] &&
++                sched->events[split_backend_id][sched->cur_copy] == NULL) {
++            struct ggml_tensor * staged_dst[GGML_SCHED_MAX_SPLIT_INPUTS];
++            const void         * staged_src[GGML_SCHED_MAX_SPLIT_INPUTS];
++            size_t               staged_sz [GGML_SCHED_MAX_SPLIT_INPUTS];
++            int                  staged_idx[GGML_SCHED_MAX_SPLIT_INPUTS];
++            size_t               n_staged = 0;
++
++            for (int input_id = 0; input_id < split->n_inputs; input_id++) {
++                struct ggml_tensor * input = split->inputs[input_id];
++                if (ggml_backend_sched_is_host_weight(input) || !sched->hv_tensor_requires_copy[hash_id(input)]) {
++                    continue;
++                }
++                // check if prefetched by previous split
++                bool is_prefetched = false;
++                if (split == &sched->splits[sched->prefetch_split]) {
++                    for (int p = 0; p < sched->n_prefetched; p++) {
++                        if (sched->prefetched[p] == input) {
++                            is_prefetched = true;
++                            break;
++                        }
++                    }
++                }
++                ggml_backend_t input_backend = ggml_backend_sched_get_tensor_backend(sched, input);
++                ggml_backend_buffer_t input_buf = input->view_src ? input->view_src->buffer : input->buffer;
++                const size_t nb = ggml_nbytes(input);
++                if (!is_prefetched &&
++                        ggml_backend_dev_type(ggml_backend_get_device(input_backend)) == GGML_BACKEND_DEVICE_TYPE_CPU &&
++                        ggml_backend_buffer_is_host(input_buf) && nb > 0 &&
++                        n_staged < GGML_SCHED_MAX_SPLIT_INPUTS) {
++                    staged_dst[n_staged] = tensor_copy(input, split_backend_id, sched->cur_copy);
++                    staged_src[n_staged] = input->data;
++                    staged_sz [n_staged] = nb;
++                    staged_idx[n_staged] = input_id;
++                    n_staged++;
++                }
++            }
++
++            bool all_staged_ok = false;
++            if (n_staged > 0) {
++                all_staged_ok = split_backend->iface.set_tensors_staged_async(
++                        split_backend, staged_dst, staged_src, staged_sz, n_staged);
++            }
++
++            size_t s_cur = 0;
++            for (int input_id = 0; input_id < split->n_inputs; input_id++) {
++                if (all_staged_ok && s_cur < n_staged && staged_idx[s_cur] == input_id) {
++                    s_cur++;
++                    continue;
++                }
++                struct ggml_tensor * input = split->inputs[input_id];
++                if (!ggml_backend_sched_is_host_weight(input) && sched->hv_tensor_requires_copy[hash_id(input)]) {
++                    host_read_pending |= ggml_backend_sched_copy_input(sched, split, input);
++                }
++            }
++        } else {
++            for (int input_id = 0; input_id < split->n_inputs; input_id++) {
++                struct ggml_tensor * input = split->inputs[input_id];
++                if (!ggml_backend_sched_is_host_weight(input) && sched->hv_tensor_requires_copy[hash_id(input)]) {
++                    host_read_pending |= ggml_backend_sched_copy_input(sched, split, input);
++                }
+             }
+         }
+         // the host data of async copies can be overwritten by later splits or by the user after this function returns
+diff --git a/ggml/src/ggml-cuda/argmax.cu b/ggml/src/ggml-cuda/argmax.cu
+index 9be901e56..4784e275c 100644
+--- a/ggml/src/ggml-cuda/argmax.cu
++++ b/ggml/src/ggml-cuda/argmax.cu
+@@ -5,16 +5,20 @@
+ #include "common.cuh"
+ #include "sum.cuh"
+ 
++static __device__ __forceinline__ bool argmax_better(const float val, const int col, const float maxval, const int argmax) {
++    return (val > maxval) || (val == maxval && col < argmax);
++}
++
+ static __global__ void argmax_f32(const float * __restrict__ x, int32_t * __restrict__ dst, const int64_t ncols) {
+     const int64_t row = blockIdx.x;
+ 
+     float maxval = -FLT_MAX;
+-    int   argmax = -1;
++    int   argmax = INT_MAX;
+     const float * rowx = x + row * ncols;
+ 
+     for (int32_t col = threadIdx.x; col < ncols; col += blockDim.x) {
+         const float val = rowx[col];
+-        if (val > maxval) {
++        if (argmax_better(val, col, maxval, argmax)) {
+             maxval = val;
+             argmax = col;
+         }
+@@ -24,7 +28,7 @@ static __global__ void argmax_f32(const float * __restrict__ x, int32_t * __rest
+     for (int offset = WARP_SIZE/2; offset > 0; offset >>= 1) {
+         const float val = ggml_cuda_shfl_xor(maxval, offset, WARP_SIZE);
+         const int   col = ggml_cuda_shfl_xor(argmax, offset, WARP_SIZE);
+-        if (val > maxval) {
++        if (argmax_better(val, col, maxval, argmax)) {
+             maxval = val;
+             argmax = col;
+         }
+@@ -48,12 +52,15 @@ static __global__ void argmax_f32(const float * __restrict__ x, int32_t * __rest
+             if (lane_id < n_warps) {
+                 maxval = shared_maxval[lane_id];
+                 argmax = shared_argmax[lane_id];
++            } else {
++                maxval = -FLT_MAX;
++                argmax = INT_MAX;
+             }
+ #pragma unroll
+             for (int offset = WARP_SIZE/2; offset > 0; offset >>= 1) {
+                 const float val = ggml_cuda_shfl_xor(maxval, offset, WARP_SIZE);
+                 const int   col = ggml_cuda_shfl_xor(argmax, offset, WARP_SIZE);
+-                if (val > maxval) {
++                if (argmax_better(val, col, maxval, argmax)) {
+                     maxval = val;
+                     argmax = col;
+                 }
+@@ -66,6 +73,112 @@ static __global__ void argmax_f32(const float * __restrict__ x, int32_t * __rest
+     }
+ }
+ 
++// Fast 2-stage multi-block float4 argmax for large vocab (e.g. 248320) & small nrows (1..16)
++static __global__ void argmax_f32_part(
++        const float * __restrict__ x,
++        float       * __restrict__ part_val,
++        int32_t     * __restrict__ part_idx,
++        const int32_t ncols,
++        const int32_t n_parts) {
++    const int32_t part = blockIdx.x;
++    const int32_t row  = blockIdx.y;
++
++    const float4 * __restrict__ rowx4 = reinterpret_cast<const float4 *>(x + (int64_t) row * ncols);
++    const int32_t ncols4 = ncols >> 2;
++
++    const int32_t chunk4 = (ncols4 + n_parts - 1) / n_parts;
++    const int32_t beg4   = part * chunk4;
++    const int32_t end4   = min(ncols4, beg4 + chunk4);
++
++    float maxval = -FLT_MAX;
++    int   argmax = INT_MAX;
++
++    for (int32_t i4 = beg4 + threadIdx.x; i4 < end4; i4 += blockDim.x) {
++        const float4 v = rowx4[i4];
++        const int32_t base = i4 << 2;
++        if (argmax_better(v.x, base + 0, maxval, argmax)) { maxval = v.x; argmax = base + 0; }
++        if (argmax_better(v.y, base + 1, maxval, argmax)) { maxval = v.y; argmax = base + 1; }
++        if (argmax_better(v.z, base + 2, maxval, argmax)) { maxval = v.z; argmax = base + 2; }
++        if (argmax_better(v.w, base + 3, maxval, argmax)) { maxval = v.w; argmax = base + 3; }
++    }
++
++#pragma unroll
++    for (int offset = WARP_SIZE/2; offset > 0; offset >>= 1) {
++        const float val = ggml_cuda_shfl_xor(maxval, offset, WARP_SIZE);
++        const int   col = ggml_cuda_shfl_xor(argmax, offset, WARP_SIZE);
++        if (argmax_better(val, col, maxval, argmax)) {
++            maxval = val;
++            argmax = col;
++        }
++    }
++
++    constexpr int max_warps = 256 / WARP_SIZE;
++    __shared__ float shared_maxval[max_warps];
++    __shared__ int   shared_argmax[max_warps];
++    const int lane_id = threadIdx.x % WARP_SIZE;
++    const int warp_id = threadIdx.x / WARP_SIZE;
++    const int n_warps = blockDim.x / WARP_SIZE;
++
++    if (lane_id == 0) {
++        shared_maxval[warp_id] = maxval;
++        shared_argmax[warp_id] = argmax;
++    }
++    __syncthreads();
++
++    if (warp_id == 0) {
++        if (lane_id < n_warps) {
++            maxval = shared_maxval[lane_id];
++            argmax = shared_argmax[lane_id];
++        } else {
++            maxval = -FLT_MAX;
++            argmax = INT_MAX;
++        }
++#pragma unroll
++        for (int offset = WARP_SIZE/2; offset > 0; offset >>= 1) {
++            const float val = ggml_cuda_shfl_xor(maxval, offset, WARP_SIZE);
++            const int   col = ggml_cuda_shfl_xor(argmax, offset, WARP_SIZE);
++            if (argmax_better(val, col, maxval, argmax)) {
++                maxval = val;
++                argmax = col;
++            }
++        }
++        if (lane_id == 0) {
++            part_val[row * n_parts + part] = maxval;
++            part_idx[row * n_parts + part] = argmax;
++        }
++    }
++}
++
++static __global__ void argmax_f32_final(
++        const float   * __restrict__ part_val,
++        const int32_t * __restrict__ part_idx,
++        int32_t       * __restrict__ dst,
++        const int32_t n_parts) {
++    const int32_t row = blockIdx.x;
++    const int32_t tid = threadIdx.x;
++
++    float maxval = -FLT_MAX;
++    int   argmax = INT_MAX;
++    if (tid < n_parts) {
++        maxval = part_val[row * n_parts + tid];
++        argmax = part_idx[row * n_parts + tid];
++    }
++
++#pragma unroll
++    for (int offset = WARP_SIZE/2; offset > 0; offset >>= 1) {
++        const float val = ggml_cuda_shfl_xor(maxval, offset, WARP_SIZE);
++        const int   col = ggml_cuda_shfl_xor(argmax, offset, WARP_SIZE);
++        if (argmax_better(val, col, maxval, argmax)) {
++            maxval = val;
++            argmax = col;
++        }
++    }
++
++    if (tid == 0) {
++        dst[row] = argmax;
++    }
++}
++
+ void ggml_cuda_argmax(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+     const ggml_tensor * src0 = dst->src[0];
+ 
+@@ -82,6 +195,17 @@ void ggml_cuda_argmax(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+ 
+     cudaStream_t stream = ctx.stream();
+ 
++    if (nrows <= 16 && ne00 >= 32768 && (ne00 & 3) == 0 && (((uintptr_t) src0_d) & 15) == 0) {
++        constexpr int32_t n_parts = 16;
++        ggml_cuda_pool_alloc<float>   part_val(ctx.pool(), (size_t) nrows * n_parts);
++        ggml_cuda_pool_alloc<int32_t> part_idx(ctx.pool(), (size_t) nrows * n_parts);
++        const dim3 grid1(n_parts, (uint32_t) nrows, 1);
++        const dim3 block1(256, 1, 1);
++        argmax_f32_part<<<grid1, block1, 0, stream>>>(src0_d, part_val.get(), part_idx.get(), (int32_t) ne00, n_parts);
++        argmax_f32_final<<<(uint32_t) nrows, WARP_SIZE, 0, stream>>>(part_val.get(), part_idx.get(), dst_d, n_parts);
++        return;
++    }
++
+     const int64_t num_blocks = nrows;
+     const int64_t num_threads = std::min<int64_t>(1024, (ne00 + WARP_SIZE - 1) / WARP_SIZE * WARP_SIZE);
+     const dim3 blocks_dim(num_threads, 1, 1);
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 16313c34c..328413a60 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -3164,9 +3164,204 @@ static const char * ggml_backend_cuda_get_name(ggml_backend_t backend) {
+     return cuda_ctx->name.c_str();
+ }
+ 
++namespace {
++struct rdna3_d2d_copy_desc {
++    uint8_t * dst;
++    uint32_t  src_off;
++    uint32_t  n_bytes;
++};
++
++static __global__ void rdna3_batched_d2d_copy(const uint8_t * __restrict__ slab, const uint32_t n_descs) {
++    const uint32_t idx = blockIdx.x;
++    if (idx >= n_descs) {
++        return;
++    }
++    const rdna3_d2d_copy_desc d = reinterpret_cast<const rdna3_d2d_copy_desc *>(slab)[idx];
++    const uint8_t * __restrict__ src = slab + d.src_off;
++    uint8_t       * __restrict__ dst = d.dst;
++    const uint32_t n = d.n_bytes;
++
++    if ((((uintptr_t) dst | (uintptr_t) src) & 15u) == 0u) {
++        const uint32_t n16 = n >> 4;
++        const uint4 * __restrict__ s4 = reinterpret_cast<const uint4 *>(src);
++        uint4       * __restrict__ d4 = reinterpret_cast<uint4 *>(dst);
++        for (uint32_t i = threadIdx.x; i < n16; i += blockDim.x) {
++            d4[i] = s4[i];
++        }
++        const uint32_t tail_off = n16 << 4;
++        for (uint32_t i = tail_off + threadIdx.x; i < n; i += blockDim.x) {
++            dst[i] = src[i];
++        }
++    } else if ((((uintptr_t) dst | (uintptr_t) src) & 3u) == 0u) {
++        const uint32_t n4 = n >> 2;
++        const uint32_t * __restrict__ s1 = reinterpret_cast<const uint32_t *>(src);
++        uint32_t       * __restrict__ d1 = reinterpret_cast<uint32_t *>(dst);
++        for (uint32_t i = threadIdx.x; i < n4; i += blockDim.x) {
++            d1[i] = s1[i];
++        }
++        const uint32_t tail_off = n4 << 2;
++        for (uint32_t i = tail_off + threadIdx.x; i < n; i += blockDim.x) {
++            dst[i] = src[i];
++        }
++    } else {
++        for (uint32_t i = threadIdx.x; i < n; i += blockDim.x) {
++            dst[i] = src[i];
++        }
++    }
++}
++
++struct rdna3_h2d_staging_slot {
++    uint8_t   * h_buf = nullptr;
++    uint8_t   * d_buf = nullptr;
++    cudaEvent_t ev    = nullptr;
++    bool        used  = false;
++};
++
++struct rdna3_h2d_staging_ring {
++    static constexpr int    N_SLOTS    = 4;
++    static constexpr size_t SLOT_BYTES = 512 * 1024;
++    int device = -1;
++    int cur    = 0;
++    rdna3_h2d_staging_slot slots[N_SLOTS];
++
++    explicit rdna3_h2d_staging_ring(int dev) : device(dev) {
++        ggml_cuda_set_device(dev);
++        for (int i = 0; i < N_SLOTS; ++i) {
++#ifdef GGML_USE_HIP
++            CUDA_CHECK(hipHostMalloc((void **) &slots[i].h_buf, SLOT_BYTES, hipHostMallocDefault));
++#else
++            CUDA_CHECK(cudaMallocHost((void **) &slots[i].h_buf, SLOT_BYTES));
++#endif
++            CUDA_CHECK(cudaMalloc((void **) &slots[i].d_buf, SLOT_BYTES));
++            CUDA_CHECK(cudaEventCreateWithFlags(&slots[i].ev, cudaEventDisableTiming));
++        }
++    }
++
++    ~rdna3_h2d_staging_ring() {
++        ggml_cuda_set_device(device);
++        for (int i = 0; i < N_SLOTS; ++i) {
++            if (slots[i].ev) {
++                (void) cudaEventSynchronize(slots[i].ev);
++                (void) cudaEventDestroy(slots[i].ev);
++            }
++            if (slots[i].d_buf) {
++                (void) cudaFree(slots[i].d_buf);
++            }
++            if (slots[i].h_buf) {
++#ifdef GGML_USE_HIP
++                (void) hipHostFree(slots[i].h_buf);
++#else
++                (void) cudaFreeHost(slots[i].h_buf);
++#endif
++            }
++        }
++    }
++};
++
++static std::mutex & rdna3_staging_mutex() {
++    static std::mutex mtx;
++    return mtx;
++}
++
++static std::unordered_map<ggml_backend_cuda_context *, std::unique_ptr<rdna3_h2d_staging_ring>> & rdna3_staging_map() {
++    static std::unordered_map<ggml_backend_cuda_context *, std::unique_ptr<rdna3_h2d_staging_ring>> map;
++    return map;
++}
++
++static rdna3_h2d_staging_ring & rdna3_get_staging_ring(ggml_backend_cuda_context * cuda_ctx) {
++    std::lock_guard<std::mutex> lk(rdna3_staging_mutex());
++    auto & ptr = rdna3_staging_map()[cuda_ctx];
++    if (!ptr) {
++        ptr = std::make_unique<rdna3_h2d_staging_ring>(cuda_ctx->device);
++    }
++    return *ptr;
++}
++
++static void rdna3_free_staging_ring(ggml_backend_cuda_context * cuda_ctx) {
++    std::lock_guard<std::mutex> lk(rdna3_staging_mutex());
++    rdna3_staging_map().erase(cuda_ctx);
++}
++} // namespace
++
++static bool ggml_backend_cuda_set_tensors_staged_async(
++        ggml_backend_t backend,
++        struct ggml_tensor * const * tensors,
++        const void * const * data,
++        const size_t * sizes,
++        size_t n_tensors) {
++    static const bool enabled = []() {
++        const char * s = getenv("GGML_RDNA3_STAGED_H2D");
++        return !s || strcmp(s, "0") != 0;
++    }();
++    if (!enabled || n_tensors == 0) {
++        return false;
++    }
++
++    ggml_backend_cuda_context * cuda_ctx = (ggml_backend_cuda_context *) backend->context;
++    const ggml_backend_buffer_type_t dev_buft = ggml_backend_cuda_buffer_type(cuda_ctx->device);
++
++    const size_t header_bytes = (n_tensors * sizeof(rdna3_d2d_copy_desc) + 15u) & ~size_t(15u);
++    size_t total_bytes = header_bytes;
++    for (size_t i = 0; i < n_tensors; ++i) {
++        ggml_backend_buffer_t buf = tensors[i]->view_src ? tensors[i]->view_src->buffer : tensors[i]->buffer;
++        if (buf == nullptr || buf->buft != dev_buft) {
++            return false;
++        }
++        total_bytes += (sizes[i] + 15u) & ~size_t(15u);
++        if (total_bytes > rdna3_h2d_staging_ring::SLOT_BYTES) {
++            return false;
++        }
++    }
++
++    ggml_cuda_set_device(cuda_ctx->device);
++    auto & ring = rdna3_get_staging_ring(cuda_ctx);
++    auto & slot = ring.slots[ring.cur];
++    if (slot.used) {
++#ifdef GGML_USE_HIP
++        if (hipEventQuery(slot.ev) == hipErrorNotReady) {
++            CUDA_CHECK(hipEventSynchronize(slot.ev));
++        }
++#else
++        if (cudaEventQuery(slot.ev) == cudaErrorNotReady) {
++            CUDA_CHECK(cudaEventSynchronize(slot.ev));
++        }
++#endif
++    }
++
++    auto * descs = reinterpret_cast<rdna3_d2d_copy_desc *>(slot.h_buf);
++    size_t off = header_bytes;
++    for (size_t i = 0; i < n_tensors; ++i) {
++        descs[i].dst     = reinterpret_cast<uint8_t *>(tensors[i]->data);
++        descs[i].src_off = (uint32_t) off;
++        descs[i].n_bytes = (uint32_t) sizes[i];
++        memcpy(slot.h_buf + off, data[i], sizes[i]);
++        off += (sizes[i] + 15u) & ~size_t(15u);
++    }
++
++#ifdef SPEC_TIMING_TRACE
++    if (ggml_spec_trace_enabled()) {
++        extern std::atomic<uint32_t> g_spec_cnt_set_a;
++        g_spec_cnt_set_a.fetch_add(1, std::memory_order_relaxed);
++        if (ggml_spec_trace_copy_audit()) {
++            ggml_spec_trace_logf("COPY op=SET_STAGED ctx=%p n=%zu bytes=%zu\n",
++                (void *) cuda_ctx, n_tensors, total_bytes);
++        }
++    }
++#endif
++
++    cudaStream_t stream = cuda_ctx->stream();
++    CUDA_CHECK(cudaMemcpyAsync(slot.d_buf, slot.h_buf, total_bytes, cudaMemcpyHostToDevice, stream));
++    rdna3_batched_d2d_copy<<<(uint32_t) n_tensors, 64, 0, stream>>>(slot.d_buf, (uint32_t) n_tensors);
++    CUDA_CHECK(cudaEventRecord(slot.ev, stream));
++    slot.used = true;
++    ring.cur = (ring.cur + 1) % rdna3_h2d_staging_ring::N_SLOTS;
++    return true;
++}
++
+ static void ggml_backend_cuda_free(ggml_backend_t backend) {
+     ggml_backend_cuda_context * cuda_ctx = (ggml_backend_cuda_context *)backend->context;
+ 
++    rdna3_free_staging_ring(cuda_ctx);
+     delete cuda_ctx;
+     delete backend;
+ }
+@@ -4341,6 +4536,7 @@ static const ggml_backend_i ggml_backend_cuda_interface = {
+     /* .event_record            = */ ggml_backend_cuda_event_record,
+     /* .event_wait              = */ ggml_backend_cuda_event_wait,
+     /* .graph_optimize          = */ ggml_backend_cuda_graph_optimize,
++    /* .set_tensors_staged_async = */ ggml_backend_cuda_set_tensors_staged_async,
+ };
+ 
+ static ggml_guid_t ggml_backend_cuda_guid() {
+diff --git a/include/llama.h b/include/llama.h
+index 348c8653d..334995213 100644
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -1475,6 +1475,10 @@ extern "C" {
+     // note: prefer initializing the context with llama_context_params.samplers when possible
+     LLAMA_API bool llama_set_sampler(struct llama_context * ctx, llama_seq_id seq_id, struct llama_sampler * smpl);
+ 
++    // On-GPU greedy argmax fast-path: skips full-vocab logits D2H when only greedy argmax token IDs are needed.
++    LLAMA_API void        llama_set_greedy_argmax    (struct llama_context * ctx, bool enable);
++    LLAMA_API llama_token llama_get_greedy_argmax_ith(struct llama_context * ctx, int32_t i);
++
+     // mirror of llama_sampler_i:
+     LLAMA_API struct llama_sampler * llama_sampler_init  (      struct llama_sampler_i * iface, llama_sampler_context_t ctx);
+     LLAMA_API const char *           llama_sampler_name  (const struct llama_sampler * smpl);
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 2be124d5a..82ef05df7 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -445,6 +445,7 @@ llama_context::llama_context(
+         for (auto & res : gf_res_prev) {
+             res = std::make_unique<llm_graph_result>(max_nodes);
+         }
++        gf_res_embd_row = std::make_unique<llm_graph_result>(max_nodes);
+     }
+ 
+     if (!hparams.vocab_only) {
+@@ -795,6 +796,8 @@ void llama_context::sched_reserve() {
+     LLAMA_LOG_DEBUG("%s: max_nodes = %zu\n", __func__, max_nodes);
+ 
+     gf_res_prev_active = nullptr;
++    gf_res_embd_row_active = false;
++    sched_embd_row.reset();
+ 
+     gf_res_reserve->set_max_nodes(max_nodes);
+     gf_res_reserve->reset();
+@@ -802,6 +805,10 @@ void llama_context::sched_reserve() {
+         res->set_max_nodes(max_nodes);
+         res->reset();
+     }
++    if (gf_res_embd_row) {
++        gf_res_embd_row->set_max_nodes(max_nodes);
++        gf_res_embd_row->reset();
++    }
+ 
+     sched_new({
+         /*.max_nodes  =*/ max_nodes,
+@@ -1054,6 +1061,10 @@ bool llama_context::memory_update(bool optimize) {
+             res->reset();
+         }
+         gf_res_prev_active = nullptr;
++        if (gf_res_embd_row) {
++            gf_res_embd_row->reset();
++        }
++        gf_res_embd_row_active = false;
+ 
+         if (!mctx->apply()) {
+             LLAMA_LOG_ERROR("%s: failed to apply memory update\n", __func__);
+@@ -1248,6 +1259,33 @@ float * llama_context::get_embeddings_layer_inp(uint32_t lid) {
+     return embd_layer_inp[lid].data;
+ }
+ 
++void llama_context::set_greedy_argmax(bool enable) {
++    static const bool env_on = []() {
++        const char * s = std::getenv("GGML_RDNA3_GPU_ARGMAX");
++        return !s || std::strcmp(s, "0") != 0;
++    }();
++    greedy_argmax_only = env_on && enable;
++    if (!greedy_argmax_only) {
++        logits_argmax_valid = false;
++    }
++}
++
++llama_token llama_context::get_greedy_argmax_ith(int32_t i) {
++    if (!logits_argmax_valid) {
++        return LLAMA_TOKEN_NULL;
++    }
++    output_reorder();
++    try {
++        const int64_t row = output_resolve_row(i);
++        if (row < 0 || (size_t) row >= logits_argmax.size()) {
++            return LLAMA_TOKEN_NULL;
++        }
++        return logits_argmax[row];
++    } catch (const std::exception &) {
++        return LLAMA_TOKEN_NULL;
++    }
++}
++
+ llama_token llama_context::get_sampled_token_ith(int32_t idx) {
+     output_reorder();
+ 
+@@ -1845,17 +1883,34 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+     const int64_t t_ub1 = spec_tr ? ggml_spec_trace_now_ns() : 0;
+ #endif
+ 
+-    auto * res = get_gf_res_prev();
+-    auto * gf  = res->get_gf();
++    const bool use_embd_row_slot = (ubatch.embd_row != nullptr) && supports_embd_row();
++    ggml_backend_sched_t active_sched = sched.get();
++    llm_graph_result * res = nullptr;
++
++    if (use_embd_row_slot) {
++        if (!sched_embd_row) {
++            sched_embd_row.reset(ggml_backend_sched_new(
++                    backend_ptrs.data(), backend_buft.data(), backend_ptrs.size(),
++                    sched_params_cur.max_nodes, sched_params_cur.parallel, sched_params_cur.op_offload));
++            ggml_backend_sched_set_copy_callback(sched_embd_row.get(), sched_copy_experts, this);
++            ggml_backend_sched_set_realloc_callback(sched_embd_row.get(), sched_graph_realloc, this);
++        }
++        active_sched = sched_embd_row.get();
++        res = gf_res_embd_row.get();
++    } else {
++        res = get_gf_res_prev();
++    }
++    auto * gf = res->get_gf();
+ 
+     // the new graph parameters
+     // in order to correctly reuse a graph, it's full topology has to be uniquely determined by these parameters
+-    const auto gparams = graph_params(res, ubatch, mctx, gtype);
++    const auto gparams = graph_params(res, ubatch, mctx, gtype, active_sched);
+ 
+ #ifdef SPEC_TIMING_TRACE
+     bool spec_reused = false;
+ #endif
+-    if (!graph_reuse_disable && gf_res_prev_active == res && res->can_reuse(gparams)) {
++    const bool is_active = use_embd_row_slot ? gf_res_embd_row_active : (gf_res_prev_active == res);
++    if (!graph_reuse_disable && is_active && res->can_reuse(gparams)) {
+         //LLAMA_LOG_DEBUG("%s: reusing previous graph\n", __func__);
+ 
+         n_reused++;
+@@ -1863,11 +1918,15 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+         spec_reused = true;
+ #endif
+     } else {
+-        gf_res_prev_active = nullptr;
++        if (use_embd_row_slot) {
++            gf_res_embd_row_active = false;
++        } else {
++            gf_res_prev_active = nullptr;
++        }
+         res->reset();
+ 
+-        ggml_backend_sched_reset(sched.get());
+-        ggml_backend_sched_set_eval_callback(sched.get(), cparams.cb_eval, cparams.cb_eval_user_data);
++        ggml_backend_sched_reset(active_sched);
++        ggml_backend_sched_set_eval_callback(active_sched, cparams.cb_eval, cparams.cb_eval_user_data);
+ 
+         //const auto t_start_us = ggml_time_us();
+ 
+@@ -1881,13 +1940,17 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+             return nullptr;
+         }
+ 
+-        if (!ggml_backend_sched_alloc_graph(sched.get(), gf)) {
++        if (!ggml_backend_sched_alloc_graph(active_sched, gf)) {
+             LLAMA_LOG_ERROR("%s: failed to allocate graph\n", __func__);
+             ret = GGML_STATUS_ALLOC_FAILED;
+             return nullptr;
+         }
+ 
+-        gf_res_prev_active = res;
++        if (use_embd_row_slot) {
++            gf_res_embd_row_active = true;
++        } else {
++            gf_res_prev_active = res;
++        }
+     }
+ #ifdef SPEC_TIMING_TRACE
+     const int64_t t_ub2 = spec_tr ? ggml_spec_trace_now_ns() : 0;
+@@ -1906,7 +1969,7 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+     const int64_t t_ub3 = spec_tr ? ggml_spec_trace_now_ns() : 0;
+ #endif
+ 
+-    const auto status = graph_compute(res->get_gf(), ubatch.n_tokens > 1);
++    const auto status = graph_compute_with_sched(active_sched, res->get_gf(), ubatch.n_tokens > 1);
+ #ifdef SPEC_TIMING_TRACE
+     if (spec_tr) {
+         const int64_t t_ub4 = ggml_spec_trace_now_ns();
+@@ -2479,8 +2542,25 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+ 
+         auto * t_embd_span = cparams.embeddings && ubatch.span ? res->get_embd_span() : nullptr;
+ 
+-        // extract logits
+-        if (logits.data && t_logits && n_outputs > 0 && needs_raw_logits(ubatch, sampling.samplers)) {
++        // extract logits (or fast-path on-GPU greedy argmax token IDs)
++        auto * t_logits_argmax = res->t_logits_argmax;
++        if (greedy_argmax_only && t_logits_argmax && n_outputs > 0) {
++            ggml_backend_t backend_res = ggml_backend_sched_get_tensor_backend(sched.get(), t_logits_argmax);
++            GGML_ASSERT(backend_res != nullptr);
++            GGML_ASSERT(n_outputs_prev + n_outputs <= (int64_t) logits_argmax.size());
++#ifdef SPEC_TIMING_TRACE
++            const int64_t t_d2h0 = ggml_spec_trace_enabled() ? ggml_spec_trace_now_ns() : 0;
++#endif
++            ggml_backend_tensor_get_async(backend_res, t_logits_argmax, logits_argmax.data() + n_outputs_prev, 0, n_outputs*sizeof(llama_token));
++            logits_argmax_valid = true;
++#ifdef SPEC_TIMING_TRACE
++            if (ggml_spec_trace_enabled()) {
++                const int64_t t_d2h1 = ggml_spec_trace_now_ns();
++                ggml_spec_trace_logf("D2H_LOGITS bytes=%zu us=%.1f\n",
++                    (size_t)(n_outputs*sizeof(llama_token)), (t_d2h1 - t_d2h0) * 1e-3);
++            }
++#endif
++        } else if (logits.data && t_logits && n_outputs > 0 && needs_raw_logits(ubatch, sampling.samplers)) {
+             ggml_backend_t backend_res = ggml_backend_sched_get_tensor_backend(sched.get(), t_logits);
+             GGML_ASSERT(backend_res != nullptr);
+             GGML_ASSERT(logits.data != nullptr);
+@@ -2860,6 +2940,9 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
+     // set all ids as invalid (negative)
+     std::fill(output_ids.begin(), output_ids.end(), -1);
+ 
++    logits_argmax.assign(n_outputs_max, LLAMA_TOKEN_NULL);
++    logits_argmax_valid = false;
++
+     this->n_outputs = 0;
+ 
+     GGML_ASSERT(n_outputs_max <= cparams.n_outputs_max);
+@@ -2912,11 +2995,14 @@ void llama_context::output_reorder() {
+         const uint64_t i0 = output_swaps[s].i0;
+         const uint64_t i1 = output_swaps[s].i1;
+ 
+-        if (logits.size > 0) {
++        if (logits.size > 0 && !logits_argmax_valid) {
+             for (uint64_t k = 0; k < n_vocab; k++) {
+                 std::swap(logits.data[i0*n_vocab + k], logits.data[i1*n_vocab + k]);
+             }
+         }
++        if (logits_argmax_valid && i0 < logits_argmax.size() && i1 < logits_argmax.size()) {
++            std::swap(logits_argmax[i0], logits_argmax[i1]);
++        }
+ 
+         if (embd.size > 0) {
+             for (uint64_t k = 0; k < n_embd_out; k++) {
+@@ -3101,6 +3187,10 @@ ggml_cgraph * llama_context::graph_reserve(
+         res->reset();
+     }
+     gf_res_prev_active = nullptr;
++    if (gf_res_embd_row) {
++        gf_res_embd_row->reset();
++    }
++    gf_res_embd_row_active = false;
+ 
+     // store the n_outputs as it is, and restore it afterwards
+     // TODO: not sure if needed, might simplify in the future by removing this
+@@ -3160,13 +3250,14 @@ llm_graph_params llama_context::graph_params(
+                         llm_graph_result * res,
+                       const llama_ubatch & ubatch,
+             const llama_memory_context_i * mctx,
+-                          llm_graph_type   gtype) const {
++                          llm_graph_type   gtype,
++                    ggml_backend_sched_t   sched_override) const {
+     return {
+         /*.model       =*/ &model,
+         /*.cparams     =*/ cparams,
+         /*.ubatch      =*/ ubatch,
+         /*.gtype       =*/ gtype,
+-        /*.sched       =*/ sched.get(),
++        /*.sched       =*/ sched_override ? sched_override : sched.get(),
+         /*.backend_cpu =*/ backend_cpu,
+         /*.cvec        =*/ cvec.get(),
+         /*.loras       =*/ loras.get(),
+@@ -3180,6 +3271,7 @@ llm_graph_params llama_context::graph_params(
+         /*.w_scales    =*/ &model.w_scales,
+         /*.samplers    =*/ sampling.samplers,
+         /*.n_outputs   =*/ n_outputs,
++        /*.greedy_argmax_only =*/ greedy_argmax_only && n_outputs > 0 && sampling.samplers.empty(),
+         /*.cb          =*/ graph_get_cb(),
+         /*.res         =*/ res,
+     };
+@@ -3207,6 +3299,13 @@ void llama_context::sched_graph_realloc(ggml_backend_sched_t sched, ggml_cgraph
+ ggml_status llama_context::graph_compute(
+             ggml_cgraph * gf,
+                    bool   batched) {
++    return graph_compute_with_sched(sched.get(), gf, batched);
++}
++
++ggml_status llama_context::graph_compute_with_sched(
++            ggml_backend_sched_t s,
++            ggml_cgraph * gf,
++                   bool   batched) {
+     int n_threads        = batched ? cparams.n_threads_batch : cparams.n_threads;
+     ggml_threadpool_t tp = batched ? threadpool_batch        : threadpool;
+ 
+@@ -3228,17 +3327,17 @@ ggml_status llama_context::graph_compute(
+ 
+     copy_experts.reset();
+ 
+-    auto status = ggml_backend_sched_graph_compute_async(sched.get(), gf);
++    auto status = ggml_backend_sched_graph_compute_async(s, gf);
+     if (status != GGML_STATUS_SUCCESS) {
+         LLAMA_LOG_ERROR("%s: ggml_backend_sched_graph_compute_async failed with error %d\n", __func__, status);
+     }
+ 
+     // stop polling while the other backends wrap up
+-    if (tp != nullptr && pause_fn != nullptr && ggml_backend_sched_get_n_splits(sched.get()) > 1) {
++    if (tp != nullptr && pause_fn != nullptr && ggml_backend_sched_get_n_splits(s) > 1) {
+         pause_fn(tp);
+     }
+ 
+-    // fprintf(stderr, "splits: %d\n", ggml_backend_sched_get_n_splits(sched));
++    // fprintf(stderr, "splits: %d\n", ggml_backend_sched_get_n_splits(s));
+ 
+     return status;
+ }
+@@ -4906,6 +5005,16 @@ bool llama_set_sampler(llama_context * ctx, llama_seq_id seq_id, llama_sampler *
+     return ctx->set_sampler(seq_id, smpl);
+ }
+ 
++void llama_set_greedy_argmax(llama_context * ctx, bool enable) {
++    ctx->set_greedy_argmax(enable);
++}
++
++llama_token llama_get_greedy_argmax_ith(llama_context * ctx, int32_t i) {
++    ctx->synchronize();
++
++    return ctx->get_greedy_argmax_ith(i);
++}
++
+ llama_token llama_get_sampled_token_ith(llama_context * ctx, int32_t i) {
+     ctx->synchronize();
+ 
+diff --git a/src/llama-context.h b/src/llama-context.h
+index 1430fa35d..36e893291 100644
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -291,14 +291,20 @@ public:
+ 
+     bool set_sampler(llama_seq_id seq_id, llama_sampler * sampler);
+ 
++    void        set_greedy_argmax    (bool enable);
++    llama_token get_greedy_argmax_ith(int32_t i);
++
+ private:
+     llm_graph_result * get_gf_res_prev();
+ 
++    ggml_status graph_compute_with_sched(ggml_backend_sched_t s, ggml_cgraph * gf, bool batched);
++
+     llm_graph_params graph_params(
+                         llm_graph_result * res,
+                       const llama_ubatch & ubatch,
+             const llama_memory_context_i * mctx,
+-                          llm_graph_type   gtype) const;
++                          llm_graph_type   gtype,
++                    ggml_backend_sched_t   sched_override = nullptr) const;
+ 
+     llm_graph_cb graph_get_cb() const;
+ 
+@@ -467,6 +473,17 @@ private:
+ 
+     llm_graph_result * gf_res_prev_active = nullptr;
+ 
++    // Dedicated second (sched, gf_res) slot for embd_row batches (DFlash2 Draft KV-update)
++    // so Draft KV-update and Draft Forward never evict each other's cgraph/allocation.
++    ggml_backend_sched_ptr sched_embd_row;
++    llm_graph_result_ptr   gf_res_embd_row;
++    bool                   gf_res_embd_row_active = false;
++
++    // On-GPU greedy argmax fast-path
++    bool                     greedy_argmax_only  = false;
++    bool                     logits_argmax_valid = false;
++    std::vector<llama_token> logits_argmax;
++
+     // host buffer for the model output (logits and embeddings)
+     ggml_backend_buffer_ptr buf_output;
+ 
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index e14fd2a86..6903464d8 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -1622,6 +1622,7 @@ void llm_graph_result::reset() {
+     t_inp_tokens  = nullptr;
+     t_inp_embd    = nullptr;
+     t_logits      = nullptr;
++    t_logits_argmax = nullptr;
+     t_embd        = nullptr;
+     t_embd_pooled = nullptr;
+     t_embd_span   = nullptr;
+@@ -1668,7 +1669,9 @@ void llm_graph_result::set_inputs(const llama_ubatch * ubatch) {
+ }
+ 
+ void llm_graph_result::set_outputs(const llm_graph_params & params) {
+-    if (t_logits != nullptr) {
++    if (t_logits_argmax != nullptr) {
++        ggml_set_output(t_logits_argmax);
++    } else if (t_logits != nullptr) {
+         ggml_set_output(t_logits);
+     }
+     if (t_embd != nullptr) {
+@@ -1804,6 +1807,7 @@ llm_graph_context::llm_graph_context(const llm_graph_params & params) :
+     h_nextn_src      (params.h_nextn_src),
+     w_scales         (params.w_scales),
+     samplers         (params.samplers),
++    greedy_argmax_only(params.greedy_argmax_only),
+     cb_func          (params.cb),
+     res              (params.res),
+     ctx0             (res->get_ctx()),
+@@ -4757,6 +4761,14 @@ void llm_graph_context::build_h_nextn_dev() const {
+ }
+ 
+ void llm_graph_context::build_sampling() const {
++    if (samplers.empty() && greedy_argmax_only && res->t_logits != nullptr) {
++        ggml_tensor * argmax = ggml_argmax(ctx0, res->t_logits);
++        ggml_set_name(argmax, "result_logits_argmax");
++        ggml_build_forward_expand(gf, argmax);
++        res->t_logits_argmax = argmax;
++        return;
++    }
++
+     if (samplers.empty() || !res->t_logits) {
+         return;
+     }
+diff --git a/src/llama-graph.h b/src/llama-graph.h
+index 4406399cc..630b1180c 100644
+--- a/src/llama-graph.h
++++ b/src/llama-graph.h
+@@ -917,6 +917,8 @@ struct llm_graph_params {
+ 
+     uint32_t n_outputs;
+ 
++    bool greedy_argmax_only = false;
++
+     llm_graph_cb cb;
+ 
+     llm_graph_result * res;
+@@ -986,6 +988,7 @@ struct llm_graph_params {
+         }
+ 
+         return
++            greedy_argmax_only              == other.greedy_argmax_only              &&
+             cparams.embeddings              == other.cparams.embeddings              &&
+             cparams.embeddings_nextn        == other.cparams.embeddings_nextn        &&
+             cparams.embeddings_nextn_masked == other.cparams.embeddings_nextn_masked &&
+@@ -1058,6 +1061,7 @@ public:
+     ggml_tensor * t_inp_tokens  = nullptr;
+     ggml_tensor * t_inp_embd    = nullptr; // [n_embd_inp, n_tokens]
+     ggml_tensor * t_logits      = nullptr;
++    ggml_tensor * t_logits_argmax = nullptr; // [n_outputs] I32 on-GPU greedy argmax
+     ggml_tensor * t_embd        = nullptr;
+     ggml_tensor * t_embd_pooled = nullptr;
+     ggml_tensor * t_embd_span   = nullptr; // [n_embd_out or 1, n_pooled], one row per span
+@@ -1179,6 +1183,8 @@ struct llm_graph_context {
+ 
+     std::map<llama_seq_id, llama_sampler *> samplers;
+ 
++    const bool greedy_argmax_only;
++
+     const llm_graph_cb & cb_func;
+ 
+     llm_graph_result * res;
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 803a0b1d0..b34a185f8 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -4683,6 +4683,57 @@ private:
+             has_output |= batch.tokens[i].output;
+         }
+ 
++        // Enable on-GPU greedy argmax fast-path when all active slots in this batch use pure greedy sampling.
++        {
++            bool use_fast_greedy = has_output && ctx_tgt != nullptr;
++            if (use_fast_greedy && spec && !common_speculative_get_synth_probs(spec.get()).empty()) {
++                use_fast_greedy = false;
++            }
++            if (use_fast_greedy) {
++                bool any_slot = false;
++                for (const auto & slot : slots) {
++                    if (!slot.is_processing()) {
++                        continue;
++                    }
++                    any_slot = true;
++                    if (!slot.task) {
++                        use_fast_greedy = false;
++                        break;
++                    }
++                    const auto & t  = *slot.task;
++                    const auto & sp = t.params.sampling;
++                    const bool slot_pure_greedy =
++                        t.type == SERVER_TASK_TYPE_COMPLETION &&
++                        t.need_sampling() &&
++                        !slot.use_spec_rejection() &&
++                        !slot.spec_is_replay &&
++                        sp.temp <= 0.0f &&
++                        sp.n_probs == 0 &&
++                        !sp.backend_sampling &&
++                        !sp.ignore_eos &&
++                        sp.grammar.empty() &&
++                        sp.grammar_triggers.empty() &&
++                        sp.logit_bias.empty() &&
++                        sp.penalty_repeat == 1.0f &&
++                        sp.penalty_freq == 0.0f &&
++                        sp.penalty_present == 0.0f &&
++                        sp.dry_multiplier == 0.0f &&
++                        sp.mirostat == 0 &&
++                        sp.adaptive_target < 0.0f &&
++                        sp.reasoning_budget_tokens < 0 &&
++                        !sp.reasoning_control;
++                    if (!slot_pure_greedy) {
++                        use_fast_greedy = false;
++                        break;
++                    }
++                }
++                if (!any_slot) {
++                    use_fast_greedy = false;
++                }
++            }
++            llama_set_greedy_argmax(ctx_tgt, use_fast_greedy);
++        }
++
+         // yield to the queue, so we can still handle metrics tasks while decoding
+         // note: the sync is done here too, so that the wait is also covered by the yield
+         int ret = 0;
+-- 
+2.56.1
+

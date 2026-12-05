@@ -83,6 +83,9 @@ the activation cache therefore uses a pre-allocated arena keyed by device pointe
 | `GGML_RDNA3_MMVF_MAX_BS=64` / `TRANSP_MMVF=0` on Qwen4 | `tg64` `86.32 -> 84.95 t/s` / neutral (`3,265.7 t/s`); reverted |
 | Target KV `q4_0/q4_0` under Qwen4 MTP | `109.4 -> 106.1 t/s`, MTP acceptance `0.645 -> 0.568`, diverges greedy (`q5_0/q4_0` kept default) |
 | Higher power cap | +3–4 % speed for −6 % tokens/J |
+| `HSA_ENABLE_SDMA=0` (+ `AMD_DIRECT_DISPATCH=1`) | `119.40 -> 117.99 t/s`, P95 `17.50 -> 19.62 ms`; keep default SDMA + staged pinned H2D |
+| `GGML_CUDA_GRAPH_CHUNK_SIZE=0` (1-chunk target graph) | `130.11 -> 107.75 t/s` (`-22.4 t/s`); quadratic ROCclr `hipGraphInstantiate` spike (`263.6 ms` × 2 vs `27 ms` at `CHUNK=512`) |
+| `GGML_RDNA3_MMVQ_MMID_MAX=2` (grouped `MMQ` MoE @ `B=4`) | `143.44 -> 119.30 t/s` (`+1.86 ms/step`); 16-row WMMA padding wastes lanes while `mmvq_moe` hits 87–99% STREAM via Infinity Cache |
 
 ## 8. KV-cache and VRAM budget (20 GiB card)
 
@@ -102,3 +105,13 @@ There is no room for `f16` KV at 128K. Each extra draft token costs one extra GD
 - **`--lazy-mode auto` disables RAM residency for Qwen4 PLE:** Because `per_layer_token_embd.weight` is `10.99 GiB` (`> 4 GiB`), `--lazy-mode auto` leaves `99.85%` of shard 2 unresident (`mincore = 0.15%`). On 31 GiB host RAM, `--lazy-mode off` (`mmap`) keeps `100%` of PLE resident (`0.14 MiB` disk reads, `3.2 MB` swap) and reduces the entire CPU PLE split (`libple_probe.so`, HIP Graphs ON) to **`19.3 us/token` (`0.15%`) in decode** and **`0.83 ms` (`0.30%`) in prefill**, eliminating the need for async PLE overlap.
 - **`rocBLAS` `F16xF16->F32` on `gfx1100` (`GGML_RDNA3_ROCBLAS_F32_OUT=1`) is a `-27.7%` trap:** Unlike RDNA4/CDNA, `gfx1100` Tensile `CUBLAS_COMPUTE_32F + CUDA_R_32F` kernels drop `pp2048` from `3,548.8` to `2,565.7 t/s`. Keep `F16` output + `convert_unary_cont_vec4`.
 - **Fuse small epilogues (`MMVQ_SCALE`, `SHGATE`):** Fusing `hc_*_down_inject * 0.25f` (`GGML_RDNA3_FUSE_MMVQ_SCALE`, `ncols=1..4`) and shared-expert gate `{MUL_MAT(F32,ne01=1), SIGMOID}` (`GGML_RDNA3_FUSE_SHGATE`) removes 160 kernel launches/token with `PARITY_EXACT` (`+2.96%` `tg64 @ d=0`, `+1.95%` `tg64 @ d=58150`).
+
+## 11. Wave 15 — Speculative Pipeline Overhead, ROCclr Graph Cliff & 0-ULP Fusion Rules
+
+- **Always establish unprofiled ground truth before optimizing (`roctracer` distortion):** `roctracer` intercepts non-graph host HIP calls, inflating Wave 14's real unprofiled step time from `16.811 ms` to `38.05 ms` and tripling the apparent inter-kernel AQL gap (`3.15 µs` traced vs `~1.1 µs` real unprofiled on RX 7900 XT). Use lightweight `steady_clock` + non-stalling `hipEventElapsedTime` rings to guide optimization budgets.
+- **Stage small H2D inputs + keep greedy verify on GPU:** Coalescing `29` per-step host `SET_ASYNC` calls into `3` pinned `hipHostMalloc` transfers + an in-graph `rdna3_batched_d2d_copy` scatter kernel, adding a 2nd draft `cgraph` slot (`0 -> 128/128` reuse), and computing greedy argmax on-GPU (`3.97 MB -> 16 B` D2H) cut `verify_cpu` from `559 -> 6 µs` and `dft_host_gap` from `584 -> 27 µs` (`-1.33 ms/step`).
+- **ROCclr `hipGraphInstantiate` scales quadratically with graph size:** Collapsing a ~6,900-node target graph to 1 chunk (`CHUNK=0`) saves only `39 µs` steady-state while triggering `263.6 ms` instantiation pauses (`-22.4 t/s`). Keep `CHUNK=512` for large graphs (`> 1024` nodes), collapse only small draft graphs (`<= 1024` nodes) to 1 chunk, and update cached graphs in-place on single post-warmup KV-bucket crossings (`0` eager fallbacks).
+- **80 MiB Infinity Cache already captures `B=4` MoE expert reuse:** For 40-layer Qwen4 (`256` experts, top-8, `B=4`), a single layer's active experts are only `~35 MB`, fitting inside the RX 7900 XT's 80 MiB Infinity Cache. `mul_mat_vec_q_moe` already sustains `590–678 GB/s` (87–99% practical STREAM), beating WMMA-padded grouped `MMQ` by `1.86 ms/step`.
+- **Two rules for 0-ULP bit-exact RDNA3 fusion parity:**
+  1. Match `norm.cu`'s **contiguous `float4` per-lane reduction** (`4*lane + 0..3`, then `warp_reduce_sum<32>`, then `(inv * x) * scale`); strided `(lane + 0, 32, 64, 96)` drifts by 1 ULP.
+  2. Match `quantize.cu`'s exact `block_q8_1` formula: `d = amax / 127.0f`, `q = roundf(y / d)`, and `ds = make_half2(d, d * warp_reduce_sum<32, true>((int) q))` (not `lrintf(y * (127/amax))` or `sum(y)`), which is critical whenever downstream `Q4_K`/`Q5_K` weights use `ds.y` min-terms.

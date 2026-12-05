@@ -61,7 +61,9 @@ were removed from the working tree (-194 MB); **build from the patches** instead
 | [vllm-octave](vllm-octave/README.md) | vLLM comparison |
 | [context-tuned](context-tuned/README.md), [context-tuned-v2](context-tuned-v2/README.md) | Early combined builds and serving measurements |
 | [wave11-vram-speculative](wave11-vram-speculative/README.md) | Wave 11 (Qwen4-35B-A3B & Qwen3.8): shared target/draft scratch arena (`e7c36fa`), `mmproj-Q8_0` GPU vision, MTP `nmax=2`, HIP prefill profiling & `Q8_0 -> rocBLAS` (`5691209`, +9.0%–24.5% prefill), and rejected screens |
-| [wave12-qwen4-ple-fusions](wave12-qwen4-ple-fusions/README.md) | Wave 12 (Qwen4-35B-A3B): PLE physical RAM residency (`--lazy-mode off`), populated 57K/120K CPU+GPU profiles, `GGML_RDNA3_FUSE_MMVQ_SCALE` & `GGML_RDNA3_FUSE_SHGATE`, rejected `ROCBLAS_F32_OUT`, DFlash2 & INT4/INT8 WMMA audits |
+| [wave12-qwen4-ple-fusions](wave12-qwen4-ple-fusions/README.md) | Wave 12–13 (Qwen4-35B-A3B): PLE physical RAM residency (`--lazy-mode off`), populated 57K/120K CPU+GPU profiles, `GGML_RDNA3_FUSE_MMVQ_SCALE` & `GGML_RDNA3_FUSE_SHGATE`, rejected `ROCBLAS_F32_OUT`, DFlash2 & INT4/INT8 WMMA audits, roofline convergence |
+| [wave14-v2-framework](wave14-v2-framework/README.md) | Wave 14: modular v2.0 optimizer framework, 5-op zero-carry HIP `IQ2_S`/`IQ3_S` sign negation, batched `Q6_K`/`Q8_0` MMVQ, DFlash2 `VocabTrim=98304`, opt-in `--ngram`, 5 Hz live telemetry |
+| [wave15-spec-latency-reduction](wave15-spec-latency-reduction/README.md) | Wave 15 (Phases 0–4): unprofiled 7-phase trace, staged pinned H2D + in-graph D2D scatter, 2-slot draft `cgraph` cache, 2-stage GPU greedy argmax, 32-slot LRU graph pool (`0` eager), 8 bit-exact RDNA3 fusions (`-403` launches/cyc, `16.81→14.01 ms/step`, `143.61 t/s` coding / `163.35 t/s` core avg / `141.82 t/s` @ 63K) |
 
 > Several scripts in these folders contain absolute paths from the author's workstation
 > (`/home/marco/...`). Treat them as templates and adjust model/binary paths.

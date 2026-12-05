@@ -24,8 +24,12 @@
   - **Do NOT enable `GGML_RDNA3_FUSE_MMVQ_SCALE=1`:** Fusing `dst_scale` into `mul_mat_vec_q` increases VGPR pressure and regresses `-2.42 t/s`.
   - Use `b128` (`16 B`) header loads, `__builtin_nontemporal_load` for streamed KV/GDN state, and DPP (`quad_perm` / `row_half_mirror` / `row_ror_8`) + `ds_swizzle` (`SWAP16`) for wave32 reductions.
 - **HIP Graphs (`GGML_HIP_GRAPHS=ON`):**
-  - Keep default **`GGML_CUDA_GRAPH_CHUNK_SIZE=512`** at populated `64K/128K` (`chunk=0` stalls AQL ring `-21%`; `chunk=128` wins at `d=0` but regresses `-3.3 t/s` and `+34 MiB` at `64K/128K`).
-  - Use 16-entry shape-hashed multi-graph pool (`GGML_RDNA3_MULTI_GRAPH=1`).
+  - Keep default **`GGML_CUDA_GRAPH_CHUNK_SIZE=512`** on large graphs (`> 1024` nodes): `chunk=0` triggers a quadratic ROCclr `hipGraphInstantiate` stall (`263.6 ms` × 2 vs `27 ms` at `CHUNK=512`, `-22.4 t/s`); collapse only small draft graphs (`<= 1024` nodes) to 1 chunk.
+  - Use a 32-slot LRU graph pool (60s TTL, in-place `prev_properties_changed` KV-bucket updates → `0` eager fallbacks).
+  - Real unprofiled inter-kernel dispatch gap on `gfx1100` is **`~1.1 µs`** (`roctracer` inflates this to `~3.15 µs` and exaggerates non-graph host HIP calls).
+  - Keep `HSA_ENABLE_SDMA` at default (`=0` regresses P95 by `+2.1 ms`); coalesce pre-graph small H2D copies into a pinned `hipHostMalloc` slab + in-graph compute scatter (`rdna3_batched_d2d_copy`).
+  - For 0-ULP fusion parity: match `norm.cu`'s contiguous `float4` lane grouping and `quantize.cu`'s `d = amax / 127.0f`, `q = roundf(y / d)`, `ds = make_half2(d, d * sum_q)`.
+  - `80 MiB` Infinity Cache holds a full layer's active MoE experts (`~35 MB` at `B=4`), so `mul_mat_vec_q_moe` sustains `590–678 GB/s` (87–99% STREAM) and beats WMMA-padded grouped `MMQ` (`+1.86 ms/step` slower at `B=4`).
 - **Telemetry & Clocks (Linux AMDGPU):**
   - VRAM/GTT: `/sys/class/drm/card*/device/mem_info_vram_used` and `mem_info_gtt_used` (baseline GTT `~170 MiB`).
   - GDDR6 uses **EDC error retry**: above stable `MCLK` (`~1350–1375 MHz` typical), bandwidth drops silently without visual artifacts — always verify raw streaming BW elasticity `e_mclk >= 0.8`.

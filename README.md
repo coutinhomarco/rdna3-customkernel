@@ -66,7 +66,19 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 | **Prefill `pp2048 @ d=0` (`-ub 256`)** | `2,555.13 t/s` | **`3,007.04 t/s`** | **`+17.7%`** |
 | **Prefill `pp2048 @ d=0` (`-ub 128`)** | `1,656.17 t/s` | **`2,061.87 t/s`** | **`+24.5%`** |
 
-Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Wave 11 (Qwen4)](outputs/wave11-vram-speculative/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Inkling-2-Mini](outputs/inkling2-mini/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
+### 5. Qwen4-35B-A3B + DFlash2-Q6_K (`nmax=3`, `ctx=64K` — Waves 14 → 15 Speculative Latency Reduction)
+`Qwen4-35B-A3B-UD-IQ3_S` + `Qwen4-35B-A3B-DFlash2-Q6_K` (`K=3`, `K=q5_0 / V=q4_0`, `-ub 512`, `CHUNK=512`, greedy `temp=0`, 100% bit-exact SHA-256 parity `2fb4d6351d631be0`, **0 eager fallbacks**, **zero GTT spill** `72–80 MiB`):
+
+| Metric | Wave 14 Baseline (`806b5fe`) | **Wave 15 (`9e2f6a1`)** | Delta |
+|---|---:|---:|---:|
+| **Unprofiled Step Latency (med / P95, `coding`)** | `16.811 / 17.504 ms` | **`14.013 / 14.395 ms`** | **`-2.798 ms` (`-16.6%`)** |
+| **Coding (`d=0`, `n_predict=320`)** | `119.40 t/s` | **`143.61 t/s`** | **`+24.21 t/s` (`+20.3%`)** |
+| **Core 3-Workload Avg (`d=0`, `ctx=64K`, `n=256`)** | `133.72 t/s` | **`163.35 t/s`** (`reasoning 207.14 t/s`) | **`+29.63 t/s` (`+22.2%`)** |
+| **Core 3-Workload Avg @ `62.8K–63.3K` (`ctx=64K`)** | `107.77 t/s` | **`141.82 t/s`** (`prefill 3,167.2 t/s`) | **`+34.05 t/s` (`+31.6%`)** |
+| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` (`38.05 ms` traced) | **`2,056`** (`19.95 ms` traced) | **`-403` launches (`-16.4%`)** |
+| **Peak VRAM / GTT (`63K` ctx)** | `19,376 / 172.7 MiB` | **`19,407 / 80.1 MiB`** | **0 extra VRAM, 0 GTT spill** |
+
+Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Wave 11 (Qwen4)](outputs/wave11-vram-speculative/README.md) · [Wave 14 (v2.0 Framework)](outputs/wave14-v2-framework/README.md) · [Wave 15 (Spec Latency Reduction)](outputs/wave15-spec-latency-reduction/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
 
 ---
 
@@ -83,6 +95,8 @@ Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) ·
 | **Wave 10** | Zero-V-Load tile skipping (`ATTN_V7=6/7`), DFlash2 `VocabTrim=98304` (2.36× faster draft head), Anchor-Column Skip, `ngram-mod,draft-dflash` chaining, PR #33373 replay fix, P0 VOPD compiler audit | **+46.1% @ 64K** / **+49.9% @ 128K** coding; **+16.6%** @ 60K isolated attention |
 | **Wave 11** | Shared target/draft scratch arena (`e7c36fa`), `mmproj-Q8_0.gguf` GPU vision, MTP `nmax=2` & `dub=64`, HIP prefill profiling, `Q8_0 -> rocBLAS` (`ne11 > 64`, `5691209`) | **−174…−463 MiB** scratch; Qwen4 **+14.6%** 64K coding (`118.19 t/s`), **+9.0%–24.5%** prefill |
 | **Wave 12** | PLE RAM residency (`--lazy-mode off`), `MMVQ_SCALE` (`413ddac`/`293d29f`), `SHGATE` (`15f206f`), Strata `rocBLAS` 44-shape Tensile tuning (`3cf081f`), Strata `QSAROWS` (`4336253`) | **`pp2048` `3,638 t/s` (`+3.74%`)**, `tg64 @ d=0` **+2.96%** (`86.39 t/s`), `tg64 @ 58K` **`+1.63%–1.95%`**, `100%` PLE RAM (`0.14 MiB` disk reads) |
+| **Wave 13–14** | DFlash2 `SKIP_ANCHOR` + `VocabTrim=98304`, `MMVQ_B4_WIDE`, 5-op zero-carry HIP `IQ2_S`/`IQ3_S` sign negation, batched `Q6_K`/`Q8_0` MMVQ, opt-in `--ngram` (`+45.5%` edit/copy), modular v2.0 optimizer skill | `d=0` **`133.72 t/s`**, `62.8K` **`107.77 t/s`**, `120K` **`96.94 t/s`**, `pp2048` **`3,758 t/s`**, 9/9 bit-exact SHA-256 |
+| **Wave 15** | Unprofiled 7-phase trace (`Phase 0`), 4-slot pinned H2D staging (`29→3`), 2-slot draft `cgraph` cache, 2-stage GPU greedy argmax (`3.97 MB→16 B` D2H), 32-slot LRU graph pool (`0` eager), 8 bit-exact RDNA3 fusions (HC, GDN, QSA FWHT/RoPE, `concat_dim1_vec4`, 2-stage block Top-K, `SWIGLU+Q8_1`) | Step **`16.81 → 14.01 ms`** (`-16.6%`), **`-403` launches/cyc**, coding **`119.40 → 143.61 t/s`** (`+20.3%`), 64K core avg **`163.35 t/s`**, 63K avg **`141.82 t/s`**, 100% bit-exact SHA-256 |
 
 ---
 
@@ -143,7 +157,9 @@ docs/          ARCHITECTURE · ENV_FLAGS · EARLY_EXPERIMENTS · OPTIMIZATION_HI
 outputs/       Per-experiment READMEs, raw benchmarks, traces, incremental patches, and tools (see outputs/INDEX.md)
   ├── wave10-vskip-vocabtrim/             Wave 10 delta patch and Qwen3.8-27B 64K/128K results
   ├── wave11-vram-speculative/            Wave 11 Qwen4 VRAM/MTP/Vision, HIP prefill profile, and Q8_0->rocBLAS patch
-  ├── wave12-qwen4-ple-fusions/           Wave 12 PLE residency, populated 57K/120K profiles, MMVQ+SCALE & SHGATE fusions
+  ├── wave12-qwen4-ple-fusions/           Wave 12–13 PLE residency, populated 57K/120K profiles, MMVQ+SCALE, SHGATE, DFlash2 fusions & launcher
+  ├── wave14-v2-framework/                Wave 14 modular v2.0 optimizer framework, fast HIP IQ2/IQ3, batched Q6_K/Q8_0 MMVQ, VocabTrim
+  ├── wave15-spec-latency-reduction/      Wave 15 Phases 0–4 speculative latency reduction (16.81→14.01 ms/step, -403 launches/cyc, patches + data)
   ├── runtime-speculative-optimization/   Experiments A/B/E/F, external research matrix, rejected ledger, graph_trace.cpp
   └── inkling2-mini/                      Inkling-2-Mini port and benchmarks
 CONTRIBUTING.md   Guidelines for reporting results from other cards or submitting kernels

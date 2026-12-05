@@ -1,0 +1,352 @@
+{
+  "3D_off": {
+    "name": "3D_off",
+    "extra_env": {
+      "GGML_RDNA3_FAST_TOPK": "0",
+      "GGML_RDNA3_FUSE_SWIGLU_Q8": "0"
+    },
+    "predicted_n": 320,
+    "predicted_ms": 2237.37,
+    "tok_s": 142.58,
+    "draft_n": 462,
+    "draft_accepted": 164,
+    "wall_s": 2.336,
+    "sha256": "2fb4d6351d631be0",
+    "trace_path": "/home/marco/.gemini/antigravity-cli/brain/d90d1e2e-9f06-4e10-80d2-9305e8beaa89/scratch/spec_opt/phase3d_final/trace_3D_off.log",
+    "parsed": {
+      "n_cycles_total": 154,
+      "n_cycles_analyzed": 128,
+      "metrics_med_p95": {
+        "step_total_ms": {
+          "med": 14.143,
+          "p95": 14.445,
+          "mean": 14.339
+        },
+        "t_target_prep_ms": {
+          "med": 0.011,
+          "p95": 0.015,
+          "mean": 0.039
+        },
+        "t_target_build_ms": {
+          "med": 0.001,
+          "p95": 0.001,
+          "mean": 0.029
+        },
+        "t_target_inp_ms": {
+          "med": 0.004,
+          "p95": 0.006,
+          "mean": 0.004
+        },
+        "t_target_exec_wall_ms": {
+          "med": 12.712,
+          "p95": 12.872,
+          "mean": 12.843
+        },
+        "t_target_gpu_ms": {
+          "med": 12.565,
+          "p95": 12.741,
+          "mean": 12.694
+        },
+        "t_target_sync_ms": {
+          "med": 0.014,
+          "p95": 0.018,
+          "mean": 0.015
+        },
+        "t_target_verify_cpu_ms": {
+          "med": 0.006,
+          "p95": 0.007,
+          "mean": 0.006
+        },
+        "t_draft_kv_prep_ms": {
+          "med": 0.003,
+          "p95": 0.004,
+          "mean": 0.003
+        },
+        "t_draft_kv_build_ms": {
+          "med": 0.001,
+          "p95": 0.001,
+          "mean": 0.001
+        },
+        "t_draft_kv_inp_ms": {
+          "med": 0.001,
+          "p95": 0.001,
+          "mean": 0.001
+        },
+        "t_draft_kv_host_ms": {
+          "med": 0.045,
+          "p95": 0.055,
+          "mean": 0.046
+        },
+        "t_draft_kv_gpu_ms": {
+          "med": 0.119,
+          "p95": 0.12,
+          "mean": 0.119
+        },
+        "t_draft_host_gap_ms": {
+          "med": 0.025,
+          "p95": 0.041,
+          "mean": 0.027
+        },
+        "t_draft_fwd_prep_ms": {
+          "med": 0.006,
+          "p95": 0.007,
+          "mean": 0.009
+        },
+        "t_draft_fwd_build_ms": {
+          "med": 0.001,
+          "p95": 0.001,
+          "mean": 0.004
+        },
+        "t_draft_fwd_inp_ms": {
+          "med": 0.004,
+          "p95": 0.005,
+          "mean": 0.004
+        },
+        "t_draft_fwd_host_ms": {
+          "med": 1.322,
+          "p95": 1.34,
+          "mean": 1.35
+        },
+        "t_draft_fwd_gpu_ms": {
+          "med": 1.17,
+          "p95": 1.177,
+          "mean": 1.193
+        },
+        "t_draft_d2h_next_ms": {
+          "med": 0.006,
+          "p95": 0.009,
+          "mean": 0.007
+        },
+        "t_other_srv_ms": {
+          "med": 0.033,
+          "p95": 0.068,
+          "mean": 0.047
+        }
+      },
+      "graph_stats": {
+        "TGT": {
+          "total": 128,
+          "graph_hit": 126,
+          "graph_upd": 2,
+          "eager": 0,
+          "cgraph_reused": 127,
+          "chunks_med": 14.0,
+          "nt_dist": {
+            "4": 128
+          },
+          "set_sync_med": 0.0,
+          "set_async_med": 1.0,
+          "cpy_sync_med": 0.0,
+          "cpy_async_med": 0.0
+        },
+        "DFT_KV": {
+          "total": 128,
+          "graph_hit": 128,
+          "graph_upd": 0,
+          "eager": 0,
+          "cgraph_reused": 128,
+          "chunks_med": 1.0,
+          "nt_dist": {
+            "4": 128
+          },
+          "set_sync_med": 0.0,
+          "set_async_med": 1.0,
+          "cpy_sync_med": 0.0,
+          "cpy_async_med": 0.0
+        },
+        "DFT_FWD": {
+          "total": 128,
+          "graph_hit": 127,
+          "graph_upd": 1,
+          "eager": 0,
+          "cgraph_reused": 127,
+          "chunks_med": 1.0,
+          "nt_dist": {
+            "4": 128
+          },
+          "set_sync_med": 0.0,
+          "set_async_med": 1.0,
+          "cpy_sync_med": 0.0,
+          "cpy_async_med": 0.0
+        }
+      },
+      "eager_steps": [],
+      "eager_total": 0
+    }
+  },
+  "3D_on": {
+    "name": "3D_on",
+    "extra_env": {
+      "GGML_RDNA3_FAST_TOPK": "1",
+      "GGML_RDNA3_FUSE_SWIGLU_Q8": "1"
+    },
+    "predicted_n": 320,
+    "predicted_ms": 2221.31,
+    "tok_s": 143.61,
+    "draft_n": 462,
+    "draft_accepted": 164,
+    "wall_s": 2.322,
+    "sha256": "2fb4d6351d631be0",
+    "trace_path": "/home/marco/.gemini/antigravity-cli/brain/d90d1e2e-9f06-4e10-80d2-9305e8beaa89/scratch/spec_opt/phase3d_final/trace_3D_on.log",
+    "parsed": {
+      "n_cycles_total": 154,
+      "n_cycles_analyzed": 128,
+      "metrics_med_p95": {
+        "step_total_ms": {
+          "med": 14.013,
+          "p95": 14.395,
+          "mean": 14.225
+        },
+        "t_target_prep_ms": {
+          "med": 0.011,
+          "p95": 0.013,
+          "mean": 0.039
+        },
+        "t_target_build_ms": {
+          "med": 0.001,
+          "p95": 0.001,
+          "mean": 0.029
+        },
+        "t_target_inp_ms": {
+          "med": 0.004,
+          "p95": 0.005,
+          "mean": 0.004
+        },
+        "t_target_exec_wall_ms": {
+          "med": 12.621,
+          "p95": 12.808,
+          "mean": 12.748
+        },
+        "t_target_gpu_ms": {
+          "med": 12.486,
+          "p95": 12.646,
+          "mean": 12.602
+        },
+        "t_target_sync_ms": {
+          "med": 0.017,
+          "p95": 0.018,
+          "mean": 0.016
+        },
+        "t_target_verify_cpu_ms": {
+          "med": 0.006,
+          "p95": 0.007,
+          "mean": 0.006
+        },
+        "t_draft_kv_prep_ms": {
+          "med": 0.003,
+          "p95": 0.004,
+          "mean": 0.003
+        },
+        "t_draft_kv_build_ms": {
+          "med": 0.001,
+          "p95": 0.001,
+          "mean": 0.001
+        },
+        "t_draft_kv_inp_ms": {
+          "med": 0.001,
+          "p95": 0.001,
+          "mean": 0.001
+        },
+        "t_draft_kv_host_ms": {
+          "med": 0.046,
+          "p95": 0.054,
+          "mean": 0.047
+        },
+        "t_draft_kv_gpu_ms": {
+          "med": 0.119,
+          "p95": 0.119,
+          "mean": 0.119
+        },
+        "t_draft_host_gap_ms": {
+          "med": 0.026,
+          "p95": 0.032,
+          "mean": 0.027
+        },
+        "t_draft_fwd_prep_ms": {
+          "med": 0.006,
+          "p95": 0.007,
+          "mean": 0.009
+        },
+        "t_draft_fwd_build_ms": {
+          "med": 0.001,
+          "p95": 0.001,
+          "mean": 0.004
+        },
+        "t_draft_fwd_inp_ms": {
+          "med": 0.004,
+          "p95": 0.005,
+          "mean": 0.004
+        },
+        "t_draft_fwd_host_ms": {
+          "med": 1.269,
+          "p95": 1.303,
+          "mean": 1.299
+        },
+        "t_draft_fwd_gpu_ms": {
+          "med": 1.115,
+          "p95": 1.121,
+          "mean": 1.136
+        },
+        "t_draft_d2h_next_ms": {
+          "med": 0.006,
+          "p95": 0.009,
+          "mean": 0.023
+        },
+        "t_other_srv_ms": {
+          "med": 0.035,
+          "p95": 0.243,
+          "mean": 0.063
+        }
+      },
+      "graph_stats": {
+        "TGT": {
+          "total": 128,
+          "graph_hit": 126,
+          "graph_upd": 2,
+          "eager": 0,
+          "cgraph_reused": 127,
+          "chunks_med": 14.0,
+          "nt_dist": {
+            "4": 128
+          },
+          "set_sync_med": 0.0,
+          "set_async_med": 1.0,
+          "cpy_sync_med": 0.0,
+          "cpy_async_med": 0.0
+        },
+        "DFT_KV": {
+          "total": 128,
+          "graph_hit": 128,
+          "graph_upd": 0,
+          "eager": 0,
+          "cgraph_reused": 128,
+          "chunks_med": 1.0,
+          "nt_dist": {
+            "4": 128
+          },
+          "set_sync_med": 0.0,
+          "set_async_med": 1.0,
+          "cpy_sync_med": 0.0,
+          "cpy_async_med": 0.0
+        },
+        "DFT_FWD": {
+          "total": 128,
+          "graph_hit": 127,
+          "graph_upd": 1,
+          "eager": 0,
+          "cgraph_reused": 127,
+          "chunks_med": 1.0,
+          "nt_dist": {
+            "4": 128
+          },
+          "set_sync_med": 0.0,
+          "set_async_med": 1.0,
+          "cpy_sync_med": 0.0,
+          "cpy_async_med": 0.0
+        }
+      },
+      "eager_steps": [],
+      "eager_total": 0
+    }
+  }
+}
