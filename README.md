@@ -79,6 +79,8 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 
 *\*Post-power-outage reboot shifted GPU clocks uniformly by `+4.75%` (`W15_3D_on`: `14.679 ms / 137.48 t/s` vs `W16_4F`: `12.334 ms / 165.52 t/s` in the same session).*
 
+![Wave 14 to Wave 16 + DFlash2 Tap Fix Progression](outputs/wave16-kernel-fusion-dispatch-reduction/wave16_progression_comparison.png)
+
 Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Wave 11 (Qwen4)](outputs/wave11-vram-speculative/README.md) · [Wave 14 (v2.0 Framework)](outputs/wave14-v2-framework/README.md) · [Wave 15 (Spec Latency Reduction)](outputs/wave15-spec-latency-reduction/README.md) · [Wave 16 (Kernel Fusion & Dispatch Reduction)](outputs/wave16-kernel-fusion-dispatch-reduction/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
 
 ---

@@ -6,6 +6,8 @@
 
 ## Executive Summary
 
+![Wave 14 to Wave 16 + Tap/GGUF v2 Progression](wave16_progression_comparison.png)
+
 Starting from Wave 15 (`9e2f6a1`), we executed a strict 6-phase kernel fusion and dispatch reduction campaign (**Phase 4A → Phase 4F**), with every phase independently flag-gated (`GGML_RDNA3_*`, default `0`), isolated in its own commit, audited for **0 B register spill** via `llvm-readobj --notes`, verified for dispatch delta with `roctracer` HCC traces, and validated against a strict **0-ULP bit-exact greedy parity gate** (`sha256 = 2fb4d6351d631be0`, `acc = 164/462`, `eager = 0`):
 
 | Metric (`coding`, `n_predict=320`, `K=3`, same-session) | Wave 15 Baseline (`9e2f6a1`) | **Wave 16 Final (`98f0d69`)** | Delta |
