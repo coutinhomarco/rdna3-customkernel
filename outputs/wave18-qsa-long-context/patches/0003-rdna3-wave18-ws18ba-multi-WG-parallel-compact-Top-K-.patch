@@ -1,0 +1,1286 @@
+From dc278cf510d556dcdb45c910e641e53c75591c07 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Sun, 6 Dec 2026 13:37:10 -0300
+Subject: [PATCH 3/3] rdna3(wave18-ws18ba): multi-WG parallel compact Top-K and
+ indirect-kv_rows GQA=8 Q5_0/Q4_0 sparse FA
+
+---
+ ggml/src/ggml-cuda/common.cuh         |  82 ++++
+ ggml/src/ggml-cuda/fattn-qsa-gqa8.cuh | 267 +++++++++++
+ ggml/src/ggml-cuda/fattn.cu           |  83 ++++
+ ggml/src/ggml-cuda/fattn.cuh          |   5 +
+ ggml/src/ggml-cuda/fusion.cu          |  86 ++++
+ ggml/src/ggml-cuda/ggml-cuda.cu       |   7 +
+ ggml/src/ggml-cuda/top-k-mask.cu      | 613 ++++++++++++++++++++++++++
+ ggml/src/ggml-cuda/top-k-mask.cuh     |   7 +
+ 8 files changed, 1150 insertions(+)
+ create mode 100644 ggml/src/ggml-cuda/fattn-qsa-gqa8.cuh
+
+diff --git a/ggml/src/ggml-cuda/common.cuh b/ggml/src/ggml-cuda/common.cuh
+index e2aa71d90..0ff06fef5 100644
+--- a/ggml/src/ggml-cuda/common.cuh
++++ b/ggml/src/ggml-cuda/common.cuh
+@@ -1646,6 +1646,88 @@ struct ggml_backend_cuda_context {
+     };
+ 
+     rdna3_act_cache rdna3_cache;
++
++    // WS-18B + WS-18A: Persistent compact QSA sparse Top-K + split-K FA scratch (HIP-graph capture-safe, ~1.5 MiB)
++    struct rdna3_qsa_sparse_buf {
++        static constexpr int MAX_B       = 8;
++        static constexpr int MAX_ACTIVE  = 2064; // 512*4 + 8 tail + align
++        static constexpr int HIST_BINS   = 4096; // 12-bit top-of-key histogram
++        static constexpr int MAX_TIES    = 4096;
++        static constexpr int MAX_SLICES  = 1024; // B * H_q * split_k <= 1024 (e.g. 4 * 16 * 16 = 1024)
++        static constexpr int HEAD_DIM    = 256;
++
++        char     * base       = nullptr;
++        int32_t  * kv_rows    = nullptr; // [MAX_B][MAX_ACTIVE]
++        int32_t  * kv_count   = nullptr; // [MAX_B]
++        uint32_t * hist       = nullptr; // [MAX_B][HIST_BINS] (zero-initialized & self-zeroed)
++        uint32_t * thresh_bin = nullptr; // [MAX_B]
++        uint32_t * rem_ties   = nullptr; // [MAX_B]
++        uint32_t * block_done = nullptr; // [MAX_B] (zero-initialized & self-zeroed)
++        uint32_t * emit_cnt   = nullptr; // [MAX_B] (zero-initialized & self-zeroed)
++        uint32_t * tie_cnt    = nullptr; // [MAX_B] (zero-initialized & self-zeroed)
++        uint32_t * tie_keys   = nullptr; // [MAX_B][MAX_TIES]
++        int32_t  * tie_pools  = nullptr; // [MAX_B][MAX_TIES]
++        float    * vkq_parts  = nullptr; // [MAX_SLICES * HEAD_DIM]
++        float2   * vkq_meta   = nullptr; // [MAX_SLICES]
++
++        void ensure_allocated(int dev) {
++            if (base) {
++                return;
++            }
++            auto align256 = [](size_t n) -> size_t { return (n + 255u) & ~size_t(255u); };
++            size_t off = 0;
++            const size_t off_kv_rows    = off; off += align256(size_t(MAX_B) * MAX_ACTIVE * sizeof(int32_t));
++            const size_t off_kv_count   = off; off += align256(size_t(MAX_B) * sizeof(int32_t));
++            const size_t off_hist       = off; off += align256(size_t(MAX_B) * HIST_BINS * sizeof(uint32_t));
++            const size_t off_thresh_bin = off; off += align256(size_t(MAX_B) * sizeof(uint32_t));
++            const size_t off_rem_ties   = off; off += align256(size_t(MAX_B) * sizeof(uint32_t));
++            const size_t off_block_done = off; off += align256(size_t(MAX_B) * sizeof(uint32_t));
++            const size_t off_emit_cnt   = off; off += align256(size_t(MAX_B) * sizeof(uint32_t));
++            const size_t off_tie_cnt    = off; off += align256(size_t(MAX_B) * sizeof(uint32_t));
++            const size_t off_tie_keys   = off; off += align256(size_t(MAX_B) * MAX_TIES * sizeof(uint32_t));
++            const size_t off_tie_pools  = off; off += align256(size_t(MAX_B) * MAX_TIES * sizeof(int32_t));
++            const size_t off_vkq_parts  = off; off += align256(size_t(MAX_SLICES) * HEAD_DIM * sizeof(float));
++            const size_t off_vkq_meta   = off; off += align256(size_t(MAX_SLICES) * sizeof(float2));
++
++            ggml_cuda_set_device(dev);
++            if (cudaMalloc(&base, off) != cudaSuccess) {
++                (void) cudaGetLastError();
++                base = nullptr;
++                return;
++            }
++            if (cudaMemset(base, 0, off) != cudaSuccess) {
++                (void) cudaGetLastError();
++                (void) cudaFree(base);
++                base = nullptr;
++                return;
++            }
++            kv_rows    = reinterpret_cast<int32_t  *>(base + off_kv_rows);
++            kv_count   = reinterpret_cast<int32_t  *>(base + off_kv_count);
++            hist       = reinterpret_cast<uint32_t *>(base + off_hist);
++            thresh_bin = reinterpret_cast<uint32_t *>(base + off_thresh_bin);
++            rem_ties   = reinterpret_cast<uint32_t *>(base + off_rem_ties);
++            block_done = reinterpret_cast<uint32_t *>(base + off_block_done);
++            emit_cnt   = reinterpret_cast<uint32_t *>(base + off_emit_cnt);
++            tie_cnt    = reinterpret_cast<uint32_t *>(base + off_tie_cnt);
++            tie_keys   = reinterpret_cast<uint32_t *>(base + off_tie_keys);
++            tie_pools  = reinterpret_cast<int32_t  *>(base + off_tie_pools);
++            vkq_parts  = reinterpret_cast<float    *>(base + off_vkq_parts);
++            vkq_meta   = reinterpret_cast<float2   *>(base + off_vkq_meta);
++        }
++
++        void destroy() {
++            if (base) {
++                (void) cudaFree(base);
++                base = nullptr;
++                kv_rows = nullptr; kv_count = nullptr; hist = nullptr;
++                thresh_bin = nullptr; rem_ties = nullptr; block_done = nullptr;
++                emit_cnt = nullptr; tie_cnt = nullptr; tie_keys = nullptr;
++                tie_pools = nullptr; vkq_parts = nullptr; vkq_meta = nullptr;
++            }
++        }
++    };
++
++    rdna3_qsa_sparse_buf rdna3_qsa_sparse;
+ #endif
+ };
+ 
+diff --git a/ggml/src/ggml-cuda/fattn-qsa-gqa8.cuh b/ggml/src/ggml-cuda/fattn-qsa-gqa8.cuh
+new file mode 100644
+index 000000000..7b83db74f
+--- /dev/null
++++ b/ggml/src/ggml-cuda/fattn-qsa-gqa8.cuh
+@@ -0,0 +1,267 @@
++#pragma once
++
++#include "common.cuh"
++#include "fattn-common.cuh"
++
++#ifdef GGML_USE_HIP
++
++// WS-18A: RDNA3 Indirect-kv_rows GQA=8 Q5_0/Q4_0 Sparse Flash Attention (D=256)
++// - grid  = (split_k, H_kv, B)
++// - block = (32, 8) = 256 threads = 8 Wave32s (1 wave per Q-head hq = h_kv*8 + wy)
++// - Lane lx = [0..31] owns 8 elements of D=256 matching Q5_0/Q4_0 block layout:
++//     ib  = lx >> 2  (0..7: 8 blocks of 32 elements)
++//     sub = lx & 3   (0..3: 4 bytes of qs[16], giving 4 low-half + 4 high-half elements)
++//     d_lo = ib*32 + sub*4      (+0..3)
++//     d_hi = ib*32 + 16 + sub*4 (+0..3)
++// - All 8 waves cooperatively load & dequantize T=8 indirect KV rows into bank-conflict-free
++//   LDS s_k[8][8][32] + s_v[8][8][32] (16 KB total -> 8 blocks/WGP = full 16-wave occupancy).
++// - Zero Q8_1 quantization error (exact FP32 Q * dequant(K_Q5_0) and P * dequant(V_Q4_0)),
++//   target <= 64 VGPR, 0 B spill.
++
++static __global__ __launch_bounds__(256, 8) void rdna3_flash_attn_qsa_gqa8_q5_0_q4_0(
++        const float   * __restrict__ Q,
++        const char    * __restrict__ K,
++        const char    * __restrict__ V,
++        const int32_t * __restrict__ kv_rows,  // [B, MAX_ACTIVE]
++        const int32_t * __restrict__ kv_count, // [B]
++        float         * __restrict__ vkq_parts, // [B, H_q, split_k, 256] (or dst if split_k == 1)
++        float2        * __restrict__ vkq_meta,  // [B, H_q, split_k] (unused if split_k == 1)
++        const float   scale,
++        const int32_t H_q,
++        const int32_t split_k,
++        const int64_t s01, // Q stride dim1 (floats)
++        const int64_t s02, // Q stride dim2 (floats)
++        const int64_t s11, // K stride dim1 (bytes)
++        const int64_t s12, // K stride dim2 (bytes)
++        const int64_t s21, // V stride dim1 (bytes)
++        const int64_t s22) // V stride dim2 (bytes)
++{
++    constexpr int MAX_ACTIVE = ggml_backend_cuda_context::rdna3_qsa_sparse_buf::MAX_ACTIVE;
++
++    const int lx   = threadIdx.x; // 0..31
++    const int wy   = threadIdx.y; // 0..7 (Q-head within GQA=8 group)
++    const int sk   = blockIdx.x;  // 0..split_k-1
++    const int h_kv = blockIdx.y;  // 0..H_kv-1
++    const int b    = blockIdx.z;  // 0..B-1
++    const int hq   = h_kv * 8 + wy;
++
++    const int ib   = lx >> 2; // 0..7
++    const int sub  = lx & 3;  // 0..3
++    const int d_lo = ib * 32 + sub * 4;
++    const int d_hi = d_lo + 16;
++
++    // Load Q[b, hq, d_lo..d_lo+3] and [d_hi..d_hi+3] into 8 FP32 registers, pre-scaled
++    const float * Q_row = Q + (int64_t) b * s01 + (int64_t) hq * s02;
++    const float4 q4_lo  = *reinterpret_cast<const float4 *>(Q_row + d_lo);
++    const float4 q4_hi  = *reinterpret_cast<const float4 *>(Q_row + d_hi);
++    const float q0 = q4_lo.x * scale;
++    const float q1 = q4_lo.y * scale;
++    const float q2 = q4_lo.z * scale;
++    const float q3 = q4_lo.w * scale;
++    const float q4 = q4_hi.x * scale;
++    const float q5 = q4_hi.y * scale;
++    const float q6 = q4_hi.z * scale;
++    const float q7 = q4_hi.w * scale;
++
++    float o0 = 0.0f, o1 = 0.0f, o2 = 0.0f, o3 = 0.0f;
++    float o4 = 0.0f, o5 = 0.0f, o6 = 0.0f, o7 = 0.0f;
++    float m     = -FLT_MAX / 2.0f;
++    float l_sum = 0.0f;
++
++    const int32_t * kv_rows_b = kv_rows + (size_t) b * MAX_ACTIVE;
++    const int n_active = kv_count[b];
++    const int per_sk   = (n_active + split_k - 1) / split_k;
++    const int idx_beg  = sk * per_sk;
++    const int idx_end  = min(n_active, idx_beg + per_sk);
++
++    const char * K_head = K + (int64_t) h_kv * s12;
++    const char * V_head = V + (int64_t) h_kv * s22;
++
++    __shared__ float s_k[8][8][32]; // 8 KB, zero bank conflicts on lx
++    __shared__ float s_v[8][8][32]; // 8 KB, zero bank conflicts on lx
++
++    const int sh_lo = sub * 4;
++    const int sh_hi = 16 + sub * 4;
++
++    for (int k0 = idx_beg; k0 < idx_end; k0 += 8) {
++        const int n_tile = min(8, idx_end - k0);
++
++        if (wy < n_tile) {
++            const int32_t row = kv_rows_b[k0 + wy];
++
++            // Dequantize K (Q5_0, 22B per 32 elems, 2-byte aligned)
++            const block_q5_0 * kb  = reinterpret_cast<const block_q5_0 *>(K_head + (int64_t) row * s11) + ib;
++            const uint16_t   * k16 = reinterpret_cast<const uint16_t *>(kb);
++            const float dk         = __half2float(__ushort_as_half(k16[0]));
++            const uint32_t qh      = (uint32_t) k16[1] | ((uint32_t) k16[2] << 16);
++            const uint32_t kqs     = (uint32_t) k16[3 + sub * 2] | ((uint32_t) k16[4 + sub * 2] << 16);
++
++            // Dequantize V (Q4_0, 18B per 32 elems, 2-byte aligned)
++            const block_q4_0 * vb  = reinterpret_cast<const block_q4_0 *>(V_head + (int64_t) row * s21) + ib;
++            const uint16_t   * v16 = reinterpret_cast<const uint16_t *>(vb);
++            const float dv         = __half2float(__ushort_as_half(v16[0]));
++            const uint32_t vqs     = (uint32_t) v16[1 + sub * 2] | ((uint32_t) v16[2 + sub * 2] << 16);
++
++            const int k0i = (int)(((kqs >>  0) & 0xFu) | (((qh >> (sh_lo + 0)) & 1u) << 4)) - 16;
++            const int k1i = (int)(((kqs >>  8) & 0xFu) | (((qh >> (sh_lo + 1)) & 1u) << 4)) - 16;
++            const int k2i = (int)(((kqs >> 16) & 0xFu) | (((qh >> (sh_lo + 2)) & 1u) << 4)) - 16;
++            const int k3i = (int)(((kqs >> 24) & 0xFu) | (((qh >> (sh_lo + 3)) & 1u) << 4)) - 16;
++            const int k4i = (int)(((kqs >>  4) & 0xFu) | (((qh >> (sh_hi + 0)) & 1u) << 4)) - 16;
++            const int k5i = (int)(((kqs >> 12) & 0xFu) | (((qh >> (sh_hi + 1)) & 1u) << 4)) - 16;
++            const int k6i = (int)(((kqs >> 20) & 0xFu) | (((qh >> (sh_hi + 2)) & 1u) << 4)) - 16;
++            const int k7i = (int)(((kqs >> 28) & 0xFu) | (((qh >> (sh_hi + 3)) & 1u) << 4)) - 16;
++
++            s_k[wy][0][lx] = (float) k0i * dk;
++            s_k[wy][1][lx] = (float) k1i * dk;
++            s_k[wy][2][lx] = (float) k2i * dk;
++            s_k[wy][3][lx] = (float) k3i * dk;
++            s_k[wy][4][lx] = (float) k4i * dk;
++            s_k[wy][5][lx] = (float) k5i * dk;
++            s_k[wy][6][lx] = (float) k6i * dk;
++            s_k[wy][7][lx] = (float) k7i * dk;
++
++            s_v[wy][0][lx] = (float)((int)((vqs >>  0) & 0xFu) - 8) * dv;
++            s_v[wy][1][lx] = (float)((int)((vqs >>  8) & 0xFu) - 8) * dv;
++            s_v[wy][2][lx] = (float)((int)((vqs >> 16) & 0xFu) - 8) * dv;
++            s_v[wy][3][lx] = (float)((int)((vqs >> 24) & 0xFu) - 8) * dv;
++            s_v[wy][4][lx] = (float)((int)((vqs >>  4) & 0xFu) - 8) * dv;
++            s_v[wy][5][lx] = (float)((int)((vqs >> 12) & 0xFu) - 8) * dv;
++            s_v[wy][6][lx] = (float)((int)((vqs >> 20) & 0xFu) - 8) * dv;
++            s_v[wy][7][lx] = (float)((int)((vqs >> 28) & 0xFu) - 8) * dv;
++        }
++        __syncthreads();
++
++        if (n_tile == 8) {
++            float sc[8];
++            float m_tile = m;
++#pragma unroll 2
++            for (int t = 0; t < 8; ++t) {
++                float acc = q0 * s_k[t][0][lx];
++                acc = fmaf(q1, s_k[t][1][lx], acc);
++                acc = fmaf(q2, s_k[t][2][lx], acc);
++                acc = fmaf(q3, s_k[t][3][lx], acc);
++                acc = fmaf(q4, s_k[t][4][lx], acc);
++                acc = fmaf(q5, s_k[t][5][lx], acc);
++                acc = fmaf(q6, s_k[t][6][lx], acc);
++                acc = fmaf(q7, s_k[t][7][lx], acc);
++                acc = warp_reduce_sum<32>(acc);
++                sc[t] = acc;
++                m_tile = fmaxf(m_tile, acc);
++            }
++            const float alpha = expf(m - m_tile);
++            o0 *= alpha; o1 *= alpha; o2 *= alpha; o3 *= alpha;
++            o4 *= alpha; o5 *= alpha; o6 *= alpha; o7 *= alpha;
++            l_sum *= alpha;
++            m = m_tile;
++
++#pragma unroll 2
++            for (int t = 0; t < 8; ++t) {
++                const float w = expf(sc[t] - m);
++                l_sum += w;
++                o0 = fmaf(w, s_v[t][0][lx], o0);
++                o1 = fmaf(w, s_v[t][1][lx], o1);
++                o2 = fmaf(w, s_v[t][2][lx], o2);
++                o3 = fmaf(w, s_v[t][3][lx], o3);
++                o4 = fmaf(w, s_v[t][4][lx], o4);
++                o5 = fmaf(w, s_v[t][5][lx], o5);
++                o6 = fmaf(w, s_v[t][6][lx], o6);
++                o7 = fmaf(w, s_v[t][7][lx], o7);
++            }
++        } else {
++            float sc[8];
++            float m_tile = m;
++            for (int t = 0; t < n_tile; ++t) {
++                float acc = q0 * s_k[t][0][lx];
++                acc = fmaf(q1, s_k[t][1][lx], acc);
++                acc = fmaf(q2, s_k[t][2][lx], acc);
++                acc = fmaf(q3, s_k[t][3][lx], acc);
++                acc = fmaf(q4, s_k[t][4][lx], acc);
++                acc = fmaf(q5, s_k[t][5][lx], acc);
++                acc = fmaf(q6, s_k[t][6][lx], acc);
++                acc = fmaf(q7, s_k[t][7][lx], acc);
++                acc = warp_reduce_sum<32>(acc);
++                sc[t] = acc;
++                m_tile = fmaxf(m_tile, acc);
++            }
++            const float alpha = expf(m - m_tile);
++            o0 *= alpha; o1 *= alpha; o2 *= alpha; o3 *= alpha;
++            o4 *= alpha; o5 *= alpha; o6 *= alpha; o7 *= alpha;
++            l_sum *= alpha;
++            m = m_tile;
++
++            for (int t = 0; t < n_tile; ++t) {
++                const float w = expf(sc[t] - m);
++                l_sum += w;
++                o0 = fmaf(w, s_v[t][0][lx], o0);
++                o1 = fmaf(w, s_v[t][1][lx], o1);
++                o2 = fmaf(w, s_v[t][2][lx], o2);
++                o3 = fmaf(w, s_v[t][3][lx], o3);
++                o4 = fmaf(w, s_v[t][4][lx], o4);
++                o5 = fmaf(w, s_v[t][5][lx], o5);
++                o6 = fmaf(w, s_v[t][6][lx], o6);
++                o7 = fmaf(w, s_v[t][7][lx], o7);
++            }
++        }
++        __syncthreads();
++    }
++
++    if (split_k == 1) {
++        o0 = fattn_normalize(o0, l_sum);
++        o1 = fattn_normalize(o1, l_sum);
++        o2 = fattn_normalize(o2, l_sum);
++        o3 = fattn_normalize(o3, l_sum);
++        o4 = fattn_normalize(o4, l_sum);
++        o5 = fattn_normalize(o5, l_sum);
++        o6 = fattn_normalize(o6, l_sum);
++        o7 = fattn_normalize(o7, l_sum);
++        float * dst_row = vkq_parts + (int64_t)(b * H_q + hq) * 256;
++        *reinterpret_cast<float4 *>(dst_row + d_lo) = make_float4(o0, o1, o2, o3);
++        *reinterpret_cast<float4 *>(dst_row + d_hi) = make_float4(o4, o5, o6, o7);
++    } else {
++        const int64_t slice_idx = (int64_t)(b * H_q + hq) * split_k + sk;
++        float * out_row = vkq_parts + slice_idx * 256;
++        *reinterpret_cast<float4 *>(out_row + d_lo) = make_float4(o0, o1, o2, o3);
++        *reinterpret_cast<float4 *>(out_row + d_hi) = make_float4(o4, o5, o6, o7);
++        if (lx == 0) {
++            vkq_meta[slice_idx] = make_float2(m, l_sum);
++        }
++    }
++}
++
++static __global__ __launch_bounds__(256, 4) void rdna3_qsa_combine_256(
++        const float  * __restrict__ vkq_parts,
++        const float2 * __restrict__ vkq_meta,
++        float        * __restrict__ dst,
++        const int32_t split_k) {
++    const int col  = blockIdx.x; // b
++    const int head = blockIdx.y; // hq
++    const int H_q  = gridDim.y;
++    const int tid  = threadIdx.x; // 0..255
++
++    const int64_t j = (int64_t) col * H_q + head;
++    const float  * parts = vkq_parts + j * split_k * 256;
++    const float2 * meta  = vkq_meta  + j * split_k;
++    float        * out   = dst       + j * 256;
++
++    __shared__ float2 s_meta[32];
++    if (tid < split_k) {
++        s_meta[tid] = meta[tid];
++    }
++    __syncthreads();
++
++    float kqmax = s_meta[0].x;
++    for (int l = 1; l < split_k; ++l) {
++        kqmax = fmaxf(kqmax, s_meta[l].x);
++    }
++
++    float num = 0.0f;
++    float den = 0.0f;
++    for (int l = 0; l < split_k; ++l) {
++        const float w = expf(s_meta[l].x - kqmax);
++        num = fmaf(w, parts[l * 256 + tid], num);
++        den = fmaf(w, s_meta[l].y, den);
++    }
++    out[tid] = fattn_normalize(num, den);
++}
++
++#endif // GGML_USE_HIP
+diff --git a/ggml/src/ggml-cuda/fattn.cu b/ggml/src/ggml-cuda/fattn.cu
+index af2e3b7e4..f468a170f 100644
+--- a/ggml/src/ggml-cuda/fattn.cu
++++ b/ggml/src/ggml-cuda/fattn.cu
+@@ -3,6 +3,7 @@
+ #include "fattn-mma-f16.cuh"
+ #include "fattn-tile.cuh"
+ #include "fattn-vec.cuh"
++#include "fattn-qsa-gqa8.cuh"
+ #include "fattn.cuh"
+ 
+ #if !defined(GGML_USE_MUSA)
+@@ -954,3 +955,85 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
+ bool ggml_cuda_flash_attn_ext_supported(int device, const ggml_tensor * dst) {
+     return ggml_cuda_get_best_fattn_kernel(device, dst) != BEST_FATTN_KERNEL_NONE;
+ }
++
++#ifdef GGML_USE_HIP
++bool ggml_cuda_flash_attn_ext_rdna3_qsa_gqa8(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
++    auto & sb = ctx.rdna3_qsa_sparse;
++    if (!sb.base) {
++        return false;
++    }
++    const ggml_tensor * Q = dst->src[0];
++    const ggml_tensor * K = dst->src[1];
++    const ggml_tensor * V = dst->src[2];
++    if (!Q || !K || !V || dst->type != GGML_TYPE_F32 ||
++        Q->type != GGML_TYPE_F32 || K->type != GGML_TYPE_Q5_0 || V->type != GGML_TYPE_Q4_0 ||
++        Q->ne[0] != 256 || K->ne[0] != 256 || V->ne[0] != 256 ||
++        Q->ne[1] <= 0 || Q->ne[1] > sb.MAX_B ||
++        K->ne[2] <= 0 || Q->ne[2] != K->ne[2] * 8 || V->ne[2] != K->ne[2] ||
++        Q->ne[3] != 1 || K->ne[3] != 1 || V->ne[3] != 1 ||
++        dst->src[4] != nullptr || dst->src[5] != nullptr ||
++        !ggml_is_contiguous(dst) || Q->nb[0] != sizeof(float) ||
++        (Q->nb[1] % 16) != 0 || (Q->nb[2] % 16) != 0) {
++        return false;
++    }
++
++    float scale = 1.0f, max_bias = 0.0f, logit_softcap = 0.0f;
++    memcpy(&scale,         (const float *) dst->op_params + 0, sizeof(float));
++    memcpy(&max_bias,      (const float *) dst->op_params + 1, sizeof(float));
++    memcpy(&logit_softcap, (const float *) dst->op_params + 2, sizeof(float));
++    if (max_bias != 0.0f || logit_softcap != 0.0f) {
++        return false;
++    }
++
++    const int32_t B    = (int32_t) Q->ne[1];
++    const int32_t H_q  = (int32_t) Q->ne[2];
++    const int32_t H_kv = (int32_t) K->ne[2];
++
++    const int32_t max_sk_buf = sb.MAX_SLICES / (B * H_q);
++    if (max_sk_buf <= 0) {
++        return false;
++    }
++    int32_t split_k = std::min<int32_t>(32, max_sk_buf);
++    if (B == 4 && H_kv == 2 && split_k > 16) {
++        split_k = 16; // 128 WGs across 84 CUs
++    }
++
++    const int64_t s01 = Q->nb[1] / sizeof(float);
++    const int64_t s02 = Q->nb[2] / sizeof(float);
++    const int64_t s11 = K->nb[1];
++    const int64_t s12 = K->nb[2];
++    const int64_t s21 = V->nb[1];
++    const int64_t s22 = V->nb[2];
++
++    const dim3 grid_fa((uint32_t) split_k, (uint32_t) H_kv, (uint32_t) B);
++    const dim3 block_fa(32, 8, 1);
++
++    float * out_ptr = (split_k == 1) ? (float *) dst->data : sb.vkq_parts;
++    rdna3_flash_attn_qsa_gqa8_q5_0_q4_0<<<grid_fa, block_fa, 0, ctx.stream()>>>(
++        (const float *) Q->data,
++        (const char *)  K->data,
++        (const char *)  V->data,
++        sb.kv_rows,
++        sb.kv_count,
++        out_ptr,
++        sb.vkq_meta,
++        scale,
++        H_q,
++        split_k,
++        s01, s02,
++        s11, s12,
++        s21, s22);
++
++    if (split_k > 1) {
++        const dim3 grid_comb((uint32_t) B, (uint32_t) H_q, 1);
++        const dim3 block_comb(256, 1, 1);
++        rdna3_qsa_combine_256<<<grid_comb, block_comb, 0, ctx.stream()>>>(
++            sb.vkq_parts,
++            sb.vkq_meta,
++            (float *) dst->data,
++            split_k);
++    }
++
++    return true;
++}
++#endif
+diff --git a/ggml/src/ggml-cuda/fattn.cuh b/ggml/src/ggml-cuda/fattn.cuh
+index f9a7e15fb..e1da0bf1e 100644
+--- a/ggml/src/ggml-cuda/fattn.cuh
++++ b/ggml/src/ggml-cuda/fattn.cuh
+@@ -5,3 +5,8 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
+ bool ggml_cuda_flash_attn_ext_supported(int device, const ggml_tensor * dst);
+ 
+ size_t ggml_cuda_flash_attn_ext_get_alloc_size(int device, const ggml_tensor * dst);
++
++#ifdef GGML_USE_HIP
++// WS-18A: RDNA3 indirect-kv_rows GQA=8 Q5_0/Q4_0 Sparse Flash Attention consuming ctx.rdna3_qsa_sparse
++bool ggml_cuda_flash_attn_ext_rdna3_qsa_gqa8(ggml_backend_cuda_context & ctx, ggml_tensor * dst);
++#endif
+diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
+index f052d3fc7..2c919768e 100644
+--- a/ggml/src/ggml-cuda/fusion.cu
++++ b/ggml/src/ggml-cuda/fusion.cu
+@@ -3,6 +3,7 @@
+ #include "binbcast.cuh"
+ #include "cpy-utils.cuh"
+ #include "dsv4-hc.cuh"
++#include "fattn.cuh"
+ #include "fp8.cuh"
+ #include "fwht.cuh"
+ #include "gated_delta_net.cuh"
+@@ -4137,6 +4138,12 @@ struct rdna3_deferred_fill_tkm_t {
+ };
+ static thread_local rdna3_deferred_fill_tkm_t rdna3_deferred_fill_tkm;
+ 
++struct rdna3_active_sparse_fa_t {
++    const ggml_cgraph * cg   = nullptr;
++    const ggml_tensor * fa_n = nullptr;
++};
++static thread_local rdna3_active_sparse_fa_t rdna3_active_sparse_fa;
++
+ struct rdna3_deferred_v_fwht_t {
+     const ggml_cgraph * cg    = nullptr;
+     const ggml_tensor * sr_n  = nullptr;
+@@ -5318,6 +5325,16 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+         }
+     }
+ 
++    // WS-18A: Consume compact kv_rows produced by WS-18B in RDNA3 GQA=8 Q5_0/Q4_0 Sparse Flash Attention
++    if (node->op == GGML_OP_FLASH_ATTN_EXT &&
++        rdna3_active_sparse_fa.cg == cgraph && rdna3_active_sparse_fa.fa_n == node) {
++        rdna3_active_sparse_fa.fa_n = nullptr;
++        if (ggml_cuda_flash_attn_ext_rdna3_qsa_gqa8(*cuda_ctx, node)) {
++            rdna3_fusion_hit("WS18A_qsa_sparse_fa_gqa8_q5_0_q4_0");
++            return -1;
++        }
++    }
++
+     // Phase 4E-2: Fused Indexer TOP_K + [VIEW*] + TOP_K_MASK (GGML_RDNA3_FUSE_INDEXER_TOPK=1, eliminates k_argsort + copyBufferRectAligned)
+     if (node->op == GGML_OP_TOP_K) {
+         int j2 = i + 1;
+@@ -5343,6 +5360,75 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+                     if (use_const_m) {
+                         rdna3_deferred_fill_tkm.tkm_n = nullptr;
+                     }
++
++                    // WS-18B + WS-18A: If tkm_n is consumed solely by a long-context (>2048) QSA Q5_0/Q4_0 GQA=8
++                    // FLASH_ATTN_EXT with constant 0.0f keep mask (no bias/softcap/sinks), emit compact kv_rows
++                    // directly into rdna3_qsa_sparse and skip the 960 KB dense -INF mask fill completely.
++                    static const bool en_sparse_topk = []() {
++                        const char * s = std::getenv("GGML_RDNA3_SPARSE_TOPK_COMPACT");
++                        return !s || s[0] != '0';
++                    }();
++                    static const bool en_sparse_fa = []() {
++                        const char * s = std::getenv("GGML_RDNA3_SPARSE_FA_GQA8");
++                        return !s || s[0] != '0';
++                    }();
++                    if (en_sparse_topk && en_sparse_fa && use_const_m && const_m_val == 0.0f &&
++                        cuda_ctx->rdna3_qsa_sparse.base != nullptr &&
++                        ggml_node_get_use_count(cgraph, j2) == 1 &&
++                        (tkm_n->flags & GGML_TENSOR_FLAG_OUTPUT) == 0 &&
++                        tkm_n->ne[1] >= 1 && tkm_n->ne[1] <= ggml_backend_cuda_context::rdna3_qsa_sparse_buf::MAX_B &&
++                        tkm_n->ne[2] == 1 && tkm_n->ne[3] == 1) {
++                        const ggml_tensor * matched_fa = nullptr;
++                        const int max_k = std::min(cgraph->n_nodes - 1, j2 + 128);
++                        for (int k = j2 + 1; k <= max_k; ++k) {
++                            const ggml_tensor * kn = cgraph->nodes[k];
++                            if (kn->op == GGML_OP_TOP_K_MASK) {
++                                break;
++                            }
++                            if (kn->op == GGML_OP_FLASH_ATTN_EXT) {
++                                const ggml_tensor * m = kn->src[3];
++                                bool chain_ok = (m != nullptr);
++                                while (chain_ok && m != tkm_n &&
++                                       (m->op == GGML_OP_RESHAPE || m->op == GGML_OP_VIEW) && m->view_offs == 0) {
++                                    if ((m->flags & GGML_TENSOR_FLAG_OUTPUT) != 0) {
++                                        chain_ok = false;
++                                        break;
++                                    }
++                                    m = m->src[0];
++                                }
++                                if (chain_ok && m == tkm_n) {
++                                    const ggml_tensor * Q = kn->src[0];
++                                    const ggml_tensor * K = kn->src[1];
++                                    const ggml_tensor * V = kn->src[2];
++                                    float max_bias = 0.0f, logit_softcap = 0.0f;
++                                    memcpy(&max_bias,      (const float *) kn->op_params + 1, sizeof(float));
++                                    memcpy(&logit_softcap, (const float *) kn->op_params + 2, sizeof(float));
++                                    if (Q && K && V && kn->type == GGML_TYPE_F32 &&
++                                        Q->type == GGML_TYPE_F32 && K->type == GGML_TYPE_Q5_0 && V->type == GGML_TYPE_Q4_0 &&
++                                        Q->ne[0] == 256 && K->ne[0] == 256 && V->ne[0] == 256 &&
++                                        K->ne[1] > 2048 && K->ne[1] == tkm_n->ne[0] &&
++                                        Q->ne[1] == tkm_n->ne[1] &&
++                                        K->ne[2] > 0 && Q->ne[2] == K->ne[2] * 8 && V->ne[2] == K->ne[2] &&
++                                        Q->ne[3] == 1 && K->ne[3] == 1 && V->ne[3] == 1 &&
++                                        kn->src[4] == nullptr && kn->src[5] == nullptr &&
++                                        max_bias == 0.0f && logit_softcap == 0.0f &&
++                                        ggml_is_contiguous(kn) && Q->nb[0] == sizeof(float) &&
++                                        (Q->nb[1] % 16) == 0 && (Q->nb[2] % 16) == 0) {
++                                        matched_fa = kn;
++                                    }
++                                }
++                                break;
++                            }
++                        }
++                        if (matched_fa != nullptr) {
++                            if (ggml_cuda_op_rdna3_indexer_topk_compact(*cuda_ctx, node, tkm_n)) {
++                                rdna3_active_sparse_fa = { cgraph, matched_fa };
++                                rdna3_fusion_hit("WS18B_qsa_topk_compact");
++                                return j2 - i;
++                            }
++                        }
++                    }
++
+                     if (ggml_cuda_op_rdna3_indexer_topk_mask(*cuda_ctx, node, tkm_n, use_const_m, const_m_val)) {
+                         rdna3_fusion_hit(use_const_m ? "WS4b2_indexer_topk_mask_const_keep" : "4E2_indexer_topk_mask");
+                         return j2 - i;
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index abac21063..2697233df 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -1039,6 +1039,7 @@ ggml_backend_cuda_context::~ggml_backend_cuda_context() {
+     }
+ #ifdef GGML_USE_HIP
+     rdna3_cache.destroy();
++    rdna3_qsa_sparse.destroy();
+ #endif
+ }
+ 
+@@ -4148,6 +4149,9 @@ static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cud
+         if (act_cache_env && ggml_cuda_info().devices[cuda_ctx->device].cc == GGML_CUDA_CC_RDNA3) {
+             cuda_ctx->rdna3_cache.ensure_allocated(cuda_ctx->device);
+         }
++        if (GGML_CUDA_CC_IS_RDNA3_0(ggml_cuda_info().devices[cuda_ctx->device].cc)) {
++            cuda_ctx->rdna3_qsa_sparse.ensure_allocated(cuda_ctx->device);
++        }
+     }
+ #endif
+     if (use_cuda_graph && cuda_graph_update_required) { // End CUDA graph capture
+@@ -4279,6 +4283,9 @@ static enum ggml_status ggml_backend_cuda_graph_compute(ggml_backend_t backend,
+         if (act_cache_env && ggml_cuda_info().devices[cuda_ctx->device].cc == GGML_CUDA_CC_RDNA3) {
+             cuda_ctx->rdna3_cache.ensure_allocated(cuda_ctx->device);
+         }
++        if (GGML_CUDA_CC_IS_RDNA3_0(ggml_cuda_info().devices[cuda_ctx->device].cc)) {
++            cuda_ctx->rdna3_qsa_sparse.ensure_allocated(cuda_ctx->device);
++        }
+     }
+ #endif
+ #ifdef SPEC_TIMING_TRACE
+diff --git a/ggml/src/ggml-cuda/top-k-mask.cu b/ggml/src/ggml-cuda/top-k-mask.cu
+index 978c12a8a..9e0458838 100644
+--- a/ggml/src/ggml-cuda/top-k-mask.cu
++++ b/ggml/src/ggml-cuda/top-k-mask.cu
+@@ -384,4 +384,617 @@ bool ggml_cuda_op_rdna3_indexer_topk_mask(
+     }
+     return true;
+ }
++
++// ============================================================================
++// WS-18B: Multi-WG Parallel Top-K -> Compact kv_rows[B][MAX_ACTIVE] + kv_count[B]
++// Zero cooperative launch (uses RDNA3 coherent atomic last-block glc/ACQ_REL),
++// zero dense -INF mask fill, 100% HIP-Graph replay safe (self-zeroing state).
++// ============================================================================
++
++static __device__ __forceinline__ void rdna3_scan256_find_kth(
++        const uint32_t * __restrict__ s_hist,
++        const int n_bins_per_thr, // 4 (1024 bins) or 16 (4096 bins)
++        const uint32_t k_target,
++        const int tid,
++        uint32_t * s_warp,
++        uint32_t & out_bin,
++        uint32_t & out_rem,
++        bool & out_found,
++        uint32_t & out_total) {
++    const int warp = tid >> 5;
++    const int lane = tid & 31;
++    uint32_t lsum = 0u;
++    const int base_bin = tid * n_bins_per_thr;
++    for (int j = 0; j < n_bins_per_thr; ++j) {
++        lsum += s_hist[base_bin + j];
++    }
++    uint32_t w_inc = lsum;
++#pragma unroll
++    for (int off = 1; off < 32; off <<= 1) {
++        const uint32_t up = __shfl_up(w_inc, off, 32);
++        if (lane >= off) {
++            w_inc += up;
++        }
++    }
++    if (lane == 31) {
++        s_warp[warp] = w_inc;
++    }
++    __syncthreads();
++    uint32_t w_base = 0u;
++#pragma unroll
++    for (int w = 0; w < 8; ++w) {
++        if (w < warp) {
++            w_base += s_warp[w];
++        }
++    }
++    const uint32_t t_base = w_base + (w_inc - lsum);
++    const uint32_t t_end  = w_base + w_inc;
++    out_total = w_base + s_warp[7];
++    out_found = (t_base < k_target && t_end >= k_target);
++    if (out_found) {
++        uint32_t acc = t_base;
++        for (int j = 0; j < n_bins_per_thr; ++j) {
++            const uint32_t c = s_hist[base_bin + j];
++            if (acc + c >= k_target) {
++                out_bin = (uint32_t)(base_bin + j);
++                out_rem = k_target - acc;
++                break;
++            }
++            acc += c;
++        }
++    }
++}
++
++static __global__ __launch_bounds__(256, 4) void rdna3_qsa_topk_hist_kernel(
++        const float * __restrict__ score,
++        uint32_t    * __restrict__ g_hist,       // [B, 4096]
++        uint32_t    * __restrict__ g_done,       // [B]
++        uint32_t    * __restrict__ g_thresh_bin, // [B]
++        uint32_t    * __restrict__ g_rem_ties,   // [B]
++        const int64_t n_pool,
++        const int64_t n_top,
++        const int64_t ss0,
++        const int64_t ss1) {
++    const int tid = threadIdx.x; // 0..255
++    const int bx  = blockIdx.x;
++    const int G   = gridDim.x;
++    const int b   = blockIdx.y;
++
++    __shared__ uint32_t s_hist[4096];
++    __shared__ uint32_t s_warp[8];
++    __shared__ int      s_last;
++
++#pragma unroll
++    for (int j = 0; j < 16; ++j) {
++        s_hist[tid + j * 256] = 0u;
++    }
++    __syncthreads();
++
++    const float * score_row = score + (int64_t) b * ss1;
++    const int64_t chunk     = (n_pool + G - 1) / G;
++    const int64_t p_beg     = (int64_t) bx * chunk;
++    const int64_t p_end     = min(n_pool, p_beg + chunk);
++
++    const int lane_h = tid & 31;
++    for (int64_t p_base = p_beg; p_base < p_end; p_base += 256) {
++        const int64_t p = p_base + tid;
++        bool is_zero = false;
++        if (p < p_end) {
++            const float sv = score_row[p * ss0];
++            if (sv == 0.0f) {
++                is_zero = true;
++            } else if (sv > -INFINITY) {
++                const uint32_t key = rdna3_float_to_desc_key(sv);
++                atomicAdd(&s_hist[key >> 20], 1u);
++            }
++        }
++        const uint32_t z_cnt = (uint32_t) __popcll(__ballot(is_zero));
++        if (lane_h == 0 && z_cnt > 0u) {
++            atomicAdd(&s_hist[2047], z_cnt);
++        }
++    }
++    __syncthreads();
++
++    uint32_t * g_hist_b = g_hist + (size_t) b * 4096;
++#pragma unroll
++    for (int j = 0; j < 16; ++j) {
++        const int idx = tid + j * 256;
++        const uint32_t c = s_hist[idx];
++        if (c) {
++            __hip_atomic_fetch_add(&g_hist_b[idx], c, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++        }
++    }
++    __threadfence();
++
++    if (tid == 0) {
++        const uint32_t prev = __hip_atomic_fetch_add(&g_done[b], 1u, __ATOMIC_ACQ_REL, __HIP_MEMORY_SCOPE_AGENT);
++        s_last = (prev == (uint32_t)(G - 1)) ? 1 : 0;
++    }
++    __syncthreads();
++    if (!s_last) {
++        return;
++    }
++
++    if (tid == 0) {
++        __hip_atomic_store(&g_done[b], 0u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++    }
++
++    // Load global histogram coherently into registers + self-zero g_hist_b for HIP graph replay
++    uint32_t c[16];
++    uint32_t lsum = 0u;
++    const int base_bin = tid * 16;
++#pragma unroll
++    for (int j = 0; j < 16; ++j) {
++        const uint32_t v = __hip_atomic_load(&g_hist_b[base_bin + j], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++        c[j] = v;
++        lsum += v;
++        if (v) {
++            __hip_atomic_store(&g_hist_b[base_bin + j], 0u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++        }
++    }
++
++    const int warp = tid >> 5;
++    const int lane = tid & 31;
++    uint32_t w_inc = lsum;
++#pragma unroll
++    for (int off = 1; off < 32; off <<= 1) {
++        const uint32_t up = __shfl_up(w_inc, off, 32);
++        if (lane >= off) {
++            w_inc += up;
++        }
++    }
++    if (lane == 31) {
++        s_warp[warp] = w_inc;
++    }
++    __syncthreads();
++
++    uint32_t w_base = 0u;
++#pragma unroll
++    for (int w = 0; w < 8; ++w) {
++        if (w < warp) {
++            w_base += s_warp[w];
++        }
++    }
++    const uint32_t t_base = w_base + (w_inc - lsum);
++    const uint32_t t_end  = w_base + w_inc;
++
++    const uint32_t k_target = (uint32_t) n_top;
++    if (t_base < k_target && t_end >= k_target) {
++        uint32_t acc = t_base;
++#pragma unroll
++        for (int j = 0; j < 16; ++j) {
++            if (acc + c[j] >= k_target) {
++                __hip_atomic_store(&g_thresh_bin[b], (uint32_t)(base_bin + j), __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT);
++                __hip_atomic_store(&g_rem_ties[b], k_target - acc, __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT);
++                break;
++            }
++            acc += c[j];
++        }
++    }
++    if (tid == 255 && t_end < k_target) {
++        __hip_atomic_store(&g_thresh_bin[b], 4096u, __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT);
++        __hip_atomic_store(&g_rem_ties[b], 0u, __ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT);
++    }
++}
++
++static __device__ __forceinline__ void rdna3_emit_pool_cells(
++        const int64_t p,
++        const int32_t * __restrict__ blocks,
++        const int64_t n_blk,
++        const int64_t sb0,
++        const int64_t sb1,
++        const int64_t n_kv,
++        int32_t * __restrict__ kv_rows_b,
++        uint32_t * __restrict__ g_emit_b,
++        const uint32_t max_active) {
++    if (!blocks) {
++        if (p >= 0 && p < n_kv) {
++            const uint32_t pos = __hip_atomic_fetch_add(g_emit_b, 1u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++            if (pos < max_active) {
++                kv_rows_b[pos] = (int32_t) p;
++            }
++        }
++        return;
++    }
++    int32_t vals[8];
++    uint32_t vc = 0u;
++    for (int64_t k = 0; k < n_blk; ++k) {
++        const int32_t c = blocks[k * sb0 + p * sb1];
++        if (c >= 0 && c < n_kv) {
++            if (vc < 8u) {
++                vals[vc] = c;
++            }
++            ++vc;
++        }
++    }
++    if (vc > 0u) {
++        const uint32_t base = __hip_atomic_fetch_add(g_emit_b, vc, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++        if (vc <= 8u) {
++            for (uint32_t j = 0; j < vc; ++j) {
++                if (base + j < max_active) {
++                    kv_rows_b[base + j] = vals[j];
++                }
++            }
++        } else {
++            uint32_t j = 0;
++            for (int64_t k = 0; k < n_blk; ++k) {
++                const int32_t c = blocks[k * sb0 + p * sb1];
++                if (c >= 0 && c < n_kv) {
++                    if (base + j < max_active) {
++                        kv_rows_b[base + j] = c;
++                    }
++                    ++j;
++                }
++            }
++        }
++    }
++}
++
++static __global__ __launch_bounds__(256, 4) void rdna3_qsa_topk_emit_kernel(
++        const float   * __restrict__ score,
++        const int32_t * __restrict__ blocks,
++        const int32_t * __restrict__ extra,
++        const uint32_t * __restrict__ g_thresh_bin, // [B]
++        const uint32_t * __restrict__ g_rem_ties,   // [B]
++        uint32_t      * __restrict__ g_done,        // [B]
++        uint32_t      * __restrict__ g_emit_cnt,    // [B]
++        uint32_t      * __restrict__ g_tie_cnt,     // [B]
++        uint32_t      * __restrict__ g_tie_keys,    // [B, MAX_TIES]
++        int32_t       * __restrict__ g_tie_pools,   // [B, MAX_TIES]
++        int32_t       * __restrict__ kv_rows,       // [B, MAX_ACTIVE]
++        int32_t       * __restrict__ kv_count,      // [B]
++        const int64_t n_kv,
++        const int64_t n_pool,
++        const int64_t n_blk,
++        const int64_t n_extra,
++        const int64_t ss0, const int64_t ss1,
++        const int64_t sb0, const int64_t sb1,
++        const int64_t se0, const int64_t se1) {
++    constexpr uint32_t MAX_ACTIVE = ggml_backend_cuda_context::rdna3_qsa_sparse_buf::MAX_ACTIVE;
++    constexpr uint32_t MAX_TIES   = ggml_backend_cuda_context::rdna3_qsa_sparse_buf::MAX_TIES;
++
++    const int tid = threadIdx.x;
++    const int bx  = blockIdx.x;
++    const int G   = gridDim.x;
++    const int b   = blockIdx.y;
++
++    const uint32_t thresh_bin = g_thresh_bin[b];
++    const uint32_t rem_ties   = g_rem_ties[b];
++
++    const float * score_row = score + (int64_t) b * ss1;
++    int32_t * kv_rows_b     = kv_rows + (size_t) b * MAX_ACTIVE;
++    uint32_t * tie_keys_b   = g_tie_keys  + (size_t) b * MAX_TIES;
++    int32_t  * tie_pools_b  = g_tie_pools + (size_t) b * MAX_TIES;
++
++    const int64_t chunk = (n_pool + G - 1) / G;
++    const int64_t p_beg = (int64_t) bx * chunk;
++    const int64_t p_end = min(n_pool, p_beg + chunk);
++
++    for (int64_t p = p_beg + tid; p < p_end; p += 256) {
++        const float sv = score_row[p * ss0];
++        if (sv > -INFINITY) {
++            const uint32_t key = rdna3_float_to_desc_key(sv);
++            const uint32_t bin = key >> 20;
++            if (bin < thresh_bin) {
++                rdna3_emit_pool_cells(p, blocks, n_blk, sb0, sb1, n_kv, kv_rows_b, &g_emit_cnt[b], MAX_ACTIVE);
++            } else if (bin == thresh_bin && rem_ties > 0u) {
++                const uint32_t t_idx = __hip_atomic_fetch_add(&g_tie_cnt[b], 1u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++                if (t_idx < MAX_TIES) {
++                    __hip_atomic_store(&tie_keys_b[t_idx],  key,        __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++                    __hip_atomic_store(&tie_pools_b[t_idx], (int32_t)p, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++                }
++            }
++        }
++    }
++    __threadfence();
++
++    __shared__ int s_last;
++    if (tid == 0) {
++        const uint32_t prev = __hip_atomic_fetch_add(&g_done[b], 1u, __ATOMIC_ACQ_REL, __HIP_MEMORY_SCOPE_AGENT);
++        s_last = (prev == (uint32_t)(G - 1)) ? 1 : 0;
++    }
++    __syncthreads();
++    if (!s_last) {
++        return;
++    }
++
++    // Last block resolves ties in thresh_bin (exact key DESC, pool_idx ASC), appends tail_idxs, writes kv_count, resets counters.
++    const uint32_t n_ties = __hip_atomic_load(&g_tie_cnt[b], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++
++    __shared__ uint32_t s_h[1024];
++    __shared__ uint32_t s_tk[2048];
++    __shared__ uint32_t s_warp[8];
++    __shared__ uint32_t s_sel_bin;
++    __shared__ uint32_t s_sel_rem;
++    __shared__ uint32_t s_eq_cnt;
++    __shared__ uint32_t s_ties_taken;
++
++    if (rem_ties > 0u && n_ties > 0u) {
++        if (n_ties <= MAX_TIES) {
++            if (n_ties <= rem_ties) {
++                for (uint32_t i = tid; i < n_ties; i += 256) {
++                    const int32_t p = __hip_atomic_load(&tie_pools_b[i], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                    rdna3_emit_pool_cells((int64_t) p, blocks, n_blk, sb0, sb1, n_kv, kv_rows_b, &g_emit_cnt[b], MAX_ACTIVE);
++                }
++            } else {
++                const bool use_lds_tk = (n_ties <= 2048u);
++                if (use_lds_tk) {
++                    for (uint32_t i = tid; i < n_ties; i += 256) {
++                        s_tk[i] = __hip_atomic_load(&tie_keys_b[i], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                    }
++                    __syncthreads();
++                }
++                auto load_tk = [&](uint32_t idx) -> uint32_t {
++                    return use_lds_tk ? s_tk[idx] : __hip_atomic_load(&tie_keys_b[idx], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                };
++
++                // Pass 0: bits 19..10 (1024 bins)
++#pragma unroll
++                for (int j = 0; j < 4; ++j) s_h[tid + j * 256] = 0u;
++                __syncthreads();
++                for (uint32_t i = tid; i < n_ties; i += 256) {
++                    const uint32_t key = load_tk(i);
++                    atomicAdd(&s_h[(key >> 10) & 0x3FFu], 1u);
++                }
++                __syncthreads();
++                uint32_t b0 = 0u, rem0 = 0u, tot0 = 0u; bool found0 = false;
++                rdna3_scan256_find_kth(s_h, 4, rem_ties, tid, s_warp, b0, rem0, found0, tot0);
++                if (found0) { s_sel_bin = b0; s_sel_rem = rem0; }
++                __syncthreads();
++                const uint32_t k_b0  = s_sel_bin;
++                const uint32_t k_rem0 = s_sel_rem;
++
++                // Pass 1: bits 9..0 (1024 bins)
++#pragma unroll
++                for (int j = 0; j < 4; ++j) s_h[tid + j * 256] = 0u;
++                __syncthreads();
++                for (uint32_t i = tid; i < n_ties; i += 256) {
++                    const uint32_t key = load_tk(i);
++                    if (((key >> 10) & 0x3FFu) == k_b0) {
++                        atomicAdd(&s_h[key & 0x3FFu], 1u);
++                    }
++                }
++                __syncthreads();
++                uint32_t b1 = 0u, rem1 = 0u, tot1 = 0u; bool found1 = false;
++                rdna3_scan256_find_kth(s_h, 4, k_rem0, tid, s_warp, b1, rem1, found1, tot1);
++                if (found1) { s_sel_bin = b1; s_sel_rem = rem1; }
++                if (tid == 0) { s_eq_cnt = 0u; }
++                __syncthreads();
++
++                const uint32_t exact_thresh = (thresh_bin << 20) | (k_b0 << 10) | s_sel_bin;
++                const uint32_t exact_rem    = s_sel_rem;
++
++                // Emit strictly better keys, count exact-key ties
++                for (uint32_t i = tid; i < n_ties; i += 256) {
++                    const uint32_t key = load_tk(i);
++                    if (key < exact_thresh) {
++                        const int32_t p = __hip_atomic_load(&tie_pools_b[i], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                        rdna3_emit_pool_cells((int64_t) p, blocks, n_blk, sb0, sb1, n_kv, kv_rows_b, &g_emit_cnt[b], MAX_ACTIVE);
++                    } else if (key == exact_thresh) {
++                        atomicAdd(&s_eq_cnt, 1u);
++                    }
++                }
++                __syncthreads();
++
++                if (s_eq_cnt <= exact_rem) {
++                    for (uint32_t i = tid; i < n_ties; i += 256) {
++                        const uint32_t key = load_tk(i);
++                        if (key == exact_thresh) {
++                            const int32_t p = __hip_atomic_load(&tie_pools_b[i], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                            rdna3_emit_pool_cells((int64_t) p, blocks, n_blk, sb0, sb1, n_kv, kv_rows_b, &g_emit_cnt[b], MAX_ACTIVE);
++                        }
++                    }
++                } else {
++                    // Exact lowest-pool_idx tie-breaking via 2-pass 10-bit radix on pool_idx (supports up to 1M pools)
++#pragma unroll
++                    for (int j = 0; j < 4; ++j) s_h[tid + j * 256] = 0u;
++                    __syncthreads();
++                    for (uint32_t i = tid; i < n_ties; i += 256) {
++                        const uint32_t key = load_tk(i);
++                        if (key == exact_thresh) {
++                            const uint32_t pu = (uint32_t) __hip_atomic_load(&tie_pools_b[i], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                            atomicAdd(&s_h[(pu >> 10) & 0x3FFu], 1u);
++                        }
++                    }
++                    __syncthreads();
++                    uint32_t pb0 = 0u, prem0 = 0u, ptot0 = 0u; bool pfound0 = false;
++                    rdna3_scan256_find_kth(s_h, 4, exact_rem, tid, s_warp, pb0, prem0, pfound0, ptot0);
++                    if (pfound0) { s_sel_bin = pb0; s_sel_rem = prem0; }
++                    __syncthreads();
++                    const uint32_t k_pb0  = s_sel_bin;
++                    const uint32_t k_prem = s_sel_rem;
++
++#pragma unroll
++                    for (int j = 0; j < 4; ++j) s_h[tid + j * 256] = 0u;
++                    __syncthreads();
++                    for (uint32_t i = tid; i < n_ties; i += 256) {
++                        const uint32_t key = load_tk(i);
++                        if (key == exact_thresh) {
++                            const uint32_t pu = (uint32_t) __hip_atomic_load(&tie_pools_b[i], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                            if (((pu >> 10) & 0x3FFu) == k_pb0) {
++                                atomicAdd(&s_h[pu & 0x3FFu], 1u);
++                            }
++                        }
++                    }
++                    __syncthreads();
++                    uint32_t pb1 = 0u, prem1 = 0u, ptot1 = 0u; bool pfound1 = false;
++                    rdna3_scan256_find_kth(s_h, 4, k_prem, tid, s_warp, pb1, prem1, pfound1, ptot1);
++                    if (pfound1) { s_sel_bin = pb1; }
++                    __syncthreads();
++                    const uint32_t thresh_pool = (k_pb0 << 10) | s_sel_bin;
++
++                    for (uint32_t i = tid; i < n_ties; i += 256) {
++                        const uint32_t key = load_tk(i);
++                        if (key == exact_thresh) {
++                            const uint32_t pu = (uint32_t) __hip_atomic_load(&tie_pools_b[i], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++                            if (pu <= thresh_pool) {
++                                rdna3_emit_pool_cells((int64_t) pu, blocks, n_blk, sb0, sb1, n_kv, kv_rows_b, &g_emit_cnt[b], MAX_ACTIVE);
++                            }
++                        }
++                    }
++                }
++            }
++        } else {
++            // Degenerate fallback (n_ties > MAX_TIES, e.g. >4096 pools with identical top-12 bits such as 0.0f)
++#pragma unroll
++            for (int j = 0; j < 4; ++j) s_h[tid + j * 256] = 0u;
++            __syncthreads();
++            for (int64_t p = tid; p < n_pool; p += 256) {
++                const float sv = score_row[p * ss0];
++                if (sv > -INFINITY) {
++                    const uint32_t key = rdna3_float_to_desc_key(sv);
++                    if ((key >> 20) == thresh_bin) {
++                        atomicAdd(&s_h[(key >> 10) & 0x3FFu], 1u);
++                    }
++                }
++            }
++            __syncthreads();
++            uint32_t b0 = 0u, rem0 = 0u, tot0 = 0u; bool found0 = false;
++            rdna3_scan256_find_kth(s_h, 4, rem_ties, tid, s_warp, b0, rem0, found0, tot0);
++            if (found0) { s_sel_bin = b0; s_sel_rem = rem0; }
++            __syncthreads();
++            const uint32_t k_b0  = s_sel_bin;
++            const uint32_t k_rem0 = s_sel_rem;
++
++#pragma unroll
++            for (int j = 0; j < 4; ++j) s_h[tid + j * 256] = 0u;
++            __syncthreads();
++            for (int64_t p = tid; p < n_pool; p += 256) {
++                const float sv = score_row[p * ss0];
++                if (sv > -INFINITY) {
++                    const uint32_t key = rdna3_float_to_desc_key(sv);
++                    if ((key >> 20) == thresh_bin && ((key >> 10) & 0x3FFu) == k_b0) {
++                        atomicAdd(&s_h[key & 0x3FFu], 1u);
++                    }
++                }
++            }
++            __syncthreads();
++            uint32_t b1 = 0u, rem1 = 0u, tot1 = 0u; bool found1 = false;
++            rdna3_scan256_find_kth(s_h, 4, k_rem0, tid, s_warp, b1, rem1, found1, tot1);
++            if (found1) { s_sel_bin = b1; s_sel_rem = rem1; }
++            if (tid == 0) { s_ties_taken = 0u; }
++            __syncthreads();
++
++            const uint32_t exact_thresh = (thresh_bin << 20) | (k_b0 << 10) | s_sel_bin;
++            const uint32_t exact_rem    = s_sel_rem;
++            const int warp = tid >> 5;
++            const int lane = tid & 31;
++
++            for (int64_t base = 0; base < n_pool; base += 256) {
++                const int64_t p = base + tid;
++                bool is_lt = false;
++                bool is_eq = false;
++                if (p < n_pool) {
++                    const float sv = score_row[p * ss0];
++                    if (sv > -INFINITY) {
++                        const uint32_t key = rdna3_float_to_desc_key(sv);
++                        if ((key >> 20) == thresh_bin) {
++                            is_lt = (key < exact_thresh);
++                            is_eq = (key == exact_thresh);
++                        }
++                    }
++                }
++                const uint64_t mask_eq  = __ballot(is_eq);
++                const uint32_t w_cnt    = (uint32_t) __popcll(mask_eq);
++                const uint64_t lo_mask  = (lane == 0) ? 0ULL : ((1ULL << lane) - 1ULL);
++                const uint32_t lane_off = (uint32_t) __popcll(mask_eq & lo_mask);
++                if (lane == 0) {
++                    s_warp[warp] = w_cnt;
++                }
++                __syncthreads();
++                uint32_t warp_off = 0u, chunk_ties = 0u;
++#pragma unroll
++                for (int w = 0; w < 8; ++w) {
++                    if (w < warp) warp_off += s_warp[w];
++                    chunk_ties += s_warp[w];
++                }
++                const uint32_t tie_rank = s_ties_taken + warp_off + lane_off;
++                if (is_lt || (is_eq && tie_rank < exact_rem)) {
++                    rdna3_emit_pool_cells(p, blocks, n_blk, sb0, sb1, n_kv, kv_rows_b, &g_emit_cnt[b], MAX_ACTIVE);
++                }
++                __syncthreads();
++                if (tid == 0) {
++                    s_ties_taken += chunk_ties;
++                }
++                __syncthreads();
++            }
++        }
++    }
++
++    // Append valid tail/extra cells
++    for (int64_t i = tid; i < n_extra; i += 256) {
++        const int32_t c = extra[i * se0 + (int64_t) b * se1];
++        if (c >= 0 && c < n_kv) {
++            const uint32_t pos = __hip_atomic_fetch_add(&g_emit_cnt[b], 1u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++            if (pos < MAX_ACTIVE) {
++                kv_rows_b[pos] = c;
++            }
++        }
++    }
++    __syncthreads();
++
++    if (tid == 0) {
++        const uint32_t final_cnt = __hip_atomic_load(&g_emit_cnt[b], __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_AGENT);
++        kv_count[b] = (int32_t) min(final_cnt, MAX_ACTIVE);
++        __hip_atomic_store(&g_done[b],     0u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++        __hip_atomic_store(&g_emit_cnt[b], 0u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++        __hip_atomic_store(&g_tie_cnt[b],  0u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
++    }
++}
++
++bool ggml_cuda_op_rdna3_indexer_topk_compact(
++        ggml_backend_cuda_context & ctx,
++        const ggml_tensor * top_k,
++        const ggml_tensor * dst) {
++    auto & sb = ctx.rdna3_qsa_sparse;
++    if (!sb.base) {
++        return false;
++    }
++    const ggml_tensor * mask   = dst->src[0];
++    const ggml_tensor * score  = dst->src[2];
++    const ggml_tensor * blocks = dst->src[3];
++    const ggml_tensor * extra  = dst->src[4];
++    if (!mask || !score || top_k->src[0] != score || score->type != GGML_TYPE_F32 ||
++        dst->ne[1] <= 0 || dst->ne[1] > sb.MAX_B || dst->ne[2] != 1 || dst->ne[3] != 1) {
++        return false;
++    }
++    const int64_t n_kv    = mask->ne[0];
++    const int64_t n_pool  = score->ne[0];
++    const int64_t n_top   = top_k->ne[0];
++    const int64_t n_blk   = blocks ? blocks->ne[0] : 1;
++    const int64_t n_extra = extra  ? extra->ne[0]  : 0;
++    const int64_t B       = dst->ne[1];
++    if (n_top <= 0 || n_pool <= 0 || (blocks && blocks->ne[1] != n_pool) ||
++        n_top * n_blk + n_extra > sb.MAX_ACTIVE) {
++        return false;
++    }
++
++    const uint32_t G = (n_pool <= 4096) ? 8u : ((n_pool <= 8192) ? 16u : 32u);
++    const dim3 grid_dims(G, (uint32_t) B, 1);
++    const dim3 block_dims(256, 1, 1);
++
++    const size_t si = sizeof(int32_t);
++    const size_t sf = sizeof(float);
++
++    rdna3_qsa_topk_hist_kernel<<<grid_dims, block_dims, 0, ctx.stream()>>>(
++        (const float *) score->data,
++        sb.hist, sb.block_done, sb.thresh_bin, sb.rem_ties,
++        n_pool, n_top,
++        score->nb[0] / sf, score->nb[1] / sf);
++
++    rdna3_qsa_topk_emit_kernel<<<grid_dims, block_dims, 0, ctx.stream()>>>(
++        (const float *) score->data,
++        blocks ? (const int32_t *) blocks->data : nullptr,
++        extra  ? (const int32_t *) extra->data  : nullptr,
++        sb.thresh_bin, sb.rem_ties,
++        sb.block_done, sb.emit_cnt, sb.tie_cnt,
++        sb.tie_keys, sb.tie_pools,
++        sb.kv_rows, sb.kv_count,
++        n_kv, n_pool, n_blk, n_extra,
++        score->nb[0] / sf, score->nb[1] / sf,
++        blocks ? blocks->nb[0] / si : 0, blocks ? blocks->nb[1] / si : 0,
++        extra  ? extra->nb[0]  / si : 0, extra  ? extra->nb[1]  / si : 0);
++
++    return true;
++}
+ #endif
+diff --git a/ggml/src/ggml-cuda/top-k-mask.cuh b/ggml/src/ggml-cuda/top-k-mask.cuh
+index 608b664b9..6873ce806 100644
+--- a/ggml/src/ggml-cuda/top-k-mask.cuh
++++ b/ggml/src/ggml-cuda/top-k-mask.cuh
+@@ -9,4 +9,11 @@ bool ggml_cuda_op_rdna3_indexer_topk_mask(
+     ggml_tensor * dst,
+     bool use_const_mask = false,
+     float const_mask_val = 0.0f);
++
++// WS-18B: Multi-WG parallel Top-K emitting compact kv_rows[B][MAX_ACTIVE] + kv_count[B]
++// into ctx.rdna3_qsa_sparse (eliminates dense -INF mask fill and 4-WG bottleneck).
++bool ggml_cuda_op_rdna3_indexer_topk_compact(
++    ggml_backend_cuda_context & ctx,
++    const ggml_tensor * top_k,
++    const ggml_tensor * dst);
+ #endif
+-- 
+2.56.1
+

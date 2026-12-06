@@ -7,7 +7,7 @@ All custom kernels and runtime optimizations are flag-gated and read once at sta
 
 ---
 
-## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–17`)
+## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–18`)
 
 Exported automatically by [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](../outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64).
 
@@ -21,6 +21,7 @@ Exported automatically by [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](
 | `GGML_RDNA3_GPU_ARGMAX` | `1` (`1`) | 15 | 2-stage deterministic `float4` on-GPU greedy argmax (`3.97 MB → 16 B` target D2H) | exact |
 | `GGML_RDNA3_KV_PAD_STRIDE_FIX` | `1` (`0`) | 16 (4F) | KV pad `256 → 512` (`kpool_pad 64 → 128`), hashes `OUTPUT` nodes in graph key, `-INFINITY` indexer block skip, removes redundant server-loop yield (`reb 3 → 0`) | exact |
 | `GGML_RDNA3_BATCH_COPY` | `1` (`1`) | 17 (WS-1) | Zero-VRAM `16 MiB` chunked `hipHostMallocMapped` `ggml_cuda_batch_copy_kernel` for HIP context checkpoints (`322 → 0` sync D2H, `-122 ms` req1) | exact |
+| `GGML_RDNA3_PERSISTENT_KPOOL_META` | `1` (`1`) | 18 (WS-18D) | Persistent device-resident `dev_pool_cells`/`dev_pool_idxs` (`0.64 MiB`) with async delta sync, `32 B` analytic `I32 [2,B]` causal `pool_mask`, O(need) `fast_pad`, skip draft prompt copy (`t_target_inp` `265 → 10 µs` O(1)) | exact |
 | `LLAMA_SHARE_DRAFT_SCRATCH` | `1` (`1`) | 11 | Ref-counted shared compute `vbuffer` between target & drafter (`-174…-463 MiB` VRAM) | exact |
 
 ### GDN, MoE, Hyper-Connections & QSA Kernels
@@ -54,6 +55,9 @@ Exported automatically by [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](
 | `GGML_RDNA3_QSA_FILL_TKM_DEFER` | `1` (`1`) | 17 (WS-4b2) | Defers QSA `keep=FILL(0.0f)` into `rdna3_indexer_topk_mask_kernel` constant-mask path (`-10` ops) | exact |
 | `GGML_RDNA3_FUSE_K_ROPE_FWHT_SET_ROWS` | `1` (`1`) | 17 (WS-4b3) | Extends `rdna3_rms_norm_mul_rope_fwht256_f32` to quantize & scatter `Kcur` directly into `Q5_0` KV cache (`-10` ops) | exact |
 | `GGML_RDNA3_FUSE_V_FWHT64_SET_ROWS` | `1` (`1`) | 17 (WS-4b4) | Defers `Vcur` `FWHT-64` into `rdna3_fwht64_set_rows_q4_0` (`-10` ops) | exact |
+| `GGML_RDNA3_FUSE_QSA_INDEXER_Q5_0` | `1` (`1`) | 18 (WS-18C) | Fuses `GET_ROWS(k_storage[Q5_0], pool_cells) + RESHAPE + FILL + LIGHTNING_INDEXER` with NT `Q5_0` loads (`95 VGPR`, `-154 MB/step`, `-167…-277 MiB` VRAM) | exact |
+| `GGML_RDNA3_SPARSE_TOPK_COMPACT` | `1` (`1`) | 18 (WS-18B) | Multi-WG (`G=32 × B`) atomic last-block Top-K (`29/33 VGPR`) emitting compact `kv_rows` + `kv_count` into `1.45 MiB` `rdna3_qsa_sparse_buf` (skips `960 KB/layer` dense `-INF` fill, `1,130 → 331 µs` @ 120K) | exact |
+| `GGML_RDNA3_SPARSE_FA_GQA8` | `1` (`1`) | 18 (WS-18A) | RDNA3 indirect-`kv_rows` GQA=8 `Q5_0/Q4_0` sparse Flash Attention (`84 VGPR / 0 B spill`, exact FP32 Q·K/P·V, `3,190 → 468 µs` @ 120K) | FP32 exact (`2.86e-8` vs FP64) |
 
 ### DFlash2 Drafter Flags (Qwen4)
 

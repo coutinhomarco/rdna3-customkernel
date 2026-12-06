@@ -6,11 +6,12 @@ Each folder contains a write-up (`README.md`), raw benchmark JSONs/traces, and i
 
 ---
 
-## 1. Qwen4-35B-A3B (`Waves 11–17`, Flagship)
+## 1. Qwen4-35B-A3B (`Waves 11–18`, Flagship)
 
 | Folder | Scope & Headline Result |
 |---|---|
-| [**wave17-ws1-ws4-fusions**](wave17-ws1-ws4-fusions/README.md) | **Wave 17 (Latest):** Zero-VRAM batched HIP checkpoints (`322→0` D2H, `-122 ms`), opt-in `MAPPED_H2D=0`, fused draft `conv_k2+add+norm+q8` (`-18`), 256-WG atomic last-block MoE Router+TopK (`-40`, `-291 µs`), deferred `moe_red+shgate` (`-39`), QSA `keep`-fill + `K`/`V` RoPE/FWHT+`set_rows` (`-30`), plus rejected `fattn-vec` short & cooperative `HC_DOWN_UP` audit. **`1,058` ops/cyc, `11.87 ms/step`, `254.5 / 187.5 / 171.1 t/s` (`0K / 63.3K / 120K`), `294.9 t/s` reasoning, 0-ULP bit-exact, `0 B` spill.** |
+| [**wave18-qsa-long-context**](wave18-qsa-long-context/README.md) | **Wave 18 (Latest):** Eliminated the QSA long-context knee (`d=0 → 120K`): indirect NT `Q5_0` `lightning_indexer` (`95 VGPR`, `-167…-277 MiB` VRAM), persistent device kpool + `32 B` analytic range mask (`t_target_inp` `265→10 µs` O(1)), multi-WG atomic last-block compact Top-K (`1,130→331 µs`), and RDNA3 indirect-`kv_rows` GQA=8 `Q5_0/Q4_0` sparse FA (`84 VGPR`, `3,190→468 µs`, `2.86e-8` vs FP64). **`257.4 / 245.4 / 218.1 t/s` (`0K / 63.3K / 120K`, `+30.9%` @ 63K, `+27.5%` @ 120K), `300.0 t/s` reasoning, `11.85 / 12.26 / 12.47 ms/step`, `0 B` spill.** |
+| [wave17-ws1-ws4-fusions](wave17-ws1-ws4-fusions/README.md) | **Wave 17:** Zero-VRAM batched HIP checkpoints (`322→0` D2H, `-122 ms`), opt-in `MAPPED_H2D=0`, fused draft `conv_k2+add+norm+q8` (`-18`), 256-WG atomic last-block MoE Router+TopK (`-40`, `-291 µs`), deferred `moe_red+shgate` (`-39`), QSA `keep`-fill + `K`/`V` RoPE/FWHT+`set_rows` (`-30`), plus rejected `fattn-vec` short & cooperative `HC_DOWN_UP` audit. `1,058` ops/cyc, `11.87 ms/step`, `254.5 / 187.5 / 171.1 t/s` (`0K / 63.3K / 120K`), `294.9 t/s` reasoning, 0-ULP bit-exact, `0 B` spill. |
 | [wave16-kernel-fusion-dispatch-reduction](wave16-kernel-fusion-dispatch-reduction/README.md) | **Wave 16 (4A–4F) + Tap/v2 Fix:** Draft Q8/tail, GDN MMQ-Q8/conv-prep, MoE Q8/ShExp, 80× HC Pre-MLP DPP `Q6_K`, QSA prep + O(N) radix Top-K mask, KV-pad `512` (`0` rebuilds), plus `attn_mix.cur` tap & GGUF v2 (`-872` ops/cyc `2,056→1,185`, `12.27 ms/step`, `244.2 / 183.2 / 166.8 t/s`). |
 | [wave15-spec-latency-reduction](wave15-spec-latency-reduction/README.md) | **Wave 15 (Phases 0–4):** Unprofiled 7-phase timer, pinned H2D staging + batched D2D (`29→3`), 2-slot draft cgraph cache, 2-stage GPU greedy argmax (`3.97 MB→16 B`), 32-slot LRU graph pool (`0` eager), 8 bit-exact fusions (`16.81→14.01 ms/step`, `-403` ops/cyc). |
 | [wave14-v2-framework](wave14-v2-framework/README.md) | **Wave 14:** Modular v2.0 optimizer framework, 5-op zero-carry HIP `IQ2_S`/`IQ3_S`, batched `Q6_K`/`Q8_0` MMVQ, `VocabTrim=98304`, opt-in `--ngram` (`133.7 / 107.8 / 96.9 t/s`). |

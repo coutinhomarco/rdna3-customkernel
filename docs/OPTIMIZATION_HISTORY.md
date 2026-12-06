@@ -1,8 +1,8 @@
 # Optimization History
 
-![Complete RX 7900 XT Journey from Stock ROCm/HIP through Wave 17](full_journey_from_stock_hip.png)
+![Complete RX 7900 XT Journey from Stock ROCm/HIP through Wave 18](full_journey_from_stock_hip.png)
 
-Chronological progression across all **17 waves** on the same workstation (**AMD Radeon RX 7900 XT 20 GB**, Linux, ROCm/HIP 7.x, HIP Graphs enabled, `K=q5_0 / V=q4_0`, greedy decoding). Pre-wave exploratory work (Vulkan baseline, HIP v1–v3.2) is archived in [EARLY_EXPERIMENTS.md](EARLY_EXPERIMENTS.md), and the granular early log is in [LEGACY_CHANGELOG.md](LEGACY_CHANGELOG.md).
+Chronological progression across all **18 waves** on the same workstation (**AMD Radeon RX 7900 XT 20 GB**, Linux, ROCm/HIP 7.x, HIP Graphs enabled, `K=q5_0 / V=q4_0`, greedy decoding). Pre-wave exploratory work (Vulkan baseline, HIP v1–v3.2) is archived in [EARLY_EXPERIMENTS.md](EARLY_EXPERIMENTS.md), and the granular early log is in [LEGACY_CHANGELOG.md](LEGACY_CHANGELOG.md).
 
 ---
 
@@ -17,7 +17,8 @@ Chronological progression across all **17 waves** on the same workstation (**AMD
 | **Wave 14** (Batched MMVQ, 5-op IQ2/IQ3, VocabTrim) | `133.7 t/s` | — | `107.8 t/s` | `96.9 t/s` | `16.81 ms` | `2,459` |
 | **Wave 15** (Staged H2D, GPU argmax, 32-slot LRU, 8 fusions) | `163.4 t/s` | — | `141.8 t/s` | `—` | `14.01 ms` | `2,056` |
 | **Wave 16 + Tap/v2** (Phases 4A–4F + `attn_mix.cur` + v2 GGUF) | `244.2 t/s` | `290.0 t/s` | `183.2 t/s` | `166.8 t/s` | `12.27 ms` | `1,185` |
-| **Wave 17** (WS-1..WS-4 batched ckpts + Draft/MoE/QSA fusions) | **`254.5 t/s`** | **`294.9 t/s` (4.47×)** | **`187.5 t/s` (3.33×)** | **`171.1 t/s` (4.14×)** | **`11.87 ms`** | **`1,058` (-57.0%)** |
+| **Wave 17** (WS-1..WS-4 batched ckpts + Draft/MoE/QSA fusions) | `254.5 t/s` | `294.9 t/s` (4.47×) | `187.5 t/s` (3.33×) | `171.1 t/s` (4.14×) | `11.87 ms` | `1,058` (-57.0%) |
+| **Wave 18** (WS-18C/D/B+A QSA long-context knee elimination) | **`257.4 t/s`** | **`300.0 t/s` (4.55×)** | **`245.4 t/s` (4.37×)** | **`218.1 t/s` (5.28×)** | **`11.85 / 12.26 / 12.47 ms`** | **`~1,048`** |
 
 ### Qwen3.8-27B (`UD-IQ4_XS` + DFlash2-Q4_K_M, `n_max=4`)
 
@@ -40,7 +41,7 @@ Chronological progression across all **17 waves** on the same workstation (**AMD
 
 ---
 
-## 2. Complete Wave Log (Phase 0 – Wave 17)
+## 2. Complete Wave Log (Phase 0 – Wave 18)
 
 | Wave | Model Line | Theme | Highlights | Write-up |
 |---|---|---|---|---|
@@ -56,7 +57,8 @@ Chronological progression across all **17 waves** on the same workstation (**AMD
 | **14** | Qwen4-35B-A3B | v2.0 framework & batched MMVQ | Modular v2.0 skill, 5-op zero-carry HIP `IQ2_S`/`IQ3_S`, batched weight-reuse `Q6_K`/`Q8_0` MMVQ, `VocabTrim=98304`, opt-in `--ngram` (`133.7 / 107.8 / 96.9 t/s`) | [wave14-v2-framework](../outputs/wave14-v2-framework/README.md) |
 | **15** | Qwen4-35B-A3B | Speculative pipeline latency | Unprofiled 7-phase timer, pinned H2D + batched D2D (`29→3`), 2-slot draft cgraph cache, 2-stage GPU argmax (`3.97 MB→16 B`), 32-slot LRU graphs (`0` eager), 8 fusions (`16.81→14.01 ms`, `-403` ops) | [wave15-spec-latency-reduction](../outputs/wave15-spec-latency-reduction/README.md) |
 | **16** | Qwen4-35B-A3B | Mega-fusions & Tap/v2 fix | 6 fusion packages (Draft Q8/tail, GDN MMQ-Q8/conv-prep, MoE Q8/ShExp, 80× HC Pre-MLP DPP `Q6_K`, QSA prep + O(N) radix Top-K mask, KV-pad `512` `0` rebuilds) + `attn_mix.cur` tap & GGUF v2 (`-872` ops, `12.27 ms`, `244.2 / 183.2 / 166.8 t/s`) | [wave16-kernel-fusion-dispatch-reduction](../outputs/wave16-kernel-fusion-dispatch-reduction/README.md) |
-| **17** | Qwen4-35B-A3B | Checkpoint batching & WS-4 fusions | Zero-VRAM `batch_copy_kernel` (`322→0` sync D2H, `-122 ms`), draft `conv_k2+add+norm+q8` (`-18`), 256-WG atomic last-block MoE Router+TopK (`-40`, `-291 µs`), deferred `moe_red+shgate` (`-39`), QSA `keep`-fill + `K`/`V` RoPE/FWHT+`set_rows` (`-30`), rejected `fattn-vec` short & cooperative `HC_DOWN_UP` (`-127` ops → `1,058`, **`11.87 ms`**, **`254.5 / 187.5 / 171.1 t/s`**, `0 B` spill) | [wave17-ws1-ws4-fusions](../outputs/wave17-ws1-ws4-fusions/README.md) |
+| **17** | Qwen4-35B-A3B | Checkpoint batching & WS-4 fusions | Zero-VRAM `batch_copy_kernel` (`322→0` sync D2H, `-122 ms`), draft `conv_k2+add+norm+q8` (`-18`), 256-WG atomic last-block MoE Router+TopK (`-40`, `-291 µs`), deferred `moe_red+shgate` (`-39`), QSA `keep`-fill + `K`/`V` RoPE/FWHT+`set_rows` (`-30`), rejected `fattn-vec` short & cooperative `HC_DOWN_UP` (`-127` ops → `1,058`, `11.87 ms`, `254.5 / 187.5 / 171.1 t/s`, `0 B` spill) | [wave17-ws1-ws4-fusions](../outputs/wave17-ws1-ws4-fusions/README.md) |
+| **18** | Qwen4-35B-A3B | QSA long-context knee (`0→120K`) | Fused indirect NT `Q5_0` `lightning_indexer` (`95 VGPR`, `-154 MB/step`, `-167…-277 MiB` VRAM); persistent device `kpool` + `32 B` analytic range mask (`t_target_inp` `265→10 µs` O(1)); multi-WG atomic last-block compact Top-K (`1,130→331 µs`); RDNA3 indirect-`kv_rows` GQA=8 `Q5_0/Q4_0` sparse FA (`84 VGPR`, `3,190→468 µs`, `2.86e-8` vs FP64). **`257.4 / 245.4 / 218.1 t/s` (`0K / 63.3K / 120K`), `300.0 t/s` reasoning, `12.26 / 12.47 ms/step` @ 63K/120K (`0 B` spill)** | [wave18-qsa-long-context](../outputs/wave18-qsa-long-context/README.md) |
 
 ---
 

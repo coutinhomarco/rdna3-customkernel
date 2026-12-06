@@ -1,5 +1,5 @@
 #!/bin/sh
-# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Wave 16 + DFlash2-v2 / MTP).
+# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Wave 18 + DFlash2-v2 / MTP).
 # Usage: llm-hip-qwen4-64 [--64k|--128k] [--dflash2|--ngram|--mtp|--no-mtp|--no-spec] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
 set -eu
 
@@ -114,6 +114,11 @@ export GGML_RDNA3_FUSE_MOE_RED_SHGATE="${GGML_RDNA3_FUSE_MOE_RED_SHGATE:-1}"
 export GGML_RDNA3_QSA_FILL_TKM_DEFER="${GGML_RDNA3_QSA_FILL_TKM_DEFER:-1}"
 export GGML_RDNA3_FUSE_K_ROPE_FWHT_SET_ROWS="${GGML_RDNA3_FUSE_K_ROPE_FWHT_SET_ROWS:-1}"
 export GGML_RDNA3_FUSE_V_FWHT64_SET_ROWS="${GGML_RDNA3_FUSE_V_FWHT64_SET_ROWS:-1}"
+# Wave 18 (WS-18C/D/B+A): eliminate QSA long-context knee (d=0 -> 120K)
+export GGML_RDNA3_FUSE_QSA_INDEXER_Q5_0="${GGML_RDNA3_FUSE_QSA_INDEXER_Q5_0:-1}"
+export GGML_RDNA3_PERSISTENT_KPOOL_META="${GGML_RDNA3_PERSISTENT_KPOOL_META:-1}"
+export GGML_RDNA3_SPARSE_TOPK_COMPACT="${GGML_RDNA3_SPARSE_TOPK_COMPACT:-1}"
+export GGML_RDNA3_SPARSE_FA_GQA8="${GGML_RDNA3_SPARSE_FA_GQA8:-1}"
 
 # Select optimal DFlash2 quant from KKT/Newton + ILP study:
 # - Default (64K & 128K, no GPU vision): Q6_K (320 MiB = continuous KKT optimum m_d*≈330 MiB)

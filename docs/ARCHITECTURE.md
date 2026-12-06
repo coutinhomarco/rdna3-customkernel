@@ -6,7 +6,7 @@ Three distinct model architectures are supported across the patch lines, each wi
 
 ---
 
-## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–17`, Flagship)
+## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–18`, Flagship)
 
 ### Model & Speculative Workload
 - **Target (`qwen4exp`):** `Qwen4-35B-A3B-UD-IQ3_S` (`27.75 GiB` GPU weights + `11.3 GiB` host-resident PLE n-gram tables via `--lazy-mode off`).
@@ -16,7 +16,7 @@ Three distinct model architectures are supported across the patch lines, each wi
 - **Drafter (`DFlash2-Q6_K-v2`):** 5-layer block-diffusion draft model (`causal=true`, `dflash.target_layers=[20,24,28,32,36]` tapping `attn_mix.cur`, trimmed `98,304`-token LM head, `K=3` → target verification batch `B = 4`).
 - **KV Cache:** `K = q5_0`, `V = q4_0` (`19.36 GiB` @ 64K / `20.02 GiB` @ 128K with `74–104 MiB` GTT, zero spill).
 
-### Per-Cycle Execution Flow (`11.87 ms/step` @ `d=0`, `1,058` GPU ops/cycle after Wave 17)
+### Per-Cycle Execution Flow (`11.85 / 12.26 / 12.47 ms/step` across `0K / 63.3K / 120K` after Wave 18)
 
 ```mermaid
 flowchart LR
@@ -39,17 +39,18 @@ flowchart LR
 | Host / Prep / Inter-Stage Overhead | `~0.30 ms` | — | 32-slot LRU HIP Graph cache (`0` eager, `0` rebuilds), 2-stage GPU argmax, pinned H2D staging |
 | Context Checkpoints (post-prefill) | `5.62 ms` GPU *(off hot path)* | `12` batched *(was `322` D2H)* | `ggml_cuda_batch_copy_kernel` with zero-VRAM `16 MiB` `hipHostMallocMapped` chunked staging |
 
-### Source Map (Qwen4 Waves 11–17)
+### Source Map (Qwen4 Waves 11–18)
 
 | Area | Files |
 |---|---|
 | Graph fusion matching & `add_alloc_dep` lifetimes | `ggml/src/ggml-cuda/fusion.cu`, `ggml/src/ggml-cuda/ggml-cuda.cu` |
 | MoE Router+TopK & weighted reduction | `ggml/src/ggml-cuda/topk-moe.cu`, `ggml/src/ggml-cuda/topk-moe.cuh`, `ggml/src/ggml-cuda/fusion.cu` |
 | HC Pre-MLP (`Q8_0` / DPP `Q6_K`), batched MMVQ, IQ2/IQ3 sign-neg | `ggml/src/ggml-cuda/mmvq.cu`, `ggml/src/ggml-cuda/mmvq.cuh`, `ggml/src/ggml-cuda/vecdotq.cuh` |
-| QSA indexer, radix-select Top-K mask, K/V RoPE+FWHT+set_rows | `ggml/src/ggml-cuda/lightning-indexer.cu`, `ggml/src/ggml-cuda/top-k-mask.cu`, `ggml/src/ggml-cuda/rope.cu` |
+| QSA indirect NT `Q5_0` indexer, multi-WG compact Top-K, GQA=8 sparse FA, K/V RoPE+FWHT+set_rows | `ggml/src/ggml-cuda/lightning-indexer.cu`, `ggml/src/ggml-cuda/top-k-mask.cu`, `ggml/src/ggml-cuda/fattn-qsa-gqa8.cuh`, `ggml/src/ggml-cuda/fattn.cu`, `ggml/src/ggml-cuda/rope.cu` |
+| Persistent device kpool metadata & analytic range mask | `src/llama-memory-hybrid-idx.{h,cpp}`, `src/llama-memory.h`, `src/llama-context.cpp`, `src/models/qwen4exp.cpp` |
 | GDN conv-prep / decay gates / MMQ-Q8 norm | `ggml/src/ggml-cuda/ssm-conv.cu`, `ggml/src/ggml-cuda/gated_delta_net.cu`, `ggml/src/ggml-cuda/mmq-few.cu` |
 | Draft `conv_k2+add+norm+q8`, activation cache, checkpoints | `ggml/src/ggml-cuda/unary.cu`, `ggml/src/ggml-cuda/norm.cu`, `ggml/src/ggml-cuda/batch-copy.cu`, `ggml/src/ggml-cuda/common.cuh` |
-| `qwen4exp` `attn_mix.cur` tap, shared scratch, speculative loop | `src/models/qwen4exp.cpp`, `src/llama-context.cpp`, `common/speculative.cpp`, `tools/server/server-context.cpp` |
+| `qwen4exp` `attn_mix.cur` tap, shared scratch, speculative loop | `src/models/qwen4exp.cpp`, `src/llama-context.cpp`, `common/speculative.{h,cpp}`, `tools/server/server-context.cpp` |
 
 ---
 

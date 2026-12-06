@@ -8,31 +8,32 @@ All optimizations are opt-in via `GGML_RDNA3_*` environment variables, audited f
 
 ## Headline Results
 
-![Complete RX 7900 XT Optimization Journey from Stock ROCm/HIP through Wave 17](docs/full_journey_from_stock_hip.png)
+![Complete RX 7900 XT Optimization Journey from Stock ROCm/HIP through Wave 18](docs/full_journey_from_stock_hip.png)
 
 Measured on an **AMD Radeon RX 7900 XT** (20 GB GDDR6, 84 CUs / 42 WGPs, Wave32, 756.9 GB/s measured shader read roof) running Linux + **ROCm/HIP 7.x** with **HIP Graphs enabled**, `K=q5_0 / V=q4_0` KV cache, and greedy decoding (`temp=0, top_k=1`).
 
 | Model & Speculative Stack | Context Depth | Stock ROCm/HIP | **Optimized (Latest)** | Speedup | Peak VRAM / GTT | Details |
 |---|---:|---:|---:|---:|---:|---|
-| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `0K` (64K ctx) | `66.0 t/s` *(plain)* / `92.6 t/s` *(MTP)* | **`254.5 t/s`** avg · **`294.9 t/s`** reasoning | **3.86×–4.47×** | `19.36 GiB` / `74 MiB` | [Wave 17](outputs/wave17-ws1-ws4-fusions/README.md) |
-| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `63.3K` (64K ctx) | `56.2 t/s` *(W6)* | **`187.5 t/s`** avg · `3,019 t/s` prefill | **3.33×** | `19.43 GiB` / `104 MiB` | [Wave 17](outputs/wave17-ws1-ws4-fusions/README.md) |
-| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `120.0K` (128K ctx) | `41.3 t/s` *(W6)* | **`171.1 t/s`** avg · `2,864 t/s` prefill | **4.14×** | `20.02 GiB` / `80 MiB` | [Wave 17](outputs/wave17-ws1-ws4-fusions/README.md) |
+| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `0K` (64K ctx) | `66.0 t/s` *(plain)* / `92.6 t/s` *(MTP)* | **`257.4 t/s`** avg · **`300.0 t/s`** reasoning | **3.90×–4.55×** | `19.31 GiB` / `115 MiB` | [Wave 18](outputs/wave18-qsa-long-context/README.md) |
+| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `63.3K` (64K ctx) | `56.2 t/s` *(W6)* | **`245.4 t/s`** avg · `3,039 t/s` prefill | **4.37×** | `19.44 GiB` / `151 MiB` | [Wave 18](outputs/wave18-qsa-long-context/README.md) |
+| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `120.0K` (128K ctx) | `41.3 t/s` *(W6)* | **`218.1 t/s`** avg · `2,891 t/s` prefill | **5.28×** | `20.03 GiB` / `147 MiB` | [Wave 18](outputs/wave18-qsa-long-context/README.md) |
 | **Qwen3.8-27B** (`UD-IQ4_XS`) + `DFlash2` + `ngram-mod` | `58.5K` (64K ctx) | `57.3 t/s` *(coding)* | **`119.9 t/s`** coding · `0.564 tok/J` | **2.09×** | `18.21 GiB` / `0` spill | [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) |
 | **Qwen3.8-27B** (`UD-IQ4_XS`) + `DFlash2` + `ngram-mod` | `120.9K` (128K ctx) | `33.8 t/s` *(coding)* | **`103.7 t/s`** coding · `0.480 tok/J` | **3.07×** | `19.32 GiB` / `0` spill | [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) |
 | **Inkling-2-Mini** (`UD-Q3_K_XL` NVFP4 MoE) + `dspark` | `0K` (64K ctx) | `133.9 t/s` *(copy)* | **`185.4 t/s`** copy · **`186.9 t/s`** warm coding | **1.38×** | `—` | [Inkling-2-Mini](outputs/inkling2-mini/README.md) |
 
 ---
 
-## Flagship Line: Qwen4-35B-A3B + DFlash2 (`Waves 14 → 17`)
+## Flagship Line: Qwen4-35B-A3B + DFlash2 (`Waves 14 → 18`)
 
 `Qwen4-35B-A3B` is a 40-layer hybrid architecture (**30 Gated-DeltaNet + 10 QSA sparse attention**, 256-expert top-8 MoE, 4-stream Hyper-Connections, host-resident PLE) paired with a 5-layer `DFlash2` block-diffusion drafter (`K=3`, batch `B=4`).
 
-| Milestone | Unprofiled Step (`med / P95`) | Kernel Dispatches / Cycle | `d=0` Core Avg (`coding / reason / tool`) | `63.3K` Core Avg | `120K` Core Avg | Graph Rebuilds (128 steps) |
+| Milestone | Unprofiled Step (`0K / 63K / 120K`) | Kernel Dispatches / Cycle | `d=0` Core Avg (`coding / reason / tool`) | `63.3K` Core Avg | `120K` Core Avg | Graph Rebuilds |
 |---|---:|---:|---:|---:|---:|---:|
-| **Wave 14** (`806b5fe`) | `16.81 / 17.50 ms` | `2,459` | `133.7 t/s` (`119.4` coding) | `107.8 t/s` | `96.9 t/s` | `2` eager |
-| **Wave 15** (`9e2f6a1`) | `14.01 / 14.40 ms` | `2,056` | `163.4 t/s` (`143.6` coding) | `141.8 t/s` | `—` | `3` rebuilds / `0` eager |
-| **Wave 16 + Tap/v2** (`eaafcf9`) | `12.27 / 12.47 ms` | `1,185` | `244.2 t/s` (`198.5 / 290.0 / 244.0`) | `183.2 t/s` | `166.8 t/s` | **`0` rebuilds / `0` eager** |
-| **Wave 17** (`71f3b56`) | **`11.87 / 12.07 ms`** | **`1,058` (`-57.0%`)** | **`254.5 t/s` (`203.6 / 294.9 / 264.9`)** | **`187.5 t/s`** | **`171.1 t/s`** | **`0` rebuilds / `0` eager** |
+| **Wave 14** (`806b5fe`) | `16.81 / — / — ms` | `2,459` | `133.7 t/s` (`119.4` coding) | `107.8 t/s` | `96.9 t/s` | `2` eager |
+| **Wave 15** (`9e2f6a1`) | `14.01 / — / — ms` | `2,056` | `163.4 t/s` (`143.6` coding) | `141.8 t/s` | `—` | `3` rebuilds / `0` eager |
+| **Wave 16 + Tap/v2** (`eaafcf9`) | `12.27 / — / — ms` | `1,185` | `244.2 t/s` (`198.5 / 290.0 / 244.0`) | `183.2 t/s` | `166.8 t/s` | **`0` rebuilds / `0` eager** |
+| **Wave 17** (`71f3b56`) | `11.87 / 15.48 / 16.73 ms` | `1,058` (`-57.0%`) | `254.5 t/s` (`203.6 / 294.9 / 264.9`) | `187.5 t/s` | `171.1 t/s` | **`0` rebuilds / `0` eager** |
+| **Wave 18** (`dc278cf`) | **`11.85 / 12.26 / 12.47 ms`** | **`~1,048`** | **`257.4 t/s` (`205.5 / 300.0 / 266.8`)** | **`245.4 t/s` (`+30.9%`)** | **`218.1 t/s` (`+27.5%`)** | **`0` rebuilds / `0` eager** |
 
 ### Four Pillars Behind the Speedup
 
@@ -77,15 +78,15 @@ Every accepted patch in this repository satisfies four gates before commit:
 
 **Requirements:** AMD Radeon RX 7900 XT / XTX (`gfx1100`), Linux, **ROCm/HIP 7.x** (`/opt/rocm`), CMake, Git, `jemalloc` (recommended), and GGUF weights for your target + draft models.
 
-### Option A: Qwen4-35B-A3B + DFlash2 (Waves 11–17)
+### Option A: Qwen4-35B-A3B + DFlash2 (Waves 11–18)
 
-Apply the incremental patches from [outputs/wave14-v2-framework](outputs/wave14-v2-framework/README.md) → [wave15](outputs/wave15-spec-latency-reduction/README.md) → [wave16](outputs/wave16-kernel-fusion-dispatch-reduction/README.md) → [wave17](outputs/wave17-ws1-ws4-fusions/README.md) on your `llama.cpp` ROCm tree, build `llama-server` targeting `gfx1100`, and launch with the tuned 64K / 128K profile:
+Apply the incremental patches from [outputs/wave14-v2-framework](outputs/wave14-v2-framework/README.md) → [wave15](outputs/wave15-spec-latency-reduction/README.md) → [wave16](outputs/wave16-kernel-fusion-dispatch-reduction/README.md) → [wave17](outputs/wave17-ws1-ws4-fusions/README.md) → [wave18](outputs/wave18-qsa-long-context/README.md) on your `llama.cpp` ROCm tree, build `llama-server` targeting `gfx1100`, and launch with the tuned 64K / 128K profile:
 
 ```bash
 # Re-convert DFlash2 draft model with v2 metadata (causal=true, target_layers=[20,24,28,32,36]) if needed:
 # See outputs/wave16-kernel-fusion-dispatch-reduction/tools/reconvert_dflash2.py
 
-# Serve with all Wave 15–17 flags enabled (defaults to 64K, K=3 DFlash2-Q6_K):
+# Serve with all Wave 15–18 flags enabled (defaults to 64K, K=3 DFlash2-Q6_K):
 outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64 --64k      # or --128k / --vision-gpu
 ```
 
@@ -115,9 +116,9 @@ Omit `GGML_RDNA3_*` flags at any time to fall back to stock `llama.cpp` behavior
 ```text
 rdna3-customkernel/
 ├── docs/
-│   ├── full_journey_from_stock_hip.png   # Complete Stock HIP → Wave 17 benchmark overview
+│   ├── full_journey_from_stock_hip.png   # Complete Stock HIP → Wave 18 benchmark overview
 │   ├── ARCHITECTURE.md                   # Kernel design & HIP Graph integration
-│   ├── OPTIMIZATION_HISTORY.md           # Chronological index of Waves 0–17
+│   ├── OPTIMIZATION_HISTORY.md           # Chronological index of Waves 0–18
 │   ├── RDNA3_LESSONS.md                  # Hardware findings, compiler quirks & rejected ideas
 │   ├── ENV_FLAGS.md                      # Complete GGML_RDNA3_* environment flag reference
 │   ├── BENCHMARKING.md                   # Measurement protocol & hardware setup
@@ -127,6 +128,7 @@ rdna3-customkernel/
 ├── skills/                               # Hardware-aware local LLM GPU optimization skill framework
 └── outputs/                              # Per-wave patches, raw JSON benchmarks, traces & tools
     ├── INDEX.md                          # Full directory index of all experiments
+    ├── wave18-qsa-long-context/          # Wave 18 (WS-18C/D/B+A): QSA long-context knee eliminated (257.4 / 245.4 / 218.1 t/s)
     ├── wave17-ws1-ws4-fusions/           # Wave 17 (WS-1..WS-4): 1,058 ops/cyc, 11.87 ms, 254.5 / 187.5 / 171.1 t/s
     ├── wave16-kernel-fusion-dispatch-reduction/  # Wave 16 (4A–4F) + DFlash2 Tap/v2 fix
     ├── wave15-spec-latency-reduction/    # Wave 15 (Phases 0–4): staged H2D, GPU argmax, 32-slot LRU graph pool
