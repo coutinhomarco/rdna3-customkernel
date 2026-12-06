@@ -72,8 +72,8 @@ q4_points = [
     ("v2 GGUF\n(hc_mean)",         sw["2_v2_hc_mean"]["coding"]["tok_s"],    "tap", None),
     ("v2+Tap\nK=3 Coding",         sw["3_v2_attn_mix"]["coding"]["tok_s"],   "tap", None),
     ("v2+Tap\nK=4 Q8 Cod",         sw["k4_Q8_0_v2"]["coding"]["tok_s"],      "tap", None),
-    ("v2+Tap\n3-Wkl Mean",         230.51,                                   "peak", None),
-    ("v2+Tap\nK=5 Reason",         sw["k5_q6k_v2"]["reasoning"]["tok_s"],    "peak", None),
+    ("v2+Tap\n3-Wkl Mean",         244.15,                                   "peak", None),
+    ("v2+Tap\nK=3 Reason",         290.01,                                   "peak", None),
 ]
 
 cat_colors = {
@@ -120,7 +120,7 @@ axA.axvline(11.5, color="#8b949e", linestyle=":", linewidth=1.0)
 axA.axvline(18.5, color="#8b949e", linestyle=":", linewidth=1.0)
 axA.axvline(25.5, color="#8b949e", linestyle=":", linewidth=1.0)
 
-era_y = 282
+era_y = 304
 axA.text(0.5,  era_y, "Stock HIP",     ha="center", fontsize=8.0, color="#8b949e", fontweight="bold")
 axA.text(4.5,  era_y, "Qwen4 W1–W6",   ha="center", fontsize=8.0, color="#58a6ff", fontweight="bold")
 axA.text(9.5,  era_y, "W11–W14 (DFlash2)", ha="center", fontsize=8.0, color="#bc8cff", fontweight="bold")
@@ -128,19 +128,19 @@ axA.text(15.0, era_y, "Wave 15 (P0→3D)", ha="center", fontsize=8.0, color="#79
 axA.text(22.0, era_y, "Wave 16 (4A→4F, stock clk)", ha="center", fontsize=8.0, color="#56d364", fontweight="bold")
 axA.text(28.0, era_y, "Tap+GGUF v2", ha="center", fontsize=8.0, color="#ffa657", fontweight="bold")
 
-# Speedup callout arrow from Stock HIP Plain (65.97) to Peak (266.5) & Coding (198.5)
-axA.annotate("3.01× Stock HIP\n(Coding: 66→198.5 t/s)", xy=(28, 198.5), xytext=(21.8, 232),
+# Speedup callout arrow from Stock HIP Plain (65.97) to Peak (290.0) & Coding (198.5)
+axA.annotate("3.01× Stock HIP\n(Coding: 66→198.5 t/s)", xy=(28, 198.5), xytext=(21.8, 240),
              arrowprops=dict(arrowstyle="->", color="#f78166", lw=1.6),
              fontsize=8.3, fontweight="bold", color="#f78166", ha="center",
              bbox=dict(boxstyle="round,pad=0.3", fc="#0d1117", ec="#f78166", lw=1.0))
-axA.annotate("4.04× Stock HIP\n(Reasoning: 266.5 t/s)", xy=(30, 266.5), xytext=(25.8, 262),
+axA.annotate("4.40× Stock HIP\n(Reasoning: 290.0 t/s)", xy=(30, 290.0), xytext=(25.5, 282),
              arrowprops=dict(arrowstyle="->", color="#ffa657", lw=1.6),
              fontsize=8.3, fontweight="bold", color="#ffa657", ha="center",
              bbox=dict(boxstyle="round,pad=0.3", fc="#0d1117", ec="#ffa657", lw=1.0))
 
 axA.set_xticks(xA)
 axA.set_xticklabels(lblA, fontsize=6.9, rotation=32, ha="right")
-axA.set_ylim(0, 305)
+axA.set_ylim(0, 326)
 axA.set_xlim(-0.7, len(q4_points) - 0.3)
 axA.set_ylabel("Decode Throughput (tok/s)")
 axA.set_title("A. Qwen4-35B-A3B Full Experiment Progression — Literal Stock ROCm/HIP (59b7165) → Wave 16 + DFlash2 Tap/GGUF v2 Fix", fontweight="bold", pad=10)
@@ -209,18 +209,18 @@ lc_groups = [
 ]
 # Base (Stock/Early), Mid (LC W3 / W11 / W9), Best Recorded
 lc_base_lbl = ["W6\n56.2",  "W6\n41.3",  "W0\n1,966", "W6\n799",   "Stock\n133.9"]
-lc_mid_lbl  = ["LC W3\n75.5","LC W3\n72.3","W11\n3,562","LC W3\n1,745","W9\n157.6"]
-lc_best_lbl = ["W15 DF2\n141.8","W14 DF2\n96.9","W13\n3,809","W14 DF2\n2,819","W9+ngm\n185.4"]
+lc_mid_lbl  = ["W15\n141.8","W14\n96.9","W11\n3,562","LC W3\n1,745","W9\n157.6"]
+lc_best_lbl = ["W16+Tap\n183.2","W16+Tap\n166.8","W13\n3,809","W16+Tap\n2,890","W9+ngm\n185.4"]
 
 lc_base = [56.22, 41.29, 1965.95/20.0,  799.45/20.0, 133.91]
-lc_mid  = [75.50, 72.29, 3562.46/20.0, 1745.26/20.0, 157.63]
-lc_best = [141.82, 96.94, 3809.0/20.0, 2818.9/20.0,  185.35]
+lc_mid  = [141.82, 96.94, 3562.46/20.0, 1745.26/20.0, 157.63]
+lc_best = [183.16, 166.81, 3809.0/20.0, 2889.6/20.0,  185.35]
 
 xC = np.arange(len(lc_groups))
 wC = 0.25
 b1 = axC.bar(xC - wC, lc_base, width=wC, color="#6e7681", edgecolor="#30363d", label="Stock / Early Baseline")
-b2 = axC.bar(xC,      lc_mid,  width=wC, color="#388bfd", edgecolor="#30363d", label="Mid-Campaign (LC W3 / W11 / W9)")
-b3 = axC.bar(xC + wC, lc_best, width=wC, color="#2ea043", edgecolor="#30363d", label="Best Validated (W13–W15 / W9+ngram)")
+b2 = axC.bar(xC,      lc_mid,  width=wC, color="#388bfd", edgecolor="#30363d", label="Prior Best (W14–W15 / W11 / W9)")
+b3 = axC.bar(xC + wC, lc_best, width=wC, color="#2ea043", edgecolor="#30363d", label="Latest Validated (W16+Tap / W13 / W9+ngram)")
 
 for bars, lbls, col in [(b1, lc_base_lbl, "#8b949e"), (b2, lc_mid_lbl, "#79c0ff"), (b3, lc_best_lbl, "#56d364")]:
     for b, s in zip(bars, lbls):
@@ -228,7 +228,7 @@ for bars, lbls, col in [(b1, lc_base_lbl, "#8b949e"), (b2, lc_mid_lbl, "#79c0ff"
                  fontsize=6.9, color=col, fontweight="bold")
 
 # Speedup badges above each group
-mults = ["2.52×", "2.35×", "1.94×", "3.53×", "1.38×"]
+mults = ["3.26×", "4.04×", "1.94×", "3.61×", "1.38×"]
 for i, m in enumerate(mults):
     top_y = max(lc_base[i], lc_mid[i], lc_best[i]) + 25
     axC.text(i, top_y, m, ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#ffa657",
@@ -236,11 +236,11 @@ for i, m in enumerate(mults):
 
 axC.set_xticks(xC)
 axC.set_xticklabels(lc_groups, fontsize=8.0)
-axC.set_ylim(0, 238)
+axC.set_ylim(0, 268)
 axC.set_ylabel("Decode tok/s  (or Prefill tok/s ÷ 20)")
 axC.set_title("C. Long-Context (64K/128K), Prefill & Inkling-2-Mini Gains vs. Stock / Early Baselines", fontweight="bold", pad=10)
 axC.grid(axis="y")
-axC.legend(loc="upper left", fontsize=7.9, facecolor="#0d1117", edgecolor="#30363d")
+axC.legend(loc="upper center", ncol=3, fontsize=7.3, facecolor="#0d1117", edgecolor="#30363d")
 
 fig.text(
     0.5, 0.014,

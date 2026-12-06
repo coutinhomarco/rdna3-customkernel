@@ -155,7 +155,20 @@ After completing Wave 16, auditing `RadixArk/Qwen4-35B-A3B-Dflash2`'s low coding
 | `v2_gguf + attn_mix` (`K=5`, `Q6_K-v2`) | `191.90` (`2.807` / `36.8%`) | **`266.49`** (`3.951` / `60.4%`) | `189.80` (`2.783` / `36.3%`) | `216.06 t/s` | `14.66` |
 | `v2_gguf + attn_mix` (`K=7`, `Q6_K-v2`) | `170.06` (`2.783` / `25.8%`) | `264.59` (`4.324` / `48.9%`) | `190.89` (`3.107` / `30.7%`) | `208.51 t/s` | `16.28` |
 
-- **Takeaways:** Fixing all 3 bugs jumped coding throughput from **`164.82 → 196.58–198.51 t/s` (`+19.3%–20.4%`)** and acceptance from **`35.5% → 51.9%`** at `K=3`, while pushing 3-workload mean throughput to **`220.7–230.5 t/s`** (with `reasoning` reaching **`266.5 t/s`** at `K=5`, `AL=3.95`, and `AL=4.32` at `K=7`), all on post-reboot stock clocks (`0` eager fallbacks, `0` mid-gen rebuilds, `1,184 ops/cyc`). Both **`K=3` (`Q6_K-v2`/`Q8_0-v2`)** and **`K=4` (`Q8_0-v2`/`Q4_K_M-v2`)** sit right at the new Pareto frontier (`K=3` lowest latency `12.27 ms/step` & best on tool-call for `Q6_K`; `K=4` highest mean with `Q8_0-v2` / `Q4_K_M-v2`).
+- **Takeaways:** Fixing all 3 bugs jumped coding throughput from **`164.82 → 196.58–198.51 t/s` (`+19.3%–20.4%`)** and acceptance from **`35.5% → 51.9%`** at `K=3`, while pushing 3-workload mean throughput to **`220.7–230.5 t/s`** (with `reasoning` reaching **`266.5 t/s`** at `K=5`, `AL=3.95`, and `AL=4.32` at `K=7`), all on post-reboot stock clocks (`0` eager fallbacks, `0` mid-gen rebuilds, `1,184 ops/cyc`).
+
+### Long-Context Validation (`d=0`, `63.3K`, `120K` — `bench_p0.py`, `n_predict=256`, `Q6_K-v2`)
+
+Measured with full 5 Hz hardware telemetry ([`w16_tap_short_k3.json`](data/w16_tap_short_k3.json), [`w16_tap_60k_k3.json`](data/w16_tap_60k_k3.json), [`w16_tap_60k_k4.json`](data/w16_tap_60k_k4.json), [`w16_tap_120k_k3.json`](data/w16_tap_120k_k3.json)):
+
+| Context Depth (`K`) | Coding (`t/s` / AL) | Reasoning (`t/s` / AL) | Tool Call (`t/s` / AL) | Edit/Copy / PT-BR | Core 3 Avg | Step (`ms`) | Prefill (`t/s`) | Peak VRAM / GTT | Avg `tok/J` |
+|---|---|---|---|---|---:|---:|---:|---:|---:|
+| **`d=0`** (`ctx=64K`, **`K=3`**) | **`198.45`** (`2.46`) | **`290.01`** (`3.56`) | **`243.99`** (`3.16`) | `243.01` / `174.98` | **`244.15 t/s`** *(All-5: `230.09`)* | `12.21–12.90` | — | `19,342 / 102 MiB` | **`1.064`** |
+| **`63.3K`** (`ctx=64K`, **`K=3`**) | **`165.99`** (`2.64`) | **`199.22`** (`3.12`) | **`184.28`** (`2.94`) | — | **`183.16 t/s`** *(+29.1% vs W15)* | `15.61–15.91` | `3,050.7` | `19,420 / 110 MiB` | **`0.856`** |
+| `63.3K` (`ctx=64K`, `K=4`) | `143.83` (`2.88`) | `169.26` (`3.41`) | `141.89` (`3.08`) | — | `151.66 t/s` *(falls off `QSAROWS` `NQ<=4`)* | `19.92–21.65` | `3,018.4` | `19,441 / 110 MiB` | — |
+| **`120K`** (`ctx=128K`, **`K=3`**) | **`141.60`** (`2.44`) | **`184.60`** (`3.16`) | **`174.24`** (`3.01`) | — | **`166.81 t/s`** *(+72.1% vs W14)* | `17.05–17.22` | **`2,889.6`** | `19,995 / 110 MiB` | **`0.787`** |
+
+- **`K=3` (`B=4`) is the decisive global winner across 0–128K:** While `K=4` (`B=5`) tied `K=3` at `d=0`, at `63.3K` context `B=5` falls out of our register-resident `QSAROWS` (`NQ=1..4`) kernel and hits the `mmq_few` cliff (`+4.3 ms/step`, dropping `183.16 → 151.66 t/s`). Keep **`--spec-draft-n-max 3`** across all context depths!
 
 ---
 
