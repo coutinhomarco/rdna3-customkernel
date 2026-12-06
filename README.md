@@ -15,15 +15,16 @@ Measured on an **AMD Radeon RX 7900 XT** (20 GB GDDR6, 84 CUs / 42 WGPs, Wave32,
 | Model & Speculative Stack | Context Depth | Stock ROCm/HIP | **Optimized (Latest)** | Speedup | Peak VRAM / GTT | Details |
 |---|---:|---:|---:|---:|---:|---|
 | **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `0K` (64K ctx) | `66.0 t/s` *(plain)* / `92.6 t/s` *(MTP)* | **`257.4 t/s`** avg · **`300.0 t/s`** reasoning | **3.90×–4.55×** | `19.31 GiB` / `115 MiB` | [Wave 18](outputs/wave18-qsa-long-context/README.md) |
-| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `63.3K` (64K ctx) | `56.2 t/s` *(W6)* | **`245.4 t/s`** avg · `3,039 t/s` prefill | **4.37×** | `19.44 GiB` / `151 MiB` | [Wave 18](outputs/wave18-qsa-long-context/README.md) |
-| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v2` (`K=3`) | `120.0K` (128K ctx) | `41.3 t/s` *(W6)* | **`218.1 t/s`** avg · `2,891 t/s` prefill | **5.28×** | `20.03 GiB` / `147 MiB` | [Wave 18](outputs/wave18-qsa-long-context/README.md) |
+| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v3` (`K=3`) | `63.3K` (64K ctx) | `56.2 t/s` *(W6)* | **`248.0 t/s`** avg · **`249.0 t/s`** tool · `3,039 t/s` prefill | **4.41×** | `19.39 GiB` / `136 MiB` | [Wave 19](outputs/wave19-dflash2-posttraining/README.md) |
+| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v3` (`K=3`) | `120.0K` (128K ctx) | `41.3 t/s` *(W6)* | **`234.8 t/s`** avg *(peak `242.0`)* · **`251.1 t/s`** tool (+ngram) | **5.69×** | `19.98 GiB` / `136 MiB` | [Wave 19](outputs/wave19-dflash2-posttraining/README.md) |
+| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v3` (`K=3`) | Held-out Agent (12) | `204.9 t/s` *(W18 v2)* | **`221.2 t/s`** avg (`AL 2.57 → 2.74`, `10/12` wins) | **+7.9% over W18** | `19.39 GiB` / `136 MiB` | [Wave 19](outputs/wave19-dflash2-posttraining/README.md) |
 | **Qwen3.8-27B** (`UD-IQ4_XS`) + `DFlash2` + `ngram-mod` | `58.5K` (64K ctx) | `57.3 t/s` *(coding)* | **`119.9 t/s`** coding · `0.564 tok/J` | **2.09×** | `18.21 GiB` / `0` spill | [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) |
 | **Qwen3.8-27B** (`UD-IQ4_XS`) + `DFlash2` + `ngram-mod` | `120.9K` (128K ctx) | `33.8 t/s` *(coding)* | **`103.7 t/s`** coding · `0.480 tok/J` | **3.07×** | `19.32 GiB` / `0` spill | [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) |
 | **Inkling-2-Mini** (`UD-Q3_K_XL` NVFP4 MoE) + `dspark` | `0K` (64K ctx) | `133.9 t/s` *(copy)* | **`185.4 t/s`** copy · **`186.9 t/s`** warm coding | **1.38×** | `—` | [Inkling-2-Mini](outputs/inkling2-mini/README.md) |
 
 ---
 
-## Flagship Line: Qwen4-35B-A3B + DFlash2 (`Waves 14 → 18`)
+## Flagship Line: Qwen4-35B-A3B + DFlash2 (`Waves 14 → 19`)
 
 `Qwen4-35B-A3B` is a 40-layer hybrid architecture (**30 Gated-DeltaNet + 10 QSA sparse attention**, 256-expert top-8 MoE, 4-stream Hyper-Connections, host-resident PLE) paired with a 5-layer `DFlash2` block-diffusion drafter (`K=3`, batch `B=4`).
 
@@ -33,7 +34,8 @@ Measured on an **AMD Radeon RX 7900 XT** (20 GB GDDR6, 84 CUs / 42 WGPs, Wave32,
 | **Wave 15** (`9e2f6a1`) | `14.01 / — / — ms` | `2,056` | `163.4 t/s` (`143.6` coding) | `141.8 t/s` | `—` | `3` rebuilds / `0` eager |
 | **Wave 16 + Tap/v2** (`eaafcf9`) | `12.27 / — / — ms` | `1,185` | `244.2 t/s` (`198.5 / 290.0 / 244.0`) | `183.2 t/s` | `166.8 t/s` | **`0` rebuilds / `0` eager** |
 | **Wave 17** (`71f3b56`) | `11.87 / 15.48 / 16.73 ms` | `1,058` (`-57.0%`) | `254.5 t/s` (`203.6 / 294.9 / 264.9`) | `187.5 t/s` | `171.1 t/s` | **`0` rebuilds / `0` eager** |
-| **Wave 18** (`dc278cf`) | **`11.85 / 12.26 / 12.47 ms`** | **`~1,048`** | **`257.4 t/s` (`205.5 / 300.0 / 266.8`)** | **`245.4 t/s` (`+30.9%`)** | **`218.1 t/s` (`+27.5%`)** | **`0` rebuilds / `0` eager** |
+| **Wave 18** (`dc278cf`) | `11.85 / 12.26 / 12.47 ms` | `~1,048` | **`257.4 t/s` (`205.5 / 300.0 / 266.8`)** | `245.4 t/s` (`+30.9%`) | `218.1 t/s` (`+27.5%`) | **`0` rebuilds / `0` eager** |
+| **Wave 19** (`a590ec4` + `Q6_K-v3`) | **`11.90 / 12.23 / 12.26 ms`** | **`~1,048`** | `216.5` coding / `196.9` pt-br · **`221.2` agent** | **`248.0 t/s`** | **`234.8 t/s` (`+7.7%`, peak `242.0`)** | **`0` rebuilds / `0` eager** |
 
 ### Four Pillars Behind the Speedup
 

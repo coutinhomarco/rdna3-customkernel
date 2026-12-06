@@ -1,0 +1,108 @@
+From a590ec4b1fd7270cc5f10e9986fa6a2732e36ae5 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Sun, 6 Dec 2026 17:40:59 -0300
+Subject: [PATCH] WS-19A: zero-copy prompt pointer for ngram-mod chaining & fix
+ DFlash2 needs_prompt
+
+---
+ common/speculative.cpp          | 19 ++++++++++++++++---
+ tools/server/server-common.h    |  5 +++++
+ tools/server/server-context.cpp |  9 +++++++--
+ 3 files changed, 28 insertions(+), 5 deletions(-)
+
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index d5cdd3191..6f2c8e207 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -2644,6 +2644,10 @@ struct common_speculative_impl_ngram_mod : public common_speculative_impl {
+ 
+         const size_t n = mod.get_n();
+ 
++        if (sinfo.i_last > cur_len) {
++            sinfo.i_last = 0;
++        }
++
+         // add new ngrams in chunks
+         if (sinfo.i_last + 32 < cur_len) {
+             for (size_t i = sinfo.i_last; i < cur_len - n; ++i) {
+@@ -2653,13 +2657,18 @@ struct common_speculative_impl_ngram_mod : public common_speculative_impl {
+             sinfo.i_last = cur_len - n;
+         }
+ 
+-        result.resize(n + params.n_max);
++        const int n_max = dparams.n_max >= 0 ? std::min(params.n_max, dparams.n_max) : params.n_max;
++        if (n_max < params.n_min || n_max <= 0) {
++            return;
++        }
++
++        result.resize(n + n_max);
+         for (size_t i = 0; i < n - 1; ++i) {
+             result[i] = prompt.at(cur_len - n + 1 + i);
+         }
+         result[n - 1] = dparams.id_last;
+ 
+-        for (int i = 0; i < params.n_max; ++i) {
++        for (int i = 0; i < n_max; ++i) {
+             const llama_token token = mod.get(result.data() + i);
+             if (token == common_ngram_mod::EMPTY) {
+                 if (i < params.n_min) {
+@@ -3554,7 +3563,11 @@ bool common_speculative_needs_prompt(const common_speculative * spec) {
+         return false;
+     }
+     for (const auto & impl : spec->impls) {
+-        if (impl && impl->type != COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH &&
++        if (impl &&
++            impl->type != COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH &&
++            impl->type != COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2 &&
++            impl->type != COMMON_SPECULATIVE_TYPE_DRAFT_DSPARK &&
++            impl->type != COMMON_SPECULATIVE_TYPE_DRAFT_LILICORR &&
+             impl->type != COMMON_SPECULATIVE_TYPE_NONE) {
+             return true;
+         }
+diff --git a/tools/server/server-common.h b/tools/server/server-common.h
+index 3d5b3f5ef..1725955c1 100644
+--- a/tools/server/server-common.h
++++ b/tools/server/server-common.h
+@@ -252,6 +252,11 @@ public:
+ 
+     llama_tokens get_text_tokens() const;
+ 
++    // zero-copy pointer to text tokens when no media chunks are present (WS-19A)
++    const llama_tokens * get_text_tokens_ptr() const {
++        return has_mtmd ? nullptr : &tokens;
++    }
++
+     std::vector<char> serialize() const;
+     static server_tokens deserialize(const llama_tokens & packed, bool has_mtmd);
+ 
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index d8a897dd8..1f1b1b368 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -3889,8 +3889,13 @@ private:
+                             slot.spec_ckpt.update_dft(ctx_dft, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
+                         }
+ 
++                        const llama_tokens * spec_prompt_ptr = &slot.spec_prompt;
+                         if (common_speculative_needs_prompt(spec.get())) {
+-                            slot.spec_prompt = slot.prompt.tokens.get_text_tokens();
++                            if (const llama_tokens * zc = slot.prompt.tokens.get_text_tokens_ptr()) {
++                                spec_prompt_ptr = zc;
++                            } else {
++                                slot.spec_prompt = slot.prompt.tokens.get_text_tokens();
++                            }
+                         } else {
+                             slot.spec_prompt.clear();
+                         }
+@@ -3902,7 +3907,7 @@ private:
+                             /* .n_max    = */ n_draft_max,
+                             /* .pos0     = */ slot.prompt.tokens.pos_next(),
+                             /* .id_last  = */ slot.sampled,
+-                            /* .prompt   = */ &slot.spec_prompt,
++                            /* .prompt   = */ spec_prompt_ptr,
+                             /* .result   = */ &slot.spec_draft,
+                             /* .result_q = */ spec_reject ? &slot.spec_draft_q : nullptr,
+                             /* .temp     = */ slot.task->params.sampling.temp,
+-- 
+2.56.1
+
