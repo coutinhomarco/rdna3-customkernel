@@ -73,7 +73,7 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 |---|---:|---:|---:|---:|
 | **Unprofiled Step Latency (med / P95, `coding`)** | `16.811 / 17.504 ms` | `14.013 / 14.395 ms` *(14.679 post-reboot\*)* | **`12.334 / 12.461 ms`** *(~11.77 pre-reboot\*)* | **`-4.48 ms` (`-26.6%`)** *(W15→W16 `-16.0%`)* |
 | **Coding (`d=0`, `n_predict=320`)** | `119.40 t/s` | `143.61 t/s` *(137.48 post-reboot\*)* | **`165.52 t/s`** *(~173.4 pre-reboot\*)* | **`+46.12 t/s` (`+38.6%`)** *(W15→W16 `+20.4%`)* |
-| **Core 3-Workload Avg (`d=0` / `63K`, `ctx=64K`)** | `133.72 / 107.77 t/s` | `163.35 / 141.82 t/s` (`3,167 t/s` prefill) | *See Wave 16 matrix* | — |
+| **Core 3-Workload Avg (`d=0` / `63K`, `ctx=64K`)** | `133.72 / 107.77 t/s` | `163.35 / 141.82 t/s` (`3,167 t/s` prefill) | — *(320-tok coding matrix only)* | — |
 | **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` | `2,056` | **`1,209`** (`1,049` TGT / `160` DFT) | **`-1,250` launches (`-50.8%`)** |
 | **Mid-Gen Graph Rebuilds (128 steady steps)** | `2` eager | `3` rebuilds / `0` eager | **`0` rebuilds / `0` eager (`128/128` hits)** | **Eliminated** |
 
@@ -83,7 +83,7 @@ Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) ·
 
 ---
 
-## Optimization Progression (Phase 0 – Wave 11)
+## Optimization Progression (Phase 0 – Wave 16)
 
 | Phase | Focus | Key Effect |
 |---|---|---|
@@ -162,6 +162,7 @@ outputs/       Per-experiment READMEs, raw benchmarks, traces, incremental patch
   ├── wave12-qwen4-ple-fusions/           Wave 12–13 PLE residency, populated 57K/120K profiles, MMVQ+SCALE, SHGATE, DFlash2 fusions & launcher
   ├── wave14-v2-framework/                Wave 14 modular v2.0 optimizer framework, fast HIP IQ2/IQ3, batched Q6_K/Q8_0 MMVQ, VocabTrim
   ├── wave15-spec-latency-reduction/      Wave 15 Phases 0–4 speculative latency reduction (16.81→14.01 ms/step, -403 launches/cyc, patches + data)
+  ├── wave16-kernel-fusion-dispatch-reduction/  Wave 16 Phases 4A–4F RDNA3 kernel fusion & dispatch reduction (2,056→1,209 ops/cyc, 14.68→12.33 ms/step, 0 rebuilds)
   ├── runtime-speculative-optimization/   Experiments A/B/E/F, external research matrix, rejected ledger, graph_trace.cpp
   └── inkling2-mini/                      Inkling-2-Mini port and benchmarks
 CONTRIBUTING.md   Guidelines for reporting results from other cards or submitting kernels

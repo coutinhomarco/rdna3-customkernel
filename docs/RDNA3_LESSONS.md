@@ -1,6 +1,6 @@
 # What we learned about RDNA3 (`gfx1100`) inference kernels
 
-Practical, hardware-specific lessons from nine waves of work. Most apply to any RDNA3 card (7900 XTX/XT/GRE,
+Practical, hardware-specific lessons across sixteen waves of work (Waves 1–16). Most apply to any RDNA3 card (7900 XTX/XT/GRE,
 7800 XT, 7700 XT…), though the exact thresholds scale with CU count and memory bandwidth.
 
 ## 1. Know your ceiling before you optimise
