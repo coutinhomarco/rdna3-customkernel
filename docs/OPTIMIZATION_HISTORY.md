@@ -1,5 +1,7 @@
 # Optimization history
 
+![Complete RX 7900 XT Journey from Literal Stock ROCm/HIP through Wave 16 + DFlash2 Tap Fix](full_journey_from_stock_hip.png)
+
 Chronological summary of the experiment waves. The work **before** the waves (Vulkan baseline, HIP v1–v3.2, attention/prefill/projection screens, rejected ideas) is in [EARLY_EXPERIMENTS.md](EARLY_EXPERIMENTS.md); Phase 0 used different prompts, so its tables are not comparable with the wave tables below. Numbers are decode tok/s on the same workstation (RX 7900 XT,
 ROCm 7.2.4, HIP Graphs on, greedy, `n_predict=384`, K=q5_0/V=q4_0, DFlash2 `n_max=4`) unless noted. Each wave links
 to its full write-up with raw JSON and patches. The original, even more granular log is

@@ -10,6 +10,8 @@ This repository is a reproducible engineering lab notebook containing upstream-r
 
 ## Executive Summary & Benchmarks
 
+![Complete RX 7900 XT Journey from Literal Stock ROCm/HIP through Wave 16 + DFlash2 Tap Fix](docs/full_journey_from_stock_hip.png)
+
 All measurements were collected on an **AMD Radeon RX 7900 XT** (20 GB VRAM, 253 W power profile, 84 CUs, Wave32, 756.9 GB/s measured shader read roof) on Linux with **ROCm/HIP 7.x** and **HIP Graphs enabled**.
 
 ### 1. Qwen3.8-27B vs. Stock Upstream (`e6d624b9a`) at 128K Context
