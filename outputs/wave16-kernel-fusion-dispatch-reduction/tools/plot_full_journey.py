@@ -32,7 +32,7 @@ fig = plt.figure(figsize=(21, 13), dpi=180)
 gs = gridspec.GridSpec(2, 2, height_ratios=[1.22, 1.0], hspace=0.34, wspace=0.18, left=0.05, right=0.97, top=0.915, bottom=0.065)
 
 fig.suptitle(
-    "AMD RX 7900 XT (gfx1100) — Complete Journey from Literal Stock ROCm/HIP Through All 16 Waves & DFlash2 Tap Fix",
+    "AMD RX 7900 XT (gfx1100) — Complete Journey from Literal Stock ROCm/HIP Through All 17 Waves & DFlash2 Tap Fix",
     fontsize=15.5, fontweight="bold", y=0.968, color="#f0f6fc"
 )
 
@@ -72,8 +72,11 @@ q4_points = [
     ("v2 GGUF\n(hc_mean)",         sw["2_v2_hc_mean"]["coding"]["tok_s"],    "tap", None),
     ("v2+Tap\nK=3 Coding",         sw["3_v2_attn_mix"]["coding"]["tok_s"],   "tap", None),
     ("v2+Tap\nK=4 Q8 Cod",         sw["k4_Q8_0_v2"]["coding"]["tok_s"],      "tap", None),
-    ("v2+Tap\n3-Wkl Mean",         244.15,                                   "peak", None),
-    ("v2+Tap\nK=3 Reason",         290.01,                                   "peak", None),
+    ("v2+Tap\n3-Wkl Mean",         244.15,                                   "tap", None),
+    ("v2+Tap\nK=3 Reason",         290.01,                                   "tap", None),
+    ("W17\nK=3 Coding",            203.57,                                   "peak", None),
+    ("W17\n3-Wkl Mean",            254.45,                                   "peak", None),
+    ("W17\nK=3 Reason",            294.85,                                   "peak", None),
 ]
 
 cat_colors = {
@@ -110,8 +113,8 @@ for xi, yi in zip(bx, by):
 # Bar labels
 for i, (b, v) in enumerate(zip(barsA, yA)):
     axA.text(b.get_x() + b.get_width()/2, v + 3.0, f"{v:.1f}", ha="center", va="bottom",
-             fontsize=7.0, fontweight="bold", rotation=90 if i < 29 else 0,
-             color="#f0f6fc" if i >= 27 else "#c9d1d9")
+             fontsize=7.0, fontweight="bold", rotation=90 if i < 31 else 0,
+             color="#f0f6fc" if i >= 31 else "#c9d1d9")
 
 # Era separators
 axA.axvline(1.5,  color="#8b949e", linestyle=":", linewidth=1.0)
@@ -119,6 +122,7 @@ axA.axvline(7.5,  color="#8b949e", linestyle=":", linewidth=1.0)
 axA.axvline(11.5, color="#8b949e", linestyle=":", linewidth=1.0)
 axA.axvline(18.5, color="#8b949e", linestyle=":", linewidth=1.0)
 axA.axvline(25.5, color="#8b949e", linestyle=":", linewidth=1.0)
+axA.axvline(30.5, color="#8b949e", linestyle=":", linewidth=1.0)
 
 era_y = 304
 axA.text(0.5,  era_y, "Stock HIP",     ha="center", fontsize=8.0, color="#8b949e", fontweight="bold")
@@ -126,24 +130,25 @@ axA.text(4.5,  era_y, "Qwen4 W1–W6",   ha="center", fontsize=8.0, color="#58a6
 axA.text(9.5,  era_y, "W11–W14 (DFlash2)", ha="center", fontsize=8.0, color="#bc8cff", fontweight="bold")
 axA.text(15.0, era_y, "Wave 15 (P0→3D)", ha="center", fontsize=8.0, color="#79c0ff", fontweight="bold")
 axA.text(22.0, era_y, "Wave 16 (4A→4F, stock clk)", ha="center", fontsize=8.0, color="#56d364", fontweight="bold")
-axA.text(28.0, era_y, "Tap+GGUF v2", ha="center", fontsize=8.0, color="#ffa657", fontweight="bold")
+axA.text(28.0, era_y, "Tap+v2", ha="center", fontsize=8.0, color="#f78166", fontweight="bold")
+axA.text(32.0, era_y, "Wave 17", ha="center", fontsize=8.0, color="#ffa657", fontweight="bold")
 
-# Speedup callout arrow from Stock HIP Plain (65.97) to Peak (290.0) & Coding (198.5)
-axA.annotate("3.01× Stock HIP\n(Coding: 66→198.5 t/s)", xy=(28, 198.5), xytext=(21.8, 240),
+# Speedup callout arrow from Stock HIP Plain (65.97) to Peak (294.9) & Coding (203.6)
+axA.annotate("3.09× Stock HIP\n(W17 Coding: 66→203.6 t/s)", xy=(31, 203.6), xytext=(22.0, 238),
              arrowprops=dict(arrowstyle="->", color="#f78166", lw=1.6),
              fontsize=8.3, fontweight="bold", color="#f78166", ha="center",
              bbox=dict(boxstyle="round,pad=0.3", fc="#0d1117", ec="#f78166", lw=1.0))
-axA.annotate("4.40× Stock HIP\n(Reasoning: 290.0 t/s)", xy=(30, 290.0), xytext=(25.5, 282),
+axA.annotate("4.47× Stock HIP\n(W17 Reason: 294.9 t/s)", xy=(33, 294.9), xytext=(26.0, 282),
              arrowprops=dict(arrowstyle="->", color="#ffa657", lw=1.6),
              fontsize=8.3, fontweight="bold", color="#ffa657", ha="center",
              bbox=dict(boxstyle="round,pad=0.3", fc="#0d1117", ec="#ffa657", lw=1.0))
 
 axA.set_xticks(xA)
-axA.set_xticklabels(lblA, fontsize=6.9, rotation=32, ha="right")
+axA.set_xticklabels(lblA, fontsize=6.7, rotation=32, ha="right")
 axA.set_ylim(0, 326)
 axA.set_xlim(-0.7, len(q4_points) - 0.3)
 axA.set_ylabel("Decode Throughput (tok/s)")
-axA.set_title("A. Qwen4-35B-A3B Full Experiment Progression — Literal Stock ROCm/HIP (59b7165) → Wave 16 + DFlash2 Tap/GGUF v2 Fix", fontweight="bold", pad=10)
+axA.set_title("A. Qwen4-35B-A3B Full Experiment Progression — Literal Stock ROCm/HIP (59b7165) → Wave 17 (WS-1..WS-4 Fusions, 1,058 ops/cyc)", fontweight="bold", pad=10)
 axA.grid(axis="y")
 axA.legend(loc="upper left", bbox_to_anchor=(0.005, 0.88), fontsize=8.5, facecolor="#0d1117", edgecolor="#30363d")
 
@@ -209,18 +214,18 @@ lc_groups = [
 ]
 # Base (Stock/Early), Mid (LC W3 / W11 / W9), Best Recorded
 lc_base_lbl = ["W6\n56.2",  "W6\n41.3",  "W0\n1,966", "W6\n799",   "Stock\n133.9"]
-lc_mid_lbl  = ["W15\n141.8","W14\n96.9","W11\n3,562","LC W3\n1,745","W9\n157.6"]
-lc_best_lbl = ["W16+Tap\n183.2","W16+Tap\n166.8","W13\n3,809","W16+Tap\n2,890","W9+ngm\n185.4"]
+lc_mid_lbl  = ["W16\n183.2","W16\n166.8","W11\n3,562","LC W3\n1,745","W9\n157.6"]
+lc_best_lbl = ["W17\n187.5","W17\n171.1","W13\n3,809","W17\n2,864","W9+ngm\n185.4"]
 
 lc_base = [56.22, 41.29, 1965.95/20.0,  799.45/20.0, 133.91]
-lc_mid  = [141.82, 96.94, 3562.46/20.0, 1745.26/20.0, 157.63]
-lc_best = [183.16, 166.81, 3809.0/20.0, 2889.6/20.0,  185.35]
+lc_mid  = [183.16, 166.81, 3562.46/20.0, 1745.26/20.0, 157.63]
+lc_best = [187.49, 171.10, 3809.0/20.0, 2864.2/20.0,  185.35]
 
 xC = np.arange(len(lc_groups))
 wC = 0.25
 b1 = axC.bar(xC - wC, lc_base, width=wC, color="#6e7681", edgecolor="#30363d", label="Stock / Early Baseline")
-b2 = axC.bar(xC,      lc_mid,  width=wC, color="#388bfd", edgecolor="#30363d", label="Prior Best (W14–W15 / W11 / W9)")
-b3 = axC.bar(xC + wC, lc_best, width=wC, color="#2ea043", edgecolor="#30363d", label="Latest Validated (W16+Tap / W13 / W9+ngram)")
+b2 = axC.bar(xC,      lc_mid,  width=wC, color="#388bfd", edgecolor="#30363d", label="Prior Best (W16 / W11 / W9)")
+b3 = axC.bar(xC + wC, lc_best, width=wC, color="#2ea043", edgecolor="#30363d", label="Latest Validated (Wave 17 / W13 / W9+ngram)")
 
 for bars, lbls, col in [(b1, lc_base_lbl, "#8b949e"), (b2, lc_mid_lbl, "#79c0ff"), (b3, lc_best_lbl, "#56d364")]:
     for b, s in zip(bars, lbls):
@@ -228,7 +233,7 @@ for bars, lbls, col in [(b1, lc_base_lbl, "#8b949e"), (b2, lc_mid_lbl, "#79c0ff"
                  fontsize=6.9, color=col, fontweight="bold")
 
 # Speedup badges above each group
-mults = ["3.26×", "4.04×", "1.94×", "3.61×", "1.38×"]
+mults = ["3.33×", "4.14×", "1.94×", "3.58×", "1.38×"]
 for i, m in enumerate(mults):
     top_y = max(lc_base[i], lc_mid[i], lc_best[i]) + 25
     axC.text(i, top_y, m, ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#ffa657",
@@ -251,7 +256,8 @@ fig.text(
 
 out_docs = os.path.join(REPO, "docs/full_journey_from_stock_hip.png")
 out_w16  = os.path.join(W16,  "full_journey_from_stock_hip.png")
+out_w17  = os.path.join(REPO, "outputs/wave17-ws1-ws4-fusions/full_journey_from_stock_hip.png")
 out_art  = "/home/marco/.gemini/antigravity-cli/brain/d90d1e2e-9f06-4e10-80d2-9305e8beaa89/full_journey_from_stock_hip.png"
-for p in (out_docs, out_w16, out_art):
+for p in (out_docs, out_w16, out_w17, out_art):
     fig.savefig(p, facecolor=fig.get_facecolor())
     print("Saved:", p)

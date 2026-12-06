@@ -10,7 +10,7 @@ This repository is a reproducible engineering lab notebook containing upstream-r
 
 ## Executive Summary & Benchmarks
 
-![Complete RX 7900 XT Journey from Literal Stock ROCm/HIP through Wave 16 + DFlash2 Tap Fix](docs/full_journey_from_stock_hip.png)
+![Complete RX 7900 XT Journey from Literal Stock ROCm/HIP through Wave 17](docs/full_journey_from_stock_hip.png)
 
 All measurements were collected on an **AMD Radeon RX 7900 XT** (20 GB VRAM, 253 W power profile, 84 CUs, Wave32, 756.9 GB/s measured shader read roof) on Linux with **ROCm/HIP 7.x** and **HIP Graphs enabled**.
 
@@ -68,22 +68,22 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 | **Prefill `pp2048 @ d=0` (`-ub 256`)** | `2,555.13 t/s` | **`3,007.04 t/s`** | **`+17.7%`** |
 | **Prefill `pp2048 @ d=0` (`-ub 128`)** | `1,656.17 t/s` | **`2,061.87 t/s`** | **`+24.5%`** |
 
-### 5. Qwen4-35B-A3B + DFlash2-Q6_K (`nmax=3`, `ctx=64K` — Waves 14 → 15 → 16 Speculative Latency & Dispatch Reduction)
-`Qwen4-35B-A3B-UD-IQ3_S` + `Qwen4-35B-A3B-DFlash2-Q6_K` (`K=3`, `K=q5_0 / V=q4_0`, `-ub 512`, `CHUNK=512`, greedy `temp=0`, **100% 0-ULP bit-exact SHA-256 parity `2fb4d6351d631be0`**, **0 eager fallbacks**, **0 mid-gen rebuilds**, **0 B register spill**):
+### 5. Qwen4-35B-A3B + DFlash2-Q6_K (`nmax=3`, `ctx=64K` — Waves 14 → 17 Speculative Latency & Dispatch Reduction)
+`Qwen4-35B-A3B-UD-IQ3_S` + `Qwen4-35B-A3B-DFlash2-Q6_K-v2` (`K=3`, `K=q5_0 / V=q4_0`, `-ub 512`, `CHUNK=512`, greedy `temp=0`, **100% 0-ULP bit-exact SHA-256 parity**, **0 eager fallbacks**, **0 mid-gen rebuilds**, **0 B register spill**):
 
-| Metric | Wave 14 Baseline (`806b5fe`) | Wave 15 (`9e2f6a1`) | **Wave 16 (`98f0d69`, Phases 4A–4F)** | Total Delta (W14 → W16) |
-|---|---:|---:|---:|---:|
-| **Unprofiled Step Latency (med / P95, `coding`)** | `16.811 / 17.504 ms` | `14.013 / 14.395 ms` *(14.679 post-reboot\*)* | **`12.272 / 12.461 ms`** *(12.334 pre-tap-fix)* | **`-4.54 ms` (`-27.0%`)** |
-| **Coding (`d=0`, `n_predict=320` / `256`)** | `119.40 t/s` | `143.61 t/s` *(137.48 post-reboot\*)* | **`198.45 t/s`** *(165.52 pre-tap-fix)* | **`+79.1 t/s` (`+66.2%`)** |
-| **Core 3-Workload Avg (`d=0` / `63K` / `120K`)** | `133.72 / 107.77 / 96.94 t/s` | `163.35 / 141.82 / — t/s` | **`244.15 / 183.16 / 166.81 t/s`** *(reasoning **`290.0 t/s`** @ `d=0`, **`1.06 tok/J`**)* | **`+82.6% / +70.0% / +72.1%`** |
-| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` | `2,056` | **`1,184`** (`1,024` TGT / `160` DFT; `1,209` pre-tap-fix) | **`-1,275` launches (`-51.9%`)** |
-| **Mid-Gen Graph Rebuilds (128 steady steps)** | `2` eager | `3` rebuilds / `0` eager | **`0` rebuilds / `0` eager (`128/128` hits)** | **Eliminated** |
+| Metric | Wave 14 Baseline (`806b5fe`) | Wave 15 (`9e2f6a1`) | Wave 16 + Tap/v2 (`eaafcf9`) | **Wave 17 (`71f3b56`, WS-1..WS-4)** | Total Delta (W14 → W17) |
+|---|---:|---:|---:|---:|---:|
+| **Unprofiled Step Latency (med / P95, `coding`)** | `16.811 / 17.504 ms` | `14.013 / 14.395 ms` *(14.679 post-reboot\*)* | `12.267 / 12.472 ms` | **`11.869 / 12.066 ms`** | **`-4.94 ms` (`-29.4%`)** |
+| **Coding (`d=0`, `n_predict=256` / `320`)** | `119.40 t/s` | `143.61 t/s` *(137.48 post-reboot\*)* | `198.45 t/s` (`203.1` @ 320t) | **`203.57 t/s`** (**`209.83 t/s`** @ 320t) | **`+84.2 t/s` (`+70.5%`)** |
+| **Core 3-Workload Avg (`d=0` / `63.3K` / `120K`)** | `133.72 / 107.77 / 96.94 t/s` | `163.35 / 141.82 / — t/s` | `244.15 / 183.16 / 166.81 t/s` | **`254.45 / 187.49 / 171.10 t/s`** *(reasoning **`294.9 t/s`** @ `d=0`, **4.47× Stock HIP**)* | **`+90.3% / +74.0% / +76.5%`** |
+| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` | `2,056` | `1,185` | **`1,058`** (`-127` vs W16; `0` sync ckpt D2H) | **`-1,401` launches (`-57.0%`)** |
+| **Mid-Gen Graph Rebuilds (128 steady steps)** | `2` eager | `3` rebuilds / `0` eager | `0` rebuilds / `0` eager | **`0` rebuilds / `0` eager (`128/128` hits)** | **Eliminated** |
 
-*\*Post-power-outage reboot lowered SCLK boost (`3160 → 2880 MHz`, MCLK `1349 MHz`, ~211 W, `+4.75%` step time): same-session `W15_3D_on` ran `14.679 ms / 137.48 t/s` vs `W16_4F` `12.334 ms / 165.52 t/s` and `W16+Tap/v2` `12.272 ms / 198.45 t/s` coding (`244.15 t/s` core avg @ `d=0`, `183.16 t/s` @ `63.3K`, `166.81 t/s` @ `120K`).*
+*\*Post-power-outage reboot lowered SCLK boost (`3160 → 2880 MHz`, MCLK `1349 MHz`, ~211 W, `+4.75%` step time): same-session `W15_3D_on` ran `14.679 ms / 137.48 t/s` vs `W16+Tap/v2` `12.267 ms / 198.45 t/s` and `Wave 17` `11.869 ms / 203.57 t/s` coding (`254.45 t/s` core avg @ `d=0`, `187.49 t/s` @ `63.3K` with `3,019 t/s` prefill, `171.10 t/s` @ `120K` with `80 MiB` GTT).*
 
 ![Wave 14 to Wave 16 + DFlash2 Tap Fix Progression](outputs/wave16-kernel-fusion-dispatch-reduction/wave16_progression_comparison.png)
 
-Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Wave 11 (Qwen4)](outputs/wave11-vram-speculative/README.md) · [Wave 14 (v2.0 Framework)](outputs/wave14-v2-framework/README.md) · [Wave 15 (Spec Latency Reduction)](outputs/wave15-spec-latency-reduction/README.md) · [Wave 16 (Kernel Fusion & Dispatch Reduction)](outputs/wave16-kernel-fusion-dispatch-reduction/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
+Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Wave 11 (Qwen4)](outputs/wave11-vram-speculative/README.md) · [Wave 14 (v2.0 Framework)](outputs/wave14-v2-framework/README.md) · [Wave 15 (Spec Latency Reduction)](outputs/wave15-spec-latency-reduction/README.md) · [Wave 16 (Kernel Fusion & Dispatch Reduction)](outputs/wave16-kernel-fusion-dispatch-reduction/README.md) · [**Wave 17 (WS-1..WS-4 Checkpoint & Deep Fusions)**](outputs/wave17-ws1-ws4-fusions/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
 
 ---
 

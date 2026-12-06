@@ -70,6 +70,14 @@ summation order changes; measured error is ~1e-7 relative and greedy output can 
 | `GGML_RDNA3_FUSE_INDEXER_TOPK` | `0` (`1` rec.) | 16 (4E) | Fuses `TOP_K + TOP_K_MASK` via HIP-graph-safe O(N) 4-pass 8-bit MSB radix select (`rdna3_indexer_topk_mask_kernel`, eliminates `k_argsort_f32_i32`) | exact |
 | `GGML_RDNA3_KV_PAD_STRIDE_FIX` | `0` (`1` rec.) | 16 (4F) | KV pad `256→512` (`kpool_pad 64→128`, or explicit multiple of `256`), hashes `OUTPUT` nodes in graph key, skips redundant server-loop yield around `common_speculative_process` (`reb 3→0`, `srv_p95 0.047→0.028 ms`) | exact |
 | `GGML_RDNA3_DFLASH2_ATTN_MIX_TAP` | `1` | 16+ | Taps `attn_mix.cur` (`attn_in_next`) instead of `hc_stream_mean(res_hc)` in `qwen4exp.cpp` for `Qwen4-35B-A3B-Dflash2` (`-25` ops/cyc, coding `35.5%→51.9%` acc / `164.8→196.6 t/s`, requires `causal=true` & `target_layers=[20,24,28,32,36]` GGUF) | exact |
+| `GGML_RDNA3_BATCH_COPY` | `1` | 17 (WS-1) | Zero-VRAM chunked `hipHostMallocMapped` `ggml_cuda_batch_copy_kernel` for HIP context checkpoints + 1 MiB H2D staging (`322→0` sync D2H, `-122 ms` req1, `0 B` VRAM) | exact |
+| `GGML_RDNA3_MAPPED_H2D` | `0` | 17 (WS-2) | Opt-in zero-copy `hipHostMallocMapped | WriteCombined` H2D scatter (`-7 MiB` VRAM, `win_H2D 2→0`, but `+39 µs` med / `+553 µs` P95 unprofiled vs SDMA burst; keep `0`) | exact |
+| `GGML_RDNA3_FUSE_DRAFT_CONV_NORM` | `1` | 17 (WS-4d) | Fuses `dflash2` `conv_k2 + ADD(res) + RMS_NORM + MUL + Q8_1_EXACT` (`rdna3_dflash2_conv_k2_add_rms_mul_q8_2048`, `-18` ops/cyc, `t_draft_fwd -47 µs`, `19 VGPR`, `0 B` spill) | exact |
+| `GGML_RDNA3_FUSE_MOE_ROUTER_TOPK` | `1` | 17 (WS-4c1) | Single-launch 256-WG atomic last-block MoE Router GEMV + `topk_moe<256>` with partition-function cancellation (`rdna3_moe_router_topk_256`, `-40` ops/cyc, `-291 µs/step`, `42–43 VGPR`, `0 B` spill) | exact |
+| `GGML_RDNA3_FUSE_MOE_RED_SHGATE` | `1` | 17 (WS-4c2) | Defers `moe_weighted_reduction_f32` and folds it inline into `rdna3_shgate_hc_post_rms_norm_mul_q8_2048` / `rdna3_shgate_dsv4_hc_post_f32` (`-39` ops/cyc, `-63 µs/step`, `27 VGPR`, `0 B` spill) | exact |
+| `GGML_RDNA3_QSA_FILL_TKM_DEFER` | `1` | 17 (WS-4b2) | Defers QSA `keep = FILL(0.0f)` into `rdna3_indexer_topk_mask_kernel` constant-mask path (`-10` ops/cyc, eliminates `mask` global reads) | exact |
+| `GGML_RDNA3_FUSE_K_ROPE_FWHT_SET_ROWS` | `1` | 17 (WS-4b3) | Extends `rdna3_rms_norm_mul_rope_fwht256_f32` to quantize & scatter `Kcur` directly into `Q5_0` KV cache (`-10` ops/cyc, `52 VGPR`, `0 B` spill) | exact |
+| `GGML_RDNA3_FUSE_V_FWHT64_SET_ROWS` | `1` | 17 (WS-4b4) | Defers `Vcur` `FWHT-64` and fuses it into `rdna3_fwht64_set_rows_q4_0` (`-10` ops/cyc, `66 VGPR`, `0 B` spill) | exact |
 
 † Prefill attention order differs from the stock FlashAttention kernel; every end-to-end comparison in this repo
 still produced identical 384-token greedy outputs (see [BENCHMARKING.md](BENCHMARKING.md)).
