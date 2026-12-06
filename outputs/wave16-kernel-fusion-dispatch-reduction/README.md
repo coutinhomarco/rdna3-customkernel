@@ -10,21 +10,20 @@
 
 Starting from Wave 15 (`9e2f6a1`), we executed a strict 6-phase kernel fusion and dispatch reduction campaign (**Phase 4A → Phase 4F**), with every phase independently flag-gated (`GGML_RDNA3_*`, default `0`), isolated in its own commit, audited for **0 B register spill** via `llvm-readobj --notes`, verified for dispatch delta with `roctracer` HCC traces, and validated against a strict **0-ULP bit-exact greedy parity gate** (`sha256 = 2fb4d6351d631be0`, `acc = 164/462`, `eager = 0`):
 
-| Metric (`coding`, `n_predict=320`, `K=3`, same-session) | Wave 15 Baseline (`9e2f6a1`) | **Wave 16 Final (`98f0d69`)** | Delta |
-|---|---:|---:|---:|
-| **Unprofiled Step Latency (med / P95)** | `14.679 / 14.960 ms` | **`12.334 / 12.461 ms`** | **`-2.345 / -2.499 ms` (`-16.0% / -16.7%`)** |
-| **Target Verify GPU (`tgt_gpu`, med)** | `13.093 ms` | **`10.905 ms`** | **`-2.188 ms` (`-16.7%`)** |
-| **Draft Forward GPU (`dft_fwd`, med)** | `1.157 ms` | **`1.018 ms`** | **`-0.139 ms` (`-12.0%`)** |
-| **Draft Host Gap / Other Srv P95** | `0.026 / 0.254 ms` | **`0.015 / 0.028 ms`** | **`-42% / -89%`** |
-| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,056.0` (`1,842` TGT / `214` DFT) | **`1,209.0`** (`1,049` TGT / `160` DFT) | **`-847.0` (`-41.2%`)** |
-| **Active GPU Compute / Cycle (`roctracer`)** | `10.512 ms` | **`10.132 ms`** (`82.1%` wall util) | **`-0.380 ms`** |
-| **Mid-Gen HIP-Graph Rebuilds (128 steady steps)** | `3` (`2` TGT + `1` DFT_FWD) | **`0`** (`128/128` hits all roles) | **Eliminated (`-100%`)** |
-| **Eager Graph Fallbacks (128 steady steps)** | `0` | **`0`** | **Preserved** |
-| **Throughput (`coding`, unprofiled)** | `137.48 t/s` | **`165.52 t/s`** | **`+28.04 t/s` (`+20.4%`)** |
-| **Audited Register Spills (124 kernel variants)** | `0 B` | **`0 B`** | **0 spills** |
-| **Greedy SHA-256 Parity (`320` tok)** | `2fb4d6351d631be0` (`164/462`) | **`2fb4d6351d631be0`** (`164/462`) | **100% Bit-Exact (0 ULP)** |
+| Metric (`coding` `K=3`, same-session) | Wave 15 Baseline (`9e2f6a1`) | Wave 16 4A–4F (`98f0d69`) | **Wave 16 + Tap/v2 (`eaafcf9`)** | Total Delta (W15 → W16+Tap) |
+|---|---:|---:|---:|---:|
+| **Unprofiled Step Latency (med / P95)** | `14.679 / 14.960 ms` | `12.334 / 12.461 ms` | **`12.272 / 12.461 ms`** | **`-2.407 ms` (`-16.4%`)** |
+| **Target Verify GPU (`tgt_gpu`, med)** | `13.093 ms` | `10.905 ms` | **`10.813 ms`** | **`-2.280 ms` (`-17.4%`)** |
+| **Draft Forward GPU (`dft_fwd`, med)** | `1.157 ms` | `1.018 ms` | **`1.026 ms`** | **`-0.131 ms` (`-11.3%`)** |
+| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,056.0` (`1,842`/`214`) | `1,209.0` (`1,049`/`160`) | **`1,184.0`** (`1,024`/`160`) | **`-872.0` (`-42.4%`)** |
+| **Mid-Gen Graph Rebuilds / Eager Fallbacks** | `3` reb / `0` eager | `0` reb / `0` eager | **`0` reb / `0` eager** | **Eliminated** |
+| **Coding (`d=0`, `K=3 Q6_K`)** | `137.48 t/s` (`35.5%` acc) | `165.52 t/s` (`35.5%` acc) | **`198.45 t/s`** (`51.9%` acc) | **`+60.97 t/s` (`+44.3%`)** |
+| **Core 3-Workload Avg @ `d=0` (`ctx=64K`)** | `163.35 t/s` *(pre-rb)* | — | **`244.15 t/s`** *(reasoning **`290.0`**)* | **`+49.5%`** (`1.064 tok/J`) |
+| **Core 3-Workload Avg @ `63.3K` (`ctx=64K`)** | `141.82 t/s` *(pre-rb)* | — | **`183.16 t/s`** (`15.8 ms/step`) | **`+29.1%`** (`0.856 tok/J`) |
+| **Core 3-Workload Avg @ `120K` (`ctx=128K`)** | `96.94 t/s` *(W14)* | — | **`166.81 t/s`** (`17.1 ms/step`) | **`+72.1%`** (`0.787 tok/J`) |
+| **Audited Register Spills (124 kernel variants)** | `0 B` | `0 B` | **`0 B`** | **0 spills** |
 
-> **Hardware Clock Baseline Note:** A power outage caused a workstation reboot mid-Phase 4C (`2026-12-05 20:45:50`). Pre-reboot, `W15_3D_on` measured `14.013 ms / 143.61 t/s` and `W16_4B` measured `13.366 ms / 150.63 t/s`; post-reboot, GPU execution times shifted uniformly by `+4.75%` across both target and draft queues (`W15_3D_on: 14.679 ms / 137.48 t/s`, `W16_4B: 13.946 ms / 144.66 t/s`). All 7 rows in the cumulative matrix below were measured back-to-back in a single post-reboot session ([`data/ab_results.json`](data/ab_results.json)); scaled to pre-reboot clocks, `W16_4F` corresponds to **`~11.77 ms/step` (`~173.4 t/s`)**.
+> **Hardware Clock Baseline Note:** A power outage rebooted the workstation mid-Phase 4C (`2026-12-05 20:45:50`), changing steady-state decode SCLK from `~3160 MHz` (`~250 W`) to `~2880 MHz` (`~211 W`, MCLK `1349 MHz`), a uniform `+4.75%` step-time shift (`W15_3D_on`: `14.013 ms / 143.61 t/s` pre-reboot vs `14.679 ms / 137.48 t/s` post-reboot). All 7 rows of the Wave 16 matrix ([`data/ab_results.json`](data/ab_results.json)) and all `d=0`/`63K`/`120K` long-context runs were measured post-reboot at `2880 MHz` SCLK / `~211 W`.
 
 ---
 
@@ -177,20 +176,26 @@ Measured with full 5 Hz hardware telemetry ([`w16_tap_short_k3.json`](data/w16_t
 ```bash
 # On top of Wave 15 (9e2f6a173):
 git apply outputs/wave16-kernel-fusion-dispatch-reduction/patches/wave16-phases4A-4F-over-wave15-9e2f6a173.patch
-# Or apply individual phase commits cleanly:
+git apply outputs/wave16-kernel-fusion-dispatch-reduction/patches/0007-fix-qwen4exp-tap-attn_mix.cur-instead-of-hc_stream_m.patch
+# Or apply all 7 individual phase commits cleanly:
 # git am outputs/wave16-kernel-fusion-dispatch-reduction/patches/000*.patch
+
+# Re-convert RadixArk/Qwen4-35B-A3B-Dflash2 with causal=true and target_layers=[20,24,28,32,36]:
+python3 outputs/wave16-kernel-fusion-dispatch-reduction/tools/reconvert_dflash2.py
+llama-quantize Qwen4-35B-A3B-DFlash2-BF16-v2.gguf Qwen4-35B-A3B-DFlash2-Q6_K-v2.gguf Q6_K
 
 # Build llama-server (set -DLLAMA_SPEC_TIMING_TRACE=ON to run the unprofiled A/B matrix):
 cmake -B build -DGGML_HIP=ON -DAMDGPU_TARGETS=gfx1100 -DLLAMA_SPEC_TIMING_TRACE=OFF
 cmake --build build --target llama-server -j$(nproc)
 
-# Enable all Wave 16 flags (all default to 0 for safe bisection; keep HSA_ENABLE_SDMA unset):
+# Enable all Wave 16 + Tap flags (keep HSA_ENABLE_SDMA unset and --spec-draft-n-max 3):
 export GGML_RDNA3_FUSE_DRAFT_Q8=1 GGML_RDNA3_FUSE_DRAFT_TAIL=1
 export GGML_RDNA3_GDN_MMQ_NORM=1 GGML_RDNA3_GDN_FUSE_CONV_PREP=1
 export GGML_RDNA3_MOE_FUSE_Q8=1 GGML_RDNA3_FUSE_SHARED_EXPERT=1
 export GGML_RDNA3_FUSE_HC_PRE_MLP=1
 export GGML_RDNA3_FUSE_SPARSE_ATTN_PREP=1 GGML_RDNA3_FUSE_INDEXER_TOPK=1
 export GGML_RDNA3_KV_PAD_STRIDE_FIX=1
+export GGML_RDNA3_DFLASH2_ATTN_MIX_TAP=1
 
 # Run full 7-row cumulative matrix + VGPR/LDS audit + roctracer HCC trace:
 python3 outputs/wave16-kernel-fusion-dispatch-reduction/tools/run_final_matrix.py

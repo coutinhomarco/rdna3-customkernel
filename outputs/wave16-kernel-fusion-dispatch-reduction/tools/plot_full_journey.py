@@ -245,8 +245,8 @@ axC.legend(loc="upper center", ncol=3, fontsize=7.3, facecolor="#0d1117", edgeco
 fig.text(
     0.5, 0.014,
     "All data points drawn verbatim from repo benchmarks (docs/EARLY_EXPERIMENTS.md, docs/OPTIMIZATION_HISTORY.md, outputs/qwen4-35b-a3b/benchmark-log.md, wave11–16 READMEs & JSONs). "
-    "*W3 MTP regressed on ncols_dst=2..4 (reverted in W4). W16+ measured post-reboot at stock 1249 MHz MCLK.",
-    ha="center", fontsize=8.2, color="#8b949e"
+    "*W3 MTP regressed on ncols_dst=2..4 (reverted in W4). W16+ measured post-reboot at 2880 MHz SCLK / 1349 MHz MCLK (~211 W, 1.06 tok/J @ d=0).",
+    ha="center", fontsize=8.1, color="#8b949e"
 )
 
 out_docs = os.path.join(REPO, "docs/full_journey_from_stock_hip.png")

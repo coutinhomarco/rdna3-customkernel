@@ -79,7 +79,7 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 | **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` | `2,056` | **`1,184`** (`1,024` TGT / `160` DFT; `1,209` pre-tap-fix) | **`-1,275` launches (`-51.9%`)** |
 | **Mid-Gen Graph Rebuilds (128 steady steps)** | `2` eager | `3` rebuilds / `0` eager | **`0` rebuilds / `0` eager (`128/128` hits)** | **Eliminated** |
 
-*\*Post-power-outage reboot shifted GPU clocks uniformly by `+4.75%` (`W15_3D_on`: `14.679 ms / 137.48 t/s` vs `W16_4F`: `12.334 ms / 165.52 t/s` in the same session).*
+*\*Post-power-outage reboot lowered SCLK boost (`3160 → 2880 MHz`, MCLK `1349 MHz`, ~211 W, `+4.75%` step time): same-session `W15_3D_on` ran `14.679 ms / 137.48 t/s` vs `W16_4F` `12.334 ms / 165.52 t/s` and `W16+Tap/v2` `12.272 ms / 198.45 t/s` coding (`244.15 t/s` core avg @ `d=0`, `183.16 t/s` @ `63.3K`, `166.81 t/s` @ `120K`).*
 
 ![Wave 14 to Wave 16 + DFlash2 Tap Fix Progression](outputs/wave16-kernel-fusion-dispatch-reduction/wave16_progression_comparison.png)
 
@@ -102,7 +102,7 @@ Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) ·
 | **Wave 12** | PLE RAM residency (`--lazy-mode off`), `MMVQ_SCALE` (`413ddac`/`293d29f`), `SHGATE` (`15f206f`), Strata `rocBLAS` 44-shape Tensile tuning (`3cf081f`), Strata `QSAROWS` (`4336253`) | **`pp2048` `3,638 t/s` (`+3.74%`)**, `tg64 @ d=0` **+2.96%** (`86.39 t/s`), `tg64 @ 58K` **`+1.63%–1.95%`**, `100%` PLE RAM (`0.14 MiB` disk reads) |
 | **Wave 13–14** | DFlash2 `SKIP_ANCHOR` + `VocabTrim=98304`, `MMVQ_B4_WIDE`, 5-op zero-carry HIP `IQ2_S`/`IQ3_S` sign negation, batched `Q6_K`/`Q8_0` MMVQ, opt-in `--ngram` (`+45.5%` edit/copy), modular v2.0 optimizer skill | `d=0` **`133.72 t/s`**, `62.8K` **`107.77 t/s`**, `120K` **`96.94 t/s`**, `pp2048` **`3,758 t/s`**, 9/9 bit-exact SHA-256 |
 | **Wave 15** | Unprofiled 7-phase trace (`Phase 0`), 4-slot pinned H2D staging (`29→3`), 2-slot draft `cgraph` cache, 2-stage GPU greedy argmax (`3.97 MB→16 B` D2H), 32-slot LRU graph pool (`0` eager), 8 bit-exact RDNA3 fusions (HC, GDN, QSA FWHT/RoPE, `concat_dim1_vec4`, 2-stage block Top-K, `SWIGLU+Q8_1`) | Step **`16.81 → 14.01 ms`** (`-16.6%`), **`-403` launches/cyc**, coding **`119.40 → 143.61 t/s`** (`+20.3%`), 64K core avg **`163.35 t/s`**, 63K avg **`141.82 t/s`**, 100% bit-exact SHA-256 |
-| **Wave 16** | Phases 4A–4F mega-fusions & dispatch reduction: Draft Q8 elision + post-TopK pack, GDN MMQ-WMMA Q8 + conv-prep, MoE Q8 + shared-expert gate+HC_POST, 80× HC Pre-MLP (`Q8_0` down + 1024-thr DPP `Q6_K` up-pre `-20.5 MB/step`) + HC_POST+RMS+Q8, QSA prep + O(N) HIP-graph-safe radix-select Top-K mask, KV-pad `512` + `OUTPUT` graph key hash + yield skip | **`-847` launches/cyc** (`2,056→1,209`, `-41.2%`), step **`14.68→12.33 ms`** (`-16.0%`), coding **`137.48→165.52 t/s`** (`+20.4%`), **`0` rebuilds / `0` eager**, `0 B` spill (124 variants), 0-ULP bit-exact SHA-256 |
+| **Wave 16** | Phases 4A–4F mega-fusions & dispatch reduction (Draft Q8/tail, GDN MMQ-Q8/conv-prep, MoE Q8/ShExp, 80× HC Pre-MLP DPP `Q6_K`, QSA prep + O(N) radix Top-K mask, KV-pad `512` + `OUTPUT` key hash + yield skip) **+ Qwen4 DFlash2 `attn_mix.cur` tap & GGUF v2 (`causal=true`, `layers+1`) fix** | **`-872` launches/cyc** (`2,056→1,184`, `-42.4%`), step **`14.68→12.27 ms`**, `d=0` core avg **`244.15 t/s`** (coding `198.5`, reasoning **`290.0`**, `1.06 tok/J`), **`63.3K` `183.16 t/s`**, **`120K` `166.81 t/s`**, **`0` rebuilds / `0` eager / `0 B` spill** |
 
 ---
 
@@ -166,7 +166,7 @@ outputs/       Per-experiment READMEs, raw benchmarks, traces, incremental patch
   ├── wave12-qwen4-ple-fusions/           Wave 12–13 PLE residency, populated 57K/120K profiles, MMVQ+SCALE, SHGATE, DFlash2 fusions & launcher
   ├── wave14-v2-framework/                Wave 14 modular v2.0 optimizer framework, fast HIP IQ2/IQ3, batched Q6_K/Q8_0 MMVQ, VocabTrim
   ├── wave15-spec-latency-reduction/      Wave 15 Phases 0–4 speculative latency reduction (16.81→14.01 ms/step, -403 launches/cyc, patches + data)
-  ├── wave16-kernel-fusion-dispatch-reduction/  Wave 16 Phases 4A–4F RDNA3 kernel fusion & dispatch reduction (2,056→1,209 ops/cyc, 14.68→12.33 ms/step, 0 rebuilds)
+  ├── wave16-kernel-fusion-dispatch-reduction/  Wave 16 Phases 4A–4F + DFlash2 Tap/v2 fix (2,056→1,184 ops/cyc, 244.2 t/s d=0, 183.2 t/s @ 63K, 166.8 t/s @ 120K)
   ├── runtime-speculative-optimization/   Experiments A/B/E/F, external research matrix, rejected ledger, graph_trace.cpp
   └── inkling2-mini/                      Inkling-2-Mini port and benchmarks
 CONTRIBUTING.md   Guidelines for reporting results from other cards or submitting kernels
