@@ -1,7 +1,8 @@
-# Phase 0: the work before the "waves"
+# Phase 0: Early Experiments (Archive — Qwen3.8-27B)
 
-The Wave 1–9 kernels (see [OPTIMIZATION_HISTORY](OPTIMIZATION_HISTORY.md)) were the *second* half of this project.
-The first half, roughly Nov 25–26, started from a stock llama.cpp **Vulkan** setup and produced the HIP backend,
+> **Historical archive:** Covers the initial Phase 0 Vulkan → native HIP groundwork on `Qwen3.8-27B` before Waves 1–17. For the complete multi-model progression (`Qwen4-35B-A3B`, `Qwen3.8-27B`, `Inkling-2-Mini`) through Wave 17, see [OPTIMIZATION_HISTORY.md](OPTIMIZATION_HISTORY.md) and the [top-level README](../README.md).
+
+The early work started from a stock llama.cpp **Vulkan** setup and produced the HIP backend,
 the decode-attention kernel, the first MatVec/fusion kernels and a long list of screens — many of which were
 **rejected**. This page summarises that phase; every item links to its own write-up with raw data and patches.
 

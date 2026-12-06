@@ -1,30 +1,36 @@
 # Contributing
 
-This repo is a lab notebook plus a patch set. The most valuable contributions are **measurements from other
-cards/ROCm versions** and **fidelity reports**; kernels come second.
+This repository is a reproducible engineering lab notebook and patch set for RDNA3 (`gfx1100`) LLM inference. The most valuable contributions are **hardware reports from other RDNA3 cards / ROCm versions**, **parity audits**, and **isolated, flag-gated kernel patches**.
 
-## Report your results (most useful)
+---
 
-Open an issue titled `[results] <GPU> / ROCm <ver> / <distro>` with:
+## 1. Reporting Results from Your GPU
 
-1. `rocminfo | grep -E "Name:|gfx"`, ROCm/HIP version, kernel version, power/clock profile (LACT/`rocm-smi`).
-2. Which model + draft GGUFs (exact filenames/quants) and the launch command (or `scripts/run-server.sh` args).
-3. Output of `python3 scripts/quick-bench.py` for **stock** (no `GGML_RDNA3_*` vars) and **patched**, same
-   context size and `--n-predict`, plus peak VRAM (`rocm-smi --showmeminfo vram`).
-4. Whether the generated text SHA matched between stock and patched (`EXACT=1`).
-5. Any crash: the last 50 lines of server output and `dmesg | grep -i amdgpu`.
+Open an issue titled `[results] <GPU> / <Model> / ROCm <ver> / <distro>` with:
 
-## Send a kernel change
+1. **System info:** `rocminfo | grep -E "Name:|gfx"`, ROCm/HIP version, Linux kernel, and power/clock profile (`rocm-smi` / LACT).
+2. **Model & launch command:** Exact GGUF filenames/quants for target and draft models, context depth (`-c`, cached tokens), `-ub`, `--spec-draft-n-max`, and launcher used (`llm-hip-qwen4-64` or `scripts/run-server.sh`).
+3. **Unprofiled A/B numbers:** Same binary with flags OFF vs ON (report `predicted_per_second`, median/P95 `step_total_ms` if `SPEC_TIMING_FILE` is enabled, draft acceptance, and peak VRAM/GTT from `/sys/class/drm/card*/device/mem_info_{vram,gtt}_used`).
+4. **Parity:** Greedy (`temp=0, top_k=1`) output SHA-256 comparison between stock and patched.
+5. **Crash logs (if any):** Last 50 lines of `llama-server` output and `dmesg | grep -i amdgpu`.
 
-- Base it on `patches/…over-upstream-e6d624b9a.patch` (apply it to upstream `e6d624b9a`, then commit on top).
-- Every new kernel must ship **behind an opt-in `GGML_RDNA3_*` env flag** that defaults to the stock path.
-- Include: isolated microbenchmark (before/after µs and GB/s), `0` VGPR scratch spills
-  (`--save-temps`/`.private_segment_fixed_size`), and an end-to-end A/B with identical greedy output SHA
-  (or an explicit, measured error bound if it is not bit-exact).
-- Put write-ups in `outputs/<wave-or-topic>/README.md` with the raw JSON next to it.
+---
 
-## Style
+## 2. Submitting a Kernel or Runtime Patch
 
-- Numbers always come with context size, `-ub`, `--n-predict`, draft config and commit/flags.
-- Prefer tables with the baseline column included; say when a gain is within run-to-run noise (≈1–2 %).
-- Negative results are welcome — see [docs/RDNA3_LESSONS.md](docs/RDNA3_LESSONS.md).
+- **Patch base:** Target either the **Qwen4-35B-A3B** line (`outputs/wave17-ws1-ws4-fusions/`) or the **Qwen3.8-27B** consolidated patch (`patches/rdna3-gfx1100-waves1-10-over-upstream-e6d624b9a.patch`). Keep one workstream per isolated commit/patch.
+- **Flag gating:** Every new kernel or runtime change must live behind a `GGML_RDNA3_*` environment variable so toggling it OFF executes the exact prior path.
+- **Four-gate verification (see [docs/BENCHMARKING.md](docs/BENCHMARKING.md)):**
+  1. Unprofiled A/B timing (`step_total_ms` median & P95, `tok/s`) — never gate on `roctracer` wall time.
+  2. `0 B` VGPR register spill verified via `llvm-objcopy` + `llvm-readobj --notes` (`.private_segment_fixed_size = 0`).
+  3. 0-ULP greedy SHA-256 parity (or explicit measured `max_abs_err` bound if near-exact).
+  4. Zero extra VRAM-to-GTT spill on 20 GB cards at 64K/128K.
+- **Documentation:** Add the write-up, raw JSONs, and incremental `.patch` under `outputs/<wave-or-topic>/`, register flags in [docs/ENV_FLAGS.md](docs/ENV_FLAGS.md), and document negative results in [docs/RDNA3_LESSONS.md](docs/RDNA3_LESSONS.md).
+
+---
+
+## 3. Style
+
+- Always report numbers alongside context depth, `-ub`, `--n-predict`, draft configuration, and commit/flag state.
+- Include the baseline column in every table and note when deltas fall within ~1–2% run-to-run noise.
+- Negative results are first-class engineering data — document them with the same rigor as wins.

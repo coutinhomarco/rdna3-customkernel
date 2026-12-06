@@ -1,6 +1,6 @@
-# Detailed experiment changelog (original README)
+# Detailed Experiment Changelog (Archive — Qwen3.8-27B Waves 1–9)
 
-This is the original, chronological write-up of every experiment, kept verbatim. For a curated overview start with the [top-level README](../README.md) and [OPTIMIZATION_HISTORY.md](OPTIMIZATION_HISTORY.md).
+> **Historical archive:** Original chronological write-up of Phase 0 and Waves 1–9 on `Qwen3.8-27B`, preserved verbatim. For Waves 10–17 across `Qwen4-35B-A3B`, `Qwen3.8-27B`, and `Inkling-2-Mini`, see the [top-level README](../README.md) and [OPTIMIZATION_HISTORY.md](OPTIMIZATION_HISTORY.md).
 
 
 This repository contains the Vulkan prefill experiments and native HIP prefill and decode kernels for Qwen3.8-27B UD-IQ4_XS on an AMD Radeon RX 7900 XT. The source patches target llama.cpp commit `e6d624b9a4b95c6b52f5ca384d70b75581f9821a`. Measurements use a Q4_K_M DFlash2 draft, Q5_0 keys and Q4_0 values.
