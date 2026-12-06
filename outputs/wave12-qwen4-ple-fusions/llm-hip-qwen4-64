@@ -1,11 +1,12 @@
 #!/bin/sh
-# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Wave 18 + DFlash2-v2 / MTP).
-# Usage: llm-hip-qwen4-64 [--64k|--128k] [--dflash2|--ngram|--mtp|--no-mtp|--no-spec] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
+# Interactive 64K / 128K coding profile for Qwen4-35B-A3B (Wave 18 + Wave 19 DFlash2-v3/v2 / MTP).
+# Usage: llm-hip-qwen4-64 [--64k|--128k] [--dflash2|--ngram|--mtp|--no-mtp|--no-spec] [--v3|--v2] [--no-vision|--vision-gpu] [--dry-run] [extra llama-server args...]
 set -eu
 
 SERVER_DIR="${LLAMA_SERVER_DIR:-$HOME/Projects/llama.cpp-rocm/build/bin}"
 SERVER="$SERVER_DIR/llama-server"
 MODEL="${QWEN4_MODEL:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf}"
+DFLASH_Q6_V3="${QWEN4_DFLASH_Q6_V3:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q6_K-v3.gguf}"
 DFLASH_Q6="${QWEN4_DFLASH_Q6:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q6_K-v2.gguf}"
 [ -f "$DFLASH_Q6" ] || DFLASH_Q6="$HOME/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q6_K.gguf"
 DFLASH_Q8="${QWEN4_DFLASH_Q8:-$HOME/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q8_0-v2.gguf}"
@@ -19,6 +20,7 @@ ctx_size=65536
 ubatch_size=512
 spec_mode="auto"
 use_ngram=0
+draft_ver="v3"
 vision=1
 vision_gpu=0
 dry=0
@@ -26,6 +28,14 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run)
             dry=1
+            shift
+            ;;
+        --v3)
+            draft_ver="v3"
+            shift
+            ;;
+        --v2)
+            draft_ver="v2"
             shift
             ;;
         --dflash2)
@@ -125,6 +135,8 @@ export GGML_RDNA3_SPARSE_FA_GQA8="${GGML_RDNA3_SPARSE_FA_GQA8:-1}"
 # - GPU vision: Q4_K_M (230 MiB, preserves VRAM headroom for mmproj-Q8_0)
 if [ -n "${QWEN4_DFLASH:-}" ]; then
     DFLASH="$QWEN4_DFLASH"
+elif [ "$vision_gpu" = "0" ] && [ "$draft_ver" = "v3" ] && [ -f "$DFLASH_Q6_V3" ]; then
+    DFLASH="$DFLASH_Q6_V3"
 elif [ "$vision_gpu" = "0" ] && [ -f "$DFLASH_Q6" ]; then
     DFLASH="$DFLASH_Q6"
 elif [ "$ctx_size" -lt 131072 ] && [ "$vision_gpu" = "0" ] && [ -f "$DFLASH_Q8" ]; then
@@ -166,7 +178,8 @@ set -- \
 if [ "$spec_mode" = "dflash2" ]; then
     [ -f "$DFLASH" ] || { echo "DFlash2 model not found at $DFLASH" >&2; exit 1; }
     if [ "$use_ngram" = "1" ]; then
-        set -- --spec-type ngram-mod,draft-dflash2 -md "$DFLASH" --spec-draft-n-max 3 "$@"
+        set -- --spec-type ngram-mod,draft-dflash2 -md "$DFLASH" --spec-draft-n-max 3 \
+               --spec-ngram-mod-n-match 12 --spec-ngram-mod-n-min 3 --spec-ngram-mod-n-max 3 "$@"
     else
         set -- --spec-type draft-dflash2 -md "$DFLASH" --spec-draft-n-max 3 "$@"
     fi
