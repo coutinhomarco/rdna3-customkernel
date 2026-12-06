@@ -69,6 +69,7 @@ summation order changes; measured error is ~1e-7 relative and greedy output can 
 | `GGML_RDNA3_FUSE_SPARSE_ATTN_PREP` | `0` (`1` rec.) | 16 (4E) | Fuses QSA pack-zero+`SET_ROWS` (`-20`), kpool mean+norm+IMRoPE+`SET_ROWS` (`-70`), and indexer const-weight fill (`-10`) | exact |
 | `GGML_RDNA3_FUSE_INDEXER_TOPK` | `0` (`1` rec.) | 16 (4E) | Fuses `TOP_K + TOP_K_MASK` via HIP-graph-safe O(N) 4-pass 8-bit MSB radix select (`rdna3_indexer_topk_mask_kernel`, eliminates `k_argsort_f32_i32`) | exact |
 | `GGML_RDNA3_KV_PAD_STRIDE_FIX` | `0` (`1` rec.) | 16 (4F) | KV pad `256→512` (`kpool_pad 64→128`, or explicit multiple of `256`), hashes `OUTPUT` nodes in graph key, skips redundant server-loop yield around `common_speculative_process` (`reb 3→0`, `srv_p95 0.047→0.028 ms`) | exact |
+| `GGML_RDNA3_DFLASH2_ATTN_MIX_TAP` | `1` | 16+ | Taps `attn_mix.cur` (`attn_in_next`) instead of `hc_stream_mean(res_hc)` in `qwen4exp.cpp` for `Qwen4-35B-A3B-Dflash2` (`-25` ops/cyc, coding `35.5%→51.9%` acc / `164.8→196.6 t/s`, requires `causal=true` & `target_layers=[20,24,28,32,36]` GGUF) | exact |
 
 † Prefill attention order differs from the stock FlashAttention kernel; every end-to-end comparison in this repo
 still produced identical 384-token greedy outputs (see [BENCHMARKING.md](BENCHMARKING.md)).

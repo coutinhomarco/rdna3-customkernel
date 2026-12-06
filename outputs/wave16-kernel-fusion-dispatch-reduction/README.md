@@ -132,6 +132,31 @@ Captured across 5 steady-state decode cycles ([`data/hcc_summary.json`](data/hcc
 
 ---
 
+## Addendum: Qwen4 DFlash2 Tap & Conversion Fixes (`eaafcf9a9` — **`196–266 t/s`**!)
+
+After completing Wave 16, auditing `RadixArk/Qwen4-35B-A3B-Dflash2`'s low coding acceptance (`35.5%` / `2.05 AL` vs RadixArk's published `3.91` SPEED-Bench AL) uncovered **three interacting bugs** that were feeding mismatched features to the draft model:
+
+1. **`src/models/qwen4exp.cpp` tap site ([`0007`](patches/0007-fix-qwen4exp-tap-attn_mix.cur-instead-of-hc_stream_m.patch), `eaafcf9a9`):** Upstream tapped `hc_stream_mean(res_hc)` (pre-PLE, pre-HC-mix, unnormalized 4-stream mean) instead of `attn_mix.cur` (`attn_in_next`, the post-PLE, post-RMSNorm, post-gated-HC-mix single stream entering attention). Switching to `attn_mix.cur` (guarded by `GGML_RDNA3_DFLASH2_ATTN_MIX_TAP`, default `1`) also eliminates all 5 `hc_stream_mean` subgraphs (**`-25` ops/cyc**: `1,209 → 1,184 ops/cyc`, `tgt_gpu 10.892 → 10.813 ms`, `step 12.367 → 12.272 ms`).
+2. **Missing `+1` layer offset in `convert_qwen4_dflash2.py`:** `dflash.target_layers` was written as `[19, 23, 27, 31, 35]` instead of `[i + 1 for i in target_layer_ids]` = **`[20, 24, 28, 32, 36]`** (matching `conversion/qwen.py:991`, where layer `i`'s output = layer `i+1`'s input; layers `19, 23, 27, 31, 35` are Qwen4's QSA sparse-attention layers!).
+3. **Wrong `dflash.attention.causal` in `convert_qwen4_dflash2.py`:** Hardcoded `False` instead of `config.json`'s `"is_causal": true`.
+
+### Post-Fix Ablation & Multi-Workload Sweep ([`data/tap_v2_sweep.json`](data/tap_v2_sweep.json), `n_predict=320`, post-reboot stock clocks)
+
+| Configuration | Coding (`t/s` / AL / Acc) | Reasoning (`t/s` / AL / Acc) | Tool Call (`t/s` / AL / Acc) | 3-Workload Mean | Step (`ms`) |
+|---|---|---|---|---:|---:|
+| `old_gguf + hc_mean` (`K=3`, `Q6_K`) | `164.82` (`2.051` / `35.5%`) | — | — | — | `12.367` |
+| `v2_gguf + hc_mean` (`K=3`, `Q6_K`) | `168.61` (`2.105` / `37.2%`) | — | — | — | `12.344` |
+| **`v2_gguf + attn_mix` (`K=3`, `Q6_K-v2`)** | **`196.58`** (`2.540` / **`51.9%`**) | **`242.06`** (`2.991` / **`67.0%`**) | **`223.42`** (`2.783` / **`60.3%`**) | **`220.69 t/s`** | **`12.272`** |
+| **`v2_gguf + attn_mix` (`K=4`, `Q6_K-v2`)** | `197.08` (`2.735` / `44.4%`) | `255.49` (`3.556` / `65.3%`) | `211.32` (`2.936` / `49.2%`) | `221.30 t/s` | `13.897` |
+| **`v2_gguf + attn_mix` (`K=4`, `Q8_0-v2`)** | **`198.51`** (`2.759` / `44.6%`) | **`257.70`** (`3.556` / `65.3%`) | `216.28` (`2.991` / `50.2%`) | **`224.16 t/s`** | `13.80` |
+| **`v2_gguf + attn_mix` (`K=4`, `Q4_K_M-v2`)** | `190.96` (`2.667` / `42.5%`) | `257.49` (`3.556` / `65.3%`) | **`243.09`** (`3.368` / `60.2%`) | **`230.51 t/s`** | `13.83` |
+| `v2_gguf + attn_mix` (`K=5`, `Q6_K-v2`) | `191.90` (`2.807` / `36.8%`) | **`266.49`** (`3.951` / `60.4%`) | `189.80` (`2.783` / `36.3%`) | `216.06 t/s` | `14.66` |
+| `v2_gguf + attn_mix` (`K=7`, `Q6_K-v2`) | `170.06` (`2.783` / `25.8%`) | `264.59` (`4.324` / `48.9%`) | `190.89` (`3.107` / `30.7%`) | `208.51 t/s` | `16.28` |
+
+- **Takeaways:** Fixing all 3 bugs jumped coding throughput from **`164.82 → 196.58–198.51 t/s` (`+19.3%–20.4%`)** and acceptance from **`35.5% → 51.9%`** at `K=3`, while pushing 3-workload mean throughput to **`220.7–230.5 t/s`** (with `reasoning` reaching **`266.5 t/s`** at `K=5`, `AL=3.95`, and `AL=4.32` at `K=7`), all on post-reboot stock clocks (`0` eager fallbacks, `0` mid-gen rebuilds, `1,184 ops/cyc`). Both **`K=3` (`Q6_K-v2`/`Q8_0-v2`)** and **`K=4` (`Q8_0-v2`/`Q4_K_M-v2`)** sit right at the new Pareto frontier (`K=3` lowest latency `12.27 ms/step` & best on tool-call for `Q6_K`; `K=4` highest mean with `Q8_0-v2` / `Q4_K_M-v2`).
+
+---
+
 ## How to Apply & Reproduce
 
 ```bash

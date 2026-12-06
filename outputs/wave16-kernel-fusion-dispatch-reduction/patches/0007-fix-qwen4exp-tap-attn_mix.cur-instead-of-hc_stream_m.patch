@@ -1,0 +1,43 @@
+From eaafcf9a9ff918af0283b47c29aa26ab5bacc35b Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Sat, 5 Dec 2026 23:15:51 -0300
+Subject: [PATCH] fix(qwen4exp): tap attn_mix.cur instead of hc_stream_mean for
+ DFlash2 (-25 ops/cyc, +19% coding tok/s)
+
+---
+ src/models/qwen4exp.cpp | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index e88a12ee9..f2ff9b0ae 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -504,8 +504,13 @@ llama_model_qwen4exp::graph::graph(const llm_graph_params & params) :
+     // make sure hc_init is in the same graph split as the first layer (-sm tensor)
+     ggml_build_forward_expand(gf, res_hc);
+ 
++    const bool tap_attn_mix = []() {
++        const char * s = std::getenv("GGML_RDNA3_DFLASH2_ATTN_MIX_TAP");
++        return !s || s[0] != '0';
++    }();
++
+     for (int il = 0; il < n_layer; ++il) {
+-        if ((size_t) il < cparams.embeddings_layer_inp.size() && cparams.embeddings_layer_inp[il]) {
++        if (!tap_attn_mix && (size_t) il < cparams.embeddings_layer_inp.size() && cparams.embeddings_layer_inp[il]) {
+             res->t_layer_inp[il] = hc_stream_mean(ctx0, res_hc);
+             cb(res->t_layer_inp[il], "layer_inp", il);
+             ggml_build_forward_expand(gf, res->t_layer_inp[il]);
+@@ -526,6 +531,10 @@ llama_model_qwen4exp::graph::graph(const llm_graph_params & params) :
+ 
+         ggml_build_forward_expand(gf, cur);
+ 
++        if (tap_attn_mix && (size_t) il < cparams.embeddings_layer_inp.size() && cparams.embeddings_layer_inp[il]) {
++            res->t_layer_inp[il] = cur;
++        }
++
+         if (hparams.is_recr(il)) {
+             cur = build_layer_attn_linear(inp->get_recr(), cur, il);
+         } else {
+-- 
+2.56.1
+

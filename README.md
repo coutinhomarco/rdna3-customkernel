@@ -71,10 +71,10 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 
 | Metric | Wave 14 Baseline (`806b5fe`) | Wave 15 (`9e2f6a1`) | **Wave 16 (`98f0d69`, Phases 4A–4F)** | Total Delta (W14 → W16) |
 |---|---:|---:|---:|---:|
-| **Unprofiled Step Latency (med / P95, `coding`)** | `16.811 / 17.504 ms` | `14.013 / 14.395 ms` *(14.679 post-reboot\*)* | **`12.334 / 12.461 ms`** *(~11.77 pre-reboot\*)* | **`-4.48 ms` (`-26.6%`)** *(W15→W16 `-16.0%`)* |
-| **Coding (`d=0`, `n_predict=320`)** | `119.40 t/s` | `143.61 t/s` *(137.48 post-reboot\*)* | **`165.52 t/s`** *(~173.4 pre-reboot\*)* | **`+46.12 t/s` (`+38.6%`)** *(W15→W16 `+20.4%`)* |
-| **Core 3-Workload Avg (`d=0` / `63K`, `ctx=64K`)** | `133.72 / 107.77 t/s` | `163.35 / 141.82 t/s` (`3,167 t/s` prefill) | — *(320-tok coding matrix only)* | — |
-| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` | `2,056` | **`1,209`** (`1,049` TGT / `160` DFT) | **`-1,250` launches (`-50.8%`)** |
+| **Unprofiled Step Latency (med / P95, `coding`)** | `16.811 / 17.504 ms` | `14.013 / 14.395 ms` *(14.679 post-reboot\*)* | **`12.272 / 12.461 ms`** *(12.334 pre-tap-fix)* | **`-4.54 ms` (`-27.0%`)** |
+| **Coding (`d=0`, `n_predict=320`)** | `119.40 t/s` | `143.61 t/s` *(137.48 post-reboot\*)* | **`196.58–198.51 t/s`** *(165.52 pre-tap-fix)* | **`+79.1 t/s` (`+66.3%`)** |
+| **Core 3-Workload Avg (`d=0` / `63K`, `ctx=64K`)** | `133.72 / 107.77 t/s` | `163.35 / 141.82 t/s` (`3,167 t/s` prefill) | **`220.69–230.51 t/s`** *(`d=0`, reasoning up to `266.5 t/s`)* | **`+87–97 t/s` (`+65–72%` @ `d=0`)** |
+| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` | `2,056` | **`1,184`** (`1,024` TGT / `160` DFT; `1,209` pre-tap-fix) | **`-1,275` launches (`-51.9%`)** |
 | **Mid-Gen Graph Rebuilds (128 steady steps)** | `2` eager | `3` rebuilds / `0` eager | **`0` rebuilds / `0` eager (`128/128` hits)** | **Eliminated** |
 
 *\*Post-power-outage reboot shifted GPU clocks uniformly by `+4.75%` (`W15_3D_on`: `14.679 ms / 137.48 t/s` vs `W16_4F`: `12.334 ms / 165.52 t/s` in the same session).*
