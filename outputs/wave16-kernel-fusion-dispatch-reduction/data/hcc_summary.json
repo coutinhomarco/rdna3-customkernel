@@ -1,0 +1,248 @@
+{
+  "tot_ops": 1209.0,
+  "tgt_ops": 1049.0,
+  "dft_ops": 160.0,
+  "act_ms": 10.1319196,
+  "by_k": {
+    "k_set_rows": [
+      20.0,
+      0.0243
+    ],
+    "CopyDeviceToHost": [
+      2.0,
+      0.0139
+    ],
+    "CopyDeviceToDevice": [
+      1.0,
+      0.0031
+    ],
+    "rdna3_batched_d2d_copy": [
+      3.0,
+      0.0177
+    ],
+    "k_get_rows_float": [
+      5.0,
+      0.0088
+    ],
+    "quantize_q8_1": [
+      7.0,
+      0.0112
+    ],
+    "mul_mat_vec_q": [
+      211.0,
+      2.1558
+    ],
+    "rdna3_rms_norm_mul_q8_2048_exact": [
+      12.0,
+      0.0235
+    ],
+    "rms_norm_mul_rope_f32": [
+      25.0,
+      0.1042
+    ],
+    "CopyHostToDevice": [
+      2.0,
+      0.0125
+    ],
+    "rdna3_dflash2_conv_k2_f32": [
+      20.0,
+      0.0311
+    ],
+    "flash_attn_ext": [
+      15.0,
+      0.3488
+    ],
+    "flash_attn_stream_k_fixup_uniform": [
+      15.0,
+      0.0383
+    ],
+    "k_bin_bcast": [
+      35.0,
+      0.0541
+    ],
+    "rdna3_swiglu_q8_f32": [
+      5.0,
+      0.0077
+    ],
+    "rdna3_topk_part": [
+      1.0,
+      0.0136
+    ],
+    "rdna3_topk_final": [
+      1.0,
+      0.013
+    ],
+    "rdna3_dflash2_post_topk_pack_q6k": [
+      1.0,
+      0.0088
+    ],
+    "rdna3_hc_rms_norm_mul_q8_2048": [
+      11.0,
+      0.0258
+    ],
+    "rdna3_hc_down_scale_silu_q8_0": [
+      80.0,
+      0.4135
+    ],
+    "rdna3_hc_up_pre_q6_K": [
+      80.0,
+      0.6158
+    ],
+    "mul_mat_q_few_wmma": [
+      60.0,
+      1.456
+    ],
+    "rdna3_gdn_conv_prep_silu_l2norm_128": [
+      30.0,
+      0.1454
+    ],
+    "rdna3_gdn_decay_gates_f32": [
+      30.0,
+      0.0744
+    ],
+    "gated_delta_net": [
+      30.0,
+      0.2566
+    ],
+    "rdna3_gdn_norm_sigmoid_mmq_q8_128": [
+      30.0,
+      0.0904
+    ],
+    "rdna3_hc_post_rms_norm_mul_q8_2048": [
+      40.0,
+      0.084
+    ],
+    "mul_mat_vec_f": [
+      45.4,
+      0.2455
+    ],
+    "topk_moe_cuda": [
+      40.0,
+      0.2482
+    ],
+    "mul_mat_vec_q_moe": [
+      80.0,
+      2.5117
+    ],
+    "moe_weighted_reduction_f32": [
+      40.0,
+      0.0843
+    ],
+    "mul_mat_f": [
+      17.6,
+      0.154
+    ],
+    "rdna3_shgate_dsv4_hc_post_f32": [
+      7.0,
+      0.0233
+    ],
+    "reduce_rows_f32": [
+      1.0,
+      0.0018
+    ],
+    "scale_f32": [
+      7.0,
+      0.0093
+    ],
+    "unary_op_kernel": [
+      5.0,
+      0.0056
+    ],
+    "op_clamp_kernel": [
+      1.0,
+      0.0012
+    ],
+    "concat_cont": [
+      1.0,
+      0.0027
+    ],
+    "__amd_rocclr_copyBuffer": [
+      1.0,
+      0.0015
+    ],
+    "cpy_scalar_transpose": [
+      1.0,
+      0.0032
+    ],
+    "im2col_kernel": [
+      1.0,
+      0.0237
+    ],
+    "cpy_scalar": [
+      1.0,
+      0.0039
+    ],
+    "rdna3_shgate_hc_post_rms_norm_mul_q8_2048": [
+      33.0,
+      0.0937
+    ],
+    "rdna3_qsa_pack_zero_set_rows_quant": [
+      10.0,
+      0.0475
+    ],
+    "k_get_rows": [
+      20.0,
+      0.0338
+    ],
+    "rdna3_qsa_kpool_mean_norm_rope_set_rows_128": [
+      10.0,
+      0.0744
+    ],
+    "rdna3_rms_norm_mul_rope_fwht256_f32": [
+      20.0,
+      0.0999
+    ],
+    "fwht_cuda": [
+      10.0,
+      0.0135
+    ],
+    "k_set_rows_quant": [
+      20.0,
+      0.0884
+    ],
+    "fill_kernel": [
+      10.0,
+      0.0096
+    ],
+    "lightning_indexer_kernel_qsa_rows": [
+      10.0,
+      0.1583
+    ],
+    "rdna3_indexer_topk_mask_kernel": [
+      10.0,
+      0.057
+    ],
+    "dequantize_block": [
+      10.0,
+      0.0277
+    ],
+    "dequantize_block_q4_0": [
+      10.0,
+      0.0152
+    ],
+    "rdna3_attn_fwht64_sigmoid_mul_q8": [
+      10.0,
+      0.0273
+    ],
+    "rdna3_scale_silu_q8_256": [
+      1.0,
+      0.002
+    ],
+    "unary_gated_op_kernel": [
+      1.0,
+      0.0018
+    ],
+    "__amd_rocclr_copyBufferRectAligned": [
+      1.0,
+      0.0012
+    ],
+    "argmax_f32_part": [
+      1.0,
+      0.007
+    ],
+    "argmax_f32_final": [
+      1.0,
+      0.0011
+    ]
+  }
+}

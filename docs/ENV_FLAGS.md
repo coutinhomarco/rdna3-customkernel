@@ -59,6 +59,16 @@ summation order changes; measured error is ~1e-7 relative and greedy output can 
 | `GGML_RDNA3_FUSE_SWIGLU_Q8` | `1` | 15 | Fuses `SWIGLU + Q8_1` cache emission for shared experts & drafter (45 sites/step, default `1`) | exact |
 | `GGML_RDNA3_FUSION_STATS` | `0` | 15 | Logs fusion hit counts per kernel name to `stderr` for verification | debug |
 | `SPEC_TIMING_FILE` | unset | 15 | Output path for Phase 0 7-phase unprofiled trace (requires `-DLLAMA_SPEC_TIMING_TRACE=ON` build) | debug |
+| `GGML_RDNA3_FUSE_DRAFT_Q8` | `0` (`1` rec.) | 16 (4A) | Elides redundant `quantize_q8_1` after `rdna3_rms_norm_mul_q8_2048_exact` on `DFT_FWD` & `DFT_KV` | exact |
+| `GGML_RDNA3_FUSE_DRAFT_TAIL` | `0` (`1` rec.) | 16 (4A) | Fuses DFlash2 post-TopK gather/normalize/pack tail into `rdna3_dflash2_post_topk_pack_q6k` | exact |
+| `GGML_RDNA3_GDN_MMQ_NORM` | `0` (`1` rec.) | 16 (4B) | Direct MMQ-WMMA Q8 layout emission from post-GDN norm+sigmoid (`rdna3_gdn_norm_sigmoid_mmq_q8_128`, 30×) | exact |
+| `GGML_RDNA3_GDN_FUSE_CONV_PREP` | `0` (`1` rec.) | 16 (4B) | Fuses GDN SP-gather + conv-state concat + `SSM_CONV` + `SILU` + L2-norm (`rdna3_gdn_conv_prep_silu_l2norm_128`, 30×) | exact |
+| `GGML_RDNA3_MOE_FUSE_Q8` | `0` (`1` rec.) | 16 (4C) | Fuses routed MoE Q8_1 quantization and SwiGLU-Q8 emission across 40 MoE layers | exact |
+| `GGML_RDNA3_FUSE_SHARED_EXPERT` | `0` (`1` rec.) | 16 (4C) | Fuses shared-expert gate sigmoid + scale + `HC_POST` accumulation (`ne[1] <= 8` alloc-dep guarded) | exact |
+| `GGML_RDNA3_FUSE_HC_PRE_MLP` | `0` (`1` rec.) | 16 (4D) | Fuses 80× HC Pre-MLP (`rdna3_hc_down_scale_silu_q8_0` + 1024-thr DPP `rdna3_hc_up_pre_q6_K`, `-20.5 MB/step`) + `HC_POST+RMSNorm+Q8` (`-233` launches, `-0.92 ms/step`) | exact |
+| `GGML_RDNA3_FUSE_SPARSE_ATTN_PREP` | `0` (`1` rec.) | 16 (4E) | Fuses QSA pack-zero+`SET_ROWS` (`-20`), kpool mean+norm+IMRoPE+`SET_ROWS` (`-70`), and indexer const-weight fill (`-10`) | exact |
+| `GGML_RDNA3_FUSE_INDEXER_TOPK` | `0` (`1` rec.) | 16 (4E) | Fuses `TOP_K + TOP_K_MASK` via HIP-graph-safe O(N) 4-pass 8-bit MSB radix select (`rdna3_indexer_topk_mask_kernel`, eliminates `k_argsort_f32_i32`) | exact |
+| `GGML_RDNA3_KV_PAD_STRIDE_FIX` | `0` (`1` rec.) | 16 (4F) | KV pad `256→512` (`kpool_pad 64→128`, or explicit multiple of `256`), hashes `OUTPUT` nodes in graph key, skips redundant server-loop yield around `common_speculative_process` (`reb 3→0`, `srv_p95 0.047→0.028 ms`) | exact |
 
 † Prefill attention order differs from the stock FlashAttention kernel; every end-to-end comparison in this repo
 still produced identical 384-token greedy outputs (see [BENCHMARKING.md](BENCHMARKING.md)).

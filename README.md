@@ -66,19 +66,20 @@ Measured via [`bench_full_suite.py`](outputs/runtime-speculative-optimization/to
 | **Prefill `pp2048 @ d=0` (`-ub 256`)** | `2,555.13 t/s` | **`3,007.04 t/s`** | **`+17.7%`** |
 | **Prefill `pp2048 @ d=0` (`-ub 128`)** | `1,656.17 t/s` | **`2,061.87 t/s`** | **`+24.5%`** |
 
-### 5. Qwen4-35B-A3B + DFlash2-Q6_K (`nmax=3`, `ctx=64K` — Waves 14 → 15 Speculative Latency Reduction)
-`Qwen4-35B-A3B-UD-IQ3_S` + `Qwen4-35B-A3B-DFlash2-Q6_K` (`K=3`, `K=q5_0 / V=q4_0`, `-ub 512`, `CHUNK=512`, greedy `temp=0`, 100% bit-exact SHA-256 parity `2fb4d6351d631be0`, **0 eager fallbacks**, **zero GTT spill** `72–80 MiB`):
+### 5. Qwen4-35B-A3B + DFlash2-Q6_K (`nmax=3`, `ctx=64K` — Waves 14 → 15 → 16 Speculative Latency & Dispatch Reduction)
+`Qwen4-35B-A3B-UD-IQ3_S` + `Qwen4-35B-A3B-DFlash2-Q6_K` (`K=3`, `K=q5_0 / V=q4_0`, `-ub 512`, `CHUNK=512`, greedy `temp=0`, **100% 0-ULP bit-exact SHA-256 parity `2fb4d6351d631be0`**, **0 eager fallbacks**, **0 mid-gen rebuilds**, **0 B register spill**):
 
-| Metric | Wave 14 Baseline (`806b5fe`) | **Wave 15 (`9e2f6a1`)** | Delta |
-|---|---:|---:|---:|
-| **Unprofiled Step Latency (med / P95, `coding`)** | `16.811 / 17.504 ms` | **`14.013 / 14.395 ms`** | **`-2.798 ms` (`-16.6%`)** |
-| **Coding (`d=0`, `n_predict=320`)** | `119.40 t/s` | **`143.61 t/s`** | **`+24.21 t/s` (`+20.3%`)** |
-| **Core 3-Workload Avg (`d=0`, `ctx=64K`, `n=256`)** | `133.72 t/s` | **`163.35 t/s`** (`reasoning 207.14 t/s`) | **`+29.63 t/s` (`+22.2%`)** |
-| **Core 3-Workload Avg @ `62.8K–63.3K` (`ctx=64K`)** | `107.77 t/s` | **`141.82 t/s`** (`prefill 3,167.2 t/s`) | **`+34.05 t/s` (`+31.6%`)** |
-| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` (`38.05 ms` traced) | **`2,056`** (`19.95 ms` traced) | **`-403` launches (`-16.4%`)** |
-| **Peak VRAM / GTT (`63K` ctx)** | `19,376 / 172.7 MiB` | **`19,407 / 80.1 MiB`** | **0 extra VRAM, 0 GTT spill** |
+| Metric | Wave 14 Baseline (`806b5fe`) | Wave 15 (`9e2f6a1`) | **Wave 16 (`98f0d69`, Phases 4A–4F)** | Total Delta (W14 → W16) |
+|---|---:|---:|---:|---:|
+| **Unprofiled Step Latency (med / P95, `coding`)** | `16.811 / 17.504 ms` | `14.013 / 14.395 ms` *(14.679 post-reboot\*)* | **`12.334 / 12.461 ms`** *(~11.77 pre-reboot\*)* | **`-4.48 ms` (`-26.6%`)** *(W15→W16 `-16.0%`)* |
+| **Coding (`d=0`, `n_predict=320`)** | `119.40 t/s` | `143.61 t/s` *(137.48 post-reboot\*)* | **`165.52 t/s`** *(~173.4 pre-reboot\*)* | **`+46.12 t/s` (`+38.6%`)** *(W15→W16 `+20.4%`)* |
+| **Core 3-Workload Avg (`d=0` / `63K`, `ctx=64K`)** | `133.72 / 107.77 t/s` | `163.35 / 141.82 t/s` (`3,167 t/s` prefill) | *See Wave 16 matrix* | — |
+| **GPU Kernel Launches / Cycle (`roctracer`)** | `2,459` | `2,056` | **`1,209`** (`1,049` TGT / `160` DFT) | **`-1,250` launches (`-50.8%`)** |
+| **Mid-Gen Graph Rebuilds (128 steady steps)** | `2` eager | `3` rebuilds / `0` eager | **`0` rebuilds / `0` eager (`128/128` hits)** | **Eliminated** |
 
-Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Wave 11 (Qwen4)](outputs/wave11-vram-speculative/README.md) · [Wave 14 (v2.0 Framework)](outputs/wave14-v2-framework/README.md) · [Wave 15 (Spec Latency Reduction)](outputs/wave15-spec-latency-reduction/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
+*\*Post-power-outage reboot shifted GPU clocks uniformly by `+4.75%` (`W15_3D_on`: `14.679 ms / 137.48 t/s` vs `W16_4F`: `12.334 ms / 165.52 t/s` in the same session).*
+
+Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) · [Wave 11 (Qwen4)](outputs/wave11-vram-speculative/README.md) · [Wave 14 (v2.0 Framework)](outputs/wave14-v2-framework/README.md) · [Wave 15 (Spec Latency Reduction)](outputs/wave15-spec-latency-reduction/README.md) · [Wave 16 (Kernel Fusion & Dispatch Reduction)](outputs/wave16-kernel-fusion-dispatch-reduction/README.md) · [Qwen4-35B-A3B](outputs/qwen4-35b-a3b/README.md) · [Runtime & Speculative Optimization](outputs/runtime-speculative-optimization/README.md) · [Optimization History](docs/OPTIMIZATION_HISTORY.md)
 
 ---
 
@@ -97,6 +98,7 @@ Full tables and analysis: [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) ·
 | **Wave 12** | PLE RAM residency (`--lazy-mode off`), `MMVQ_SCALE` (`413ddac`/`293d29f`), `SHGATE` (`15f206f`), Strata `rocBLAS` 44-shape Tensile tuning (`3cf081f`), Strata `QSAROWS` (`4336253`) | **`pp2048` `3,638 t/s` (`+3.74%`)**, `tg64 @ d=0` **+2.96%** (`86.39 t/s`), `tg64 @ 58K` **`+1.63%–1.95%`**, `100%` PLE RAM (`0.14 MiB` disk reads) |
 | **Wave 13–14** | DFlash2 `SKIP_ANCHOR` + `VocabTrim=98304`, `MMVQ_B4_WIDE`, 5-op zero-carry HIP `IQ2_S`/`IQ3_S` sign negation, batched `Q6_K`/`Q8_0` MMVQ, opt-in `--ngram` (`+45.5%` edit/copy), modular v2.0 optimizer skill | `d=0` **`133.72 t/s`**, `62.8K` **`107.77 t/s`**, `120K` **`96.94 t/s`**, `pp2048` **`3,758 t/s`**, 9/9 bit-exact SHA-256 |
 | **Wave 15** | Unprofiled 7-phase trace (`Phase 0`), 4-slot pinned H2D staging (`29→3`), 2-slot draft `cgraph` cache, 2-stage GPU greedy argmax (`3.97 MB→16 B` D2H), 32-slot LRU graph pool (`0` eager), 8 bit-exact RDNA3 fusions (HC, GDN, QSA FWHT/RoPE, `concat_dim1_vec4`, 2-stage block Top-K, `SWIGLU+Q8_1`) | Step **`16.81 → 14.01 ms`** (`-16.6%`), **`-403` launches/cyc**, coding **`119.40 → 143.61 t/s`** (`+20.3%`), 64K core avg **`163.35 t/s`**, 63K avg **`141.82 t/s`**, 100% bit-exact SHA-256 |
+| **Wave 16** | Phases 4A–4F mega-fusions & dispatch reduction: Draft Q8 elision + post-TopK pack, GDN MMQ-WMMA Q8 + conv-prep, MoE Q8 + shared-expert gate+HC_POST, 80× HC Pre-MLP (`Q8_0` down + 1024-thr DPP `Q6_K` up-pre `-20.5 MB/step`) + HC_POST+RMS+Q8, QSA prep + O(N) HIP-graph-safe radix-select Top-K mask, KV-pad `512` + `OUTPUT` graph key hash + yield skip | **`-847` launches/cyc** (`2,056→1,209`, `-41.2%`), step **`14.68→12.33 ms`** (`-16.0%`), coding **`137.48→165.52 t/s`** (`+20.4%`), **`0` rebuilds / `0` eager**, `0 B` spill (124 variants), 0-ULP bit-exact SHA-256 |
 
 ---
 

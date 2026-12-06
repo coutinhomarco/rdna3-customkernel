@@ -1,0 +1,181 @@
+From 98f0d694462abe46e45e07abdc9d113bc585746b Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Sat, 5 Dec 2026 22:37:50 -0300
+Subject: [PATCH 6/6] wave16(4F): eliminate mid-gen KV-bucket graph rebuilds
+ and server-loop yield spikes
+
+---
+ ggml/src/ggml-cuda/ggml-cuda.cu         | 15 ++++++++++
+ ggml/src/ggml-cuda/lightning-indexer.cu | 38 +++++++++++++++++++++++++
+ src/llama-kv-cache.cpp                  | 18 ++++++++++--
+ src/llama-memory-hybrid-idx.cpp         | 11 ++++++-
+ tools/server/server-context.cpp         | 13 +++++++--
+ 5 files changed, 90 insertions(+), 5 deletions(-)
+
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 4ecaf04e5..afd11cdde 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -3674,6 +3674,21 @@ static uint64_t ggml_cuda_graph_get_key(ggml_cgraph * cgraph) {
+             }
+         }
+     }
++    static const bool kv_pad_fix = []() {
++        const char * s = std::getenv("GGML_RDNA3_KV_PAD_STRIDE_FIX");
++        return s && s[0] != '0';
++    }();
++    if (kv_pad_fix) {
++        // Distinguish graphs whose output-row count or tail nodes differ (e.g. n_outputs=1 prefill tail vs n_outputs=4 verify)
++        for (int idx = std::max(0, cgraph->n_nodes - 64); idx < cgraph->n_nodes; ++idx) {
++            const ggml_tensor * t = cgraph->nodes[idx];
++            if (t && ((t->flags & GGML_TENSOR_FLAG_OUTPUT) != 0 || idx >= cgraph->n_nodes - 8)) {
++                mix((uint64_t) t->op);
++                mix((uint64_t) t->ne[0]);
++                mix((uint64_t) t->ne[1]);
++            }
++        }
++    }
+     return key;
+ }
+ 
+diff --git a/ggml/src/ggml-cuda/lightning-indexer.cu b/ggml/src/ggml-cuda/lightning-indexer.cu
+index 219a0d6db..e29263ec1 100644
+--- a/ggml/src/ggml-cuda/lightning-indexer.cu
++++ b/ggml/src/ggml-cuda/lightning-indexer.cu
+@@ -349,6 +349,44 @@ static __global__ void lightning_indexer_kernel_qsa_rows(
+     const int start_kv_block = blockIdx.x * K_VECS_PER_BLOCK;
+     const int start_kv = start_kv_block + i_warp * K_VECS_PER_WARP;
+ 
++    // Phase 4F: Fast block-level skip when all K_VECS_PER_BLOCK pools are masked (-INFINITY) across all NQ queries
++    // Makes larger KV/kpool padding buckets (e.g. 1024 tokens / 256 pools) zero-cost on masked tail blocks.
++    __shared__ int s_any_live;
++    if (tid == 0) {
++        s_any_live = 0;
++    }
++    __syncthreads();
++    if (tid < K_VECS_PER_BLOCK) {
++        const int i_kv = start_kv_block + tid;
++        if (i_kv < n_kv) {
++            bool live = false;
++#pragma unroll
++            for (int b = 0; b < NQ; ++b) {
++                const half * m_base = (const half *) ((const char *) M + b * nbm1 + (i_stream % nem3) * nbm3);
++                if (__half2float(m_base[i_kv]) > -INFINITY) {
++                    live = true;
++                }
++            }
++            if (live) {
++                atomicOr(&s_any_live, 1);
++            }
++        }
++    }
++    __syncthreads();
++    if (s_any_live == 0) {
++        if (tid < K_VECS_PER_BLOCK) {
++            const int i_kv = start_kv_block + tid;
++            if (i_kv < n_kv) {
++#pragma unroll
++                for (int b = 0; b < NQ; ++b) {
++                    float * dst_base = (float *) ((char *) dst + b * nb1 + i_stream * nb3);
++                    dst_base[i_kv] = -INFINITY;
++                }
++            }
++        }
++        return;
++    }
++
+     // Load NQ queries (4 heads each) and weights into registers
+     float4 q_reg[NQ][4];
+     float  w_reg[NQ][4];
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+index 80742ed2f..0ad889eaf 100644
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -1318,7 +1318,14 @@ uint32_t llama_kv_cache::get_n_kv(const slot_info & sinfo) const {
+ 
+     // pad the n_kv value so that the graph remains constant across batches and can be reused
+     // note: this also helps some backends with performance (f.ex https://github.com/ggml-org/llama.cpp/pull/16812#issuecomment-3455112220)
+-    const uint32_t n_pad = 256;
++    static const uint32_t n_pad = []() -> uint32_t {
++        const char * s = std::getenv("GGML_RDNA3_KV_PAD_STRIDE_FIX");
++        if (!s || s[0] == '0') {
++            return 256u;
++        }
++        int v = std::atoi(s);
++        return (v >= 256 && (v % 256) == 0) ? (uint32_t) v : 512u;
++    }();
+ 
+     for (uint32_t s = 0; s < sinfo.n_stream(); ++s) {
+         const auto & cells = v_cells[sinfo.strm[s]];
+@@ -1401,7 +1408,14 @@ uint32_t llama_kv_cache::get_n_kv_rows(const llama_ubatch & ubatch) const {
+ 
+     const auto & cells = v_cells[0];
+ 
+-    const uint32_t n_pad_cur = 256;
++    static const uint32_t n_pad_cur = []() -> uint32_t {
++        const char * s = std::getenv("GGML_RDNA3_KV_PAD_STRIDE_FIX");
++        if (!s || s[0] == '0') {
++            return 256u;
++        }
++        int v = std::atoi(s);
++        return (v >= 256 && (v % 256) == 0) ? (uint32_t) v : 512u;
++    }();
+ 
+     uint32_t n_max = 0;
+ 
+diff --git a/src/llama-memory-hybrid-idx.cpp b/src/llama-memory-hybrid-idx.cpp
+index 3866d5980..bb77b2f5f 100644
+--- a/src/llama-memory-hybrid-idx.cpp
++++ b/src/llama-memory-hybrid-idx.cpp
+@@ -363,7 +363,16 @@ namespace {
+ 
+ // The last padded pool is always unused.
+ uint32_t kpool_pad(uint32_t n_pool) {
+-    return std::max<uint32_t>(64u, GGML_PAD(n_pool + 1, 64u));
++    static const uint32_t quantum = []() -> uint32_t {
++        const char * s = std::getenv("GGML_RDNA3_KV_PAD_STRIDE_FIX");
++        if (!s || s[0] == '0') {
++            return 64u;
++        }
++        int v = std::atoi(s);
++        uint32_t pad = (v >= 256 && (v % 256) == 0) ? (uint32_t) v : 512u;
++        return std::max<uint32_t>(64u, pad / 4u);
++    }();
++    return std::max<uint32_t>(quantum, GGML_PAD(n_pool + 1, quantum));
+ }
+ 
+ // Rank of (pos, cell) in a sequence's cells sorted by position then cell, or -1 when absent.
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index b34a185f8..54cfe89c1 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -4818,7 +4818,11 @@ private:
+         //       ref: https://github.com/ggml-org/llama.cpp/pull/22728#issuecomment-4400925384
+         if (spec) {
+             bool ok = true;
+-            queue_tasks.yield_to_queue([&]() {
++            static const bool skip_dft_yield = []() {
++                const char * s = std::getenv("GGML_RDNA3_KV_PAD_STRIDE_FIX");
++                return s && s[0] != '0';
++            }();
++            auto run_dft_kv = [&]() {
+ #ifdef SPEC_TIMING_TRACE
+                 if (ggml_spec_trace_enabled()) {
+                     ggml_spec_trace_logf("SRV_DFT_KV_BEG t=%lld\n", (long long) ggml_spec_trace_now_ns());
+@@ -4830,7 +4834,12 @@ private:
+                     ggml_spec_trace_logf("SRV_DFT_KV_END t=%lld\n", (long long) ggml_spec_trace_now_ns());
+                 }
+ #endif
+-            });
++            };
++            if (skip_dft_yield && has_output) {
++                run_dft_kv();
++            } else {
++                queue_tasks.yield_to_queue(std::move(run_dft_kv));
++            }
+ 
+             if (!ok) {
+                 SRV_ERR("%s", "failed to process speculative batch\n");
+-- 
+2.56.1
+

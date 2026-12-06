@@ -22,10 +22,11 @@
   - `Q5_K` `mmq_few_wmma` `min=2` and `Q6_K` `min=5` are optimal at `B=4` (`Q6_K min=4` regresses `-11 t/s`).
   - `GGML_RDNA3_MMVQ_B4_WIDE=1`: `nwarps=2` (`Q6_K`), `nwarps=4` (`Q8_0`), `rpb=1` at `B=2..4` (`B=3 +5.5%`, `B=4 +1.34%`).
   - **Do NOT enable `GGML_RDNA3_FUSE_MMVQ_SCALE=1`:** Fusing `dst_scale` into `mul_mat_vec_q` increases VGPR pressure and regresses `-2.42 t/s`.
-  - Use `b128` (`16 B`) header loads, `__builtin_nontemporal_load` for streamed KV/GDN state, and DPP (`quad_perm` / `row_half_mirror` / `row_ror_8`) + `ds_swizzle` (`SWAP16`) for wave32 reductions.
+  - Use `b128` (`16 B`) header loads, `__builtin_nontemporal_load` for streamed KV/GDN state, and DPP (`quad_perm` / `row_half_mirror` / `row_ror_8`) + `ds_swizzle` (`SWAP16`) for wave32 reductions. For half-warp `Q6_K` mega-fusions (`rdna3_hc_up_pre_q6_K`), `warp_reduce_sum<16>` (hardware DPP `1→2→4→8`) matches `warp_reduce_sum<32, true>` 0-ULP and saves 5 VGPRs vs `__shfl_xor_sync`.
 - **HIP Graphs (`GGML_HIP_GRAPHS=ON`):**
   - Keep default **`GGML_CUDA_GRAPH_CHUNK_SIZE=512`** on large graphs (`> 1024` nodes): `chunk=0` triggers a quadratic ROCclr `hipGraphInstantiate` stall (`263.6 ms` × 2 vs `27 ms` at `CHUNK=512`, `-22.4 t/s`); collapse only small draft graphs (`<= 1024` nodes) to 1 chunk.
-  - Use a 32-slot LRU graph pool (60s TTL, in-place `prev_properties_changed` KV-bucket updates → `0` eager fallbacks).
+  - Use a 32-slot LRU graph pool (60s TTL, in-place `prev_properties_changed` KV-bucket updates → `0` eager fallbacks). Hash `GGML_TENSOR_FLAG_OUTPUT` nodes across the last 64 nodes of `ggml_cuda_graph_get_key` and use `n_pad = 512` (`kpool_pad = 128`) with block-level `-INFINITY` early-skip in `lightning_indexer_kernel_qsa_rows` to achieve `0` mid-generation rebuilds (`128/128` hits).
+  - Always guard decode-only `add_alloc_dep` edges with `ne[1] <= 8` so prefill memory layout is preserved; check `mode == GGML_ROPE_TYPE_VISION` (never bitwise `&`, which collides with `MROPE`/`IMROPE`).
   - Real unprofiled inter-kernel dispatch gap on `gfx1100` is **`~1.1 µs`** (`roctracer` inflates this to `~3.15 µs` and exaggerates non-graph host HIP calls).
   - Keep `HSA_ENABLE_SDMA` at default (`=0` regresses P95 by `+2.1 ms`); coalesce pre-graph small H2D copies into a pinned `hipHostMalloc` slab + in-graph compute scatter (`rdna3_batched_d2d_copy`).
   - For 0-ULP fusion parity: match `norm.cu`'s contiguous `float4` lane grouping and `quantize.cu`'s `d = amax / 127.0f`, `q = roundf(y / d)`, `ds = make_half2(d, d * sum_q)`.
