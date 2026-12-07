@@ -80,16 +80,24 @@ Every accepted patch in this repository satisfies four gates before commit:
 
 **Requirements:** AMD Radeon RX 7900 XT / XTX (`gfx1100`), Linux, **ROCm/HIP 7.x** (`/opt/rocm`), CMake, Git, `jemalloc` (recommended), and GGUF weights for your target + draft models.
 
-### Option A: Qwen4-35B-A3B + DFlash2 (Waves 11–18)
+### Option A: Qwen4-35B-A3B + DFlash2 (Waves 11–19 — Recommended Fork)
 
-Apply the incremental patches from [outputs/wave14-v2-framework](outputs/wave14-v2-framework/README.md) → [wave15](outputs/wave15-spec-latency-reduction/README.md) → [wave16](outputs/wave16-kernel-fusion-dispatch-reduction/README.md) → [wave17](outputs/wave17-ws1-ws4-fusions/README.md) → [wave18](outputs/wave18-qsa-long-context/README.md) on your `llama.cpp` ROCm tree, build `llama-server` targeting `gfx1100`, and launch with the tuned 64K / 128K profile:
+Clone the pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` branch / `v19-rdna3` tag — contains all 43 verified commits from Waves 1–19; incremental patches also archived in [wave14](outputs/wave14-v2-framework/README.md) → [wave19](outputs/wave19-dflash2-posttraining/README.md)):
 
 ```bash
-# Re-convert DFlash2 draft model with v2 metadata (causal=true, target_layers=[20,24,28,32,36]) if needed:
-# See outputs/wave16-kernel-fusion-dispatch-reduction/tools/reconvert_dflash2.py
+# 1. Clone and build llama-server for RDNA3 (gfx1100)
+git clone -b rdna3-opt https://github.com/coutinhomarco/llama.cpp-rdna3.git
+cd llama.cpp-rdna3
+cmake -B build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DGGML_HIP=ON \
+  -DGGML_HIP_GRAPHS=ON \
+  -DGPU_TARGETS=gfx1100 \
+  -DGGML_CUDA_FA_QUANTS="f16-f16;q4_0-q4_0;q5_0-q4_0;q5_1-q4_0;q8_0-q8_0;bf16-bf16;f8_e4m3-f8_e4m3"
+cmake --build build --target llama-server -j$(nproc)
 
-# Serve with all Wave 15–18 flags enabled (defaults to 64K, K=3 DFlash2-Q6_K):
-outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64 --64k      # or --128k / --vision-gpu
+# 2. Serve with all Wave 15–19 flags enabled (defaults to 64K, K=3 DFlash2-Q6_K-v3):
+outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64 --64k      # or --128k / --ngram / --v2 / --vision-gpu
 ```
 
 ### Option B: Qwen3.8-27B (Waves 1–10 Consolidated Patch)
