@@ -13,7 +13,7 @@ The matched decode experiment restored one common prompt state per window and us
 
 ## Run on the benchmark workstation
 
-From the repository root, extract the archive. The launcher uses the locally installed fast-128 target and draft models, ROCm, and jemalloc. [Runtime archive](../rdna3-context-tuned-v2.tar.zst) · [Archive checksum](../rdna3-context-tuned-v2.sha256)
+From the repository root, rebuild from the cumulative source patch below (pre-built `.tar.zst` runtime archives are not committed to git). The launcher uses the locally installed fast-128 target and draft models, ROCm, and jemalloc.
 
 ```sh
 (cd outputs && sha256sum -c rdna3-context-tuned-v2.sha256)

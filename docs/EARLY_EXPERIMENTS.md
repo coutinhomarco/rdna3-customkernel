@@ -15,7 +15,7 @@ the decode-attention kernel, the first MatVec/fusion kernels and a long list of 
 
 | Result | Detail | Write-up |
 |---|---|---|
-| Session save/restore for 128K coding | A 129,926-token slot snapshot is 2.96 GiB and saves in ≈ 0.83 s, so revisiting a repository skips the multi-minute prefill. Operator profile of Vulkan identified where custom work would pay off. | [fast-128-results.md](../outputs/fast-128-results.md) |
+| Session save/restore for 128K coding | A 129,926-token slot snapshot is 2.96 GiB and saves in ≈ 0.83 s, so revisiting a repository skips the multi-minute prefill. Operator profile of Vulkan identified where custom work would pay off. | [fast-128-results.md](../outputs/vulkan-fast-128/fast-128-results.md) |
 | Vulkan flash-attention patch for gfx1100 | Fresh 131,040-token request: **248.6 s vs 436.8 s** to first visible token (input 300 → 529 tok/s). Passed 290/290 hidden code checks; kept opt-in because a reasoning question exhausted its thinking budget. | [vulkan-fast-128](../outputs/vulkan-fast-128/README.md) |
 
 ## 2. Native HIP decode: v1 → v3.2

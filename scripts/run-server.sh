@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Launch llama-server with the full RDNA3 kernel set enabled (Waves 1-9) and the benchmarked flags.
+# Launch llama-server for Qwen3.8-27B with the Waves 1-10 RDNA3 kernel set enabled.
+# For Qwen4-35B-A3B (Waves 11-19 flagship), use scripts/run-qwen4.sh instead.
 #
 # Usage:
 #   MODEL=/path/target.gguf DRAFT=/path/draft.gguf scripts/run-server.sh [64k|128k] [extra llama-server args]
 #
 # Environment:
-#   LLAMA_SERVER   path to the patched llama-server   (default: ./llama.cpp-rdna3/build-hip/bin/llama-server)
+#   LLAMA_SERVER   path to the patched llama-server   (default: ./llama.cpp-qwen38/build-hip/bin/llama-server)
 #   MODEL, DRAFT   target model and DFlash2 draft GGUFs (required)
 #   EXACT=1        strict 0-ULP mode (ATTN_V7=1, GDN_SCAN=0). Default: 0 (fastest, tiny FP32 rounding differences)
 #   NMAX           draft tokens per cycle (default 4; see docs/RDNA3_LESSONS.md before changing)
@@ -20,7 +21,7 @@ case "$CTX_NAME" in
 esac
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SERVER="${LLAMA_SERVER:-$HERE/llama.cpp-rdna3/build-hip/bin/llama-server}"
+SERVER="${LLAMA_SERVER:-$HERE/llama.cpp-qwen38/build-hip/bin/llama-server}"
 : "${MODEL:?set MODEL=/path/to/target.gguf}"
 : "${DRAFT:?set DRAFT=/path/to/dflash2-draft.gguf}"
 [ -x "$SERVER" ] || { echo "llama-server not found at $SERVER (run scripts/build.sh or set LLAMA_SERVER)" >&2; exit 1; }

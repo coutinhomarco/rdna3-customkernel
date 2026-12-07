@@ -31,7 +31,7 @@ Counts include internal reasoning and the final answer reported by the server ac
 
 ## Run the tested build
 
-The packaged launcher and shared libraries match the files used for the fresh prompt and answer checks. On the original workstation, extract the archive in a separate directory. [Runtime archive](../rdna3-context-tuned.tar.zst) · [SHA-256](../rdna3-context-tuned.sha256) · [Generation GPU profile](../gpu-profile/context-tuned/README.md)
+The packaged launcher and shared libraries match the files used for the fresh prompt and answer checks (pre-built binary archives are not stored in git; rebuild from the source patches below). [Generation GPU profile](../gpu-profile/context-tuned/README.md)
 
 ```sh
 cd outputs

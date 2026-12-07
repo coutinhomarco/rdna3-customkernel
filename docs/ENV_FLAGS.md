@@ -7,9 +7,9 @@ All custom kernels and runtime optimizations are flag-gated and read once at sta
 
 ---
 
-## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–18`)
+## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–19`)
 
-Exported automatically by [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](../outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64).
+Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (portable) and [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](../outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64). Pre-patched source lives in [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt`).
 
 ### Runtime, HIP Graphs & Transfers
 
@@ -21,7 +21,7 @@ Exported automatically by [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](
 | `GGML_RDNA3_GPU_ARGMAX` | `1` (`1`) | 15 | 2-stage deterministic `float4` on-GPU greedy argmax (`3.97 MB → 16 B` target D2H) | exact |
 | `GGML_RDNA3_KV_PAD_STRIDE_FIX` | `1` (`0`) | 16 (4F) | KV pad `256 → 512` (`kpool_pad 64 → 128`), hashes `OUTPUT` nodes in graph key, `-INFINITY` indexer block skip, removes redundant server-loop yield (`reb 3 → 0`) | exact |
 | `GGML_RDNA3_BATCH_COPY` | `1` (`1`) | 17 (WS-1) | Zero-VRAM `16 MiB` chunked `hipHostMallocMapped` `ggml_cuda_batch_copy_kernel` for HIP context checkpoints (`322 → 0` sync D2H, `-122 ms` req1) | exact |
-| `GGML_RDNA3_PERSISTENT_KPOOL_META` | `1` (`1`) | 18 (WS-18D) | Persistent device-resident `dev_pool_cells`/`dev_pool_idxs` (`0.64 MiB`) with async delta sync, `32 B` analytic `I32 [2,B]` causal `pool_mask`, O(need) `fast_pad`, skip draft prompt copy (`t_target_inp` `265 → 10 µs` O(1)) | exact |
+| `GGML_RDNA3_PERSISTENT_KPOOL_META` | `1` (`1`) | 18 (WS-18D) | Persistent device-resident `dev_pool_cells`/`dev_pool_idxs` (`0.64 MiB`) with async delta sync, `32 B` analytic `I32 [2,B]` causal `pool_mask`, O(need) `fast_pad`, skip draft prompt copy (`t_target_inp` `265 → 10 µs` O(1)). **Requires `GGML_RDNA3_FUSE_INDEXER_TOPK=1`** when enabled. | exact |
 | `LLAMA_SHARE_DRAFT_SCRATCH` | `1` (`1`) | 11 | Ref-counted shared compute `vbuffer` between target & drafter (`-174…-463 MiB` VRAM) | exact |
 
 ### GDN, MoE, Hyper-Connections & QSA Kernels

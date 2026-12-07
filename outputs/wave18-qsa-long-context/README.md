@@ -77,4 +77,4 @@ A read-only 5-point context ladder (`P0=47`, `P1=1.5K`, `P2=8.2K`, `P3=63.3K`, `
 - `patches/`: `0001` (`WS-18C`), `0002` (`WS-18D`), `0003` (`WS-18B+A`) over Wave 17 (`71f3b5606`)
 - `data/`: `w18_short_k3.json`, `w18_60k_k3.json`, `w18_120k_k3.json`
 - `tools/`: `run_w18_full.sh`, `test_w18ba.hip`, `run_w18_profile.py`, `analyze_w18.py`, `plot_full_journey.py`
-- `full_journey_from_stock_hip.png`: Updated Stock HIP → Wave 18 complete progression chart
+- [docs/full_journey_from_stock_hip.png](../../docs/full_journey_from_stock_hip.png): Complete Stock HIP → latest wave progression chart

@@ -6,17 +6,19 @@ Three distinct model architectures are supported across the patch lines, each wi
 
 ---
 
-## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–18`, Flagship)
+## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–19`, Flagship)
+
+> Complete pre-patched source for Waves 1–19 lives in [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` branch / `v19-rdna3` tag).
 
 ### Model & Speculative Workload
-- **Target (`qwen4exp`):** `Qwen4-35B-A3B-UD-IQ3_S` (`27.75 GiB` GPU weights + `11.3 GiB` host-resident PLE n-gram tables via `--lazy-mode off`).
+- **Target (`qwen4exp`):** `Qwen4-35B-A3B-UD-IQ3_S` (`~17.5 GiB` GPU weights + `11.3 GiB` host-resident PLE n-gram tables via `--lazy-mode off`).
   - **40 layers:** **30 Gated-DeltaNet (GDN)** recurrent layers + **10 QSA (Query-Sparse Attention)** layers (`indexer_head_size=128`, `indexer_n_head=4`, `head_dim=256`, `2` KV heads, `16` Q heads).
   - **MoE FFN:** 256 routed experts (top-8 active per token) + 1 sigmoid-gated shared expert per layer.
   - **Hyper-Connections (HC):** 4-stream residual highway (`[2048, 4, nt]`) with 80 `hc_down (Q8_0, 8192→260)` + `hc_up (Q6_K, 256→8192)` + `DSV4_HC_PRE` / `DSV4_HC_POST` blocks per pass.
-- **Drafter (`DFlash2-Q6_K-v2`):** 5-layer block-diffusion draft model (`causal=true`, `dflash.target_layers=[20,24,28,32,36]` tapping `attn_mix.cur`, trimmed `98,304`-token LM head, `K=3` → target verification batch `B = 4`).
-- **KV Cache:** `K = q5_0`, `V = q4_0` (`19.36 GiB` @ 64K / `20.02 GiB` @ 128K with `74–104 MiB` GTT, zero spill).
+- **Drafter (`DFlash2-Q6_K-v2` / `v3` + optional zero-copy `ngram-mod`):** 5-layer block-diffusion draft model (`causal=true`, `dflash.target_layers=[20,24,28,32,36]` tapping `attn_mix.cur`, trimmed `98,304`-token LM head, `K=3` → target verification batch `B = 4`). Wave 19 adds zero-copy `ngram-mod,draft-dflash2` chaining (`n-match 12, n-min 3, n-max 3`) and on-policy post-training (`Q6_K-v3`).
+- **KV Cache:** `K = q5_0`, `V = q4_0` (`19.39 GiB` @ 64K / `19.98 GiB` @ 128K with `~136 MiB` GTT, zero spill).
 
-### Per-Cycle Execution Flow (`11.85 / 12.26 / 12.47 ms/step` across `0K / 63.3K / 120K` after Wave 18)
+### Per-Cycle Execution Flow (`11.90 / 12.23 / 12.26 ms/step` across `0K / 63.3K / 120K` after Waves 18–19)
 
 ```mermaid
 flowchart LR
@@ -24,10 +26,10 @@ flowchart LR
   subgraph T["Target Verify Graph (B=4, CHUNK=512, 10.47 ms GPU)"]
     direction TB
     HC1["HC Pre-MLP (80x/step)<br/>hc_down Q8_0 + 1024-thr DPP hc_up Q6_K"] --> MIX
-    MIX["30x GDN (conv_prep + scan + norm_mmq_q8)<br/>10x QSA (kpool + QSAROWS + radix TopK + FA)"] --> MOE
+    MIX["30x GDN (conv_prep + scan + norm_mmq_q8)<br/>10x QSA (indirect NT Q5_0 indexer + compact TopK + GQA8 sparse FA)"] --> MOE
     MOE["40x MoE (256-WG atomic Router+TopK<br/>+ MoE GLU/Down + deferred Red+ShGate+HC_POST)"] --> ARG["LM Head + 2-Stage GPU Argmax<br/>(3.97 MB -> 16 B D2H)"]
   end
-  T --> DFT["DFlash2-Q6_K-v2 (0.98 ms GPU)<br/>KV Update + 5L conv_k2+norm+q8 + TopK Pack"]
+  T --> DFT["DFlash2-Q6_K-v2/v3 (+ zero-copy ngram-mod)<br/>KV Update + 5L conv_k2+norm+q8 + TopK Pack"]
 ```
 
 ### Wave 17 Component Breakdown (Unprofiled, `d=0` `coding`, `K=3`)
@@ -39,7 +41,7 @@ flowchart LR
 | Host / Prep / Inter-Stage Overhead | `~0.30 ms` | — | 32-slot LRU HIP Graph cache (`0` eager, `0` rebuilds), 2-stage GPU argmax, pinned H2D staging |
 | Context Checkpoints (post-prefill) | `5.62 ms` GPU *(off hot path)* | `12` batched *(was `322` D2H)* | `ggml_cuda_batch_copy_kernel` with zero-VRAM `16 MiB` `hipHostMallocMapped` chunked staging |
 
-### Source Map (Qwen4 Waves 11–18)
+### Source Map (Qwen4 Waves 11–19 in [`llama.cpp-rdna3`](https://github.com/coutinhomarco/llama.cpp-rdna3))
 
 | Area | Files |
 |---|---|

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Fetch upstream llama.cpp at the pinned commit, apply the RDNA3 patch and build llama-server for gfx1100.
+# Fetch upstream llama.cpp (e6d624b9a), apply the Qwen3.8 Waves 1-10 RDNA3 patch, and build llama-server for gfx1100.
+# For Qwen4-35B-A3B (Waves 11-19 flagship), use scripts/build-qwen4.sh instead.
 #
-# Usage:  scripts/build.sh [work-dir]          (default work-dir: ./llama.cpp-rdna3)
+# Usage:  scripts/build.sh [work-dir]          (default work-dir: ./llama.cpp-qwen38)
 # Needs:  git, cmake, ninja or make, ROCm/HIP >= 7.x (hipcc in /opt/rocm), network access.
 set -euo pipefail
 
 UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/ggml-org/llama.cpp.git}"
 UPSTREAM_COMMIT="e6d624b9a4b95c6b52f5ca384d70b75581f9821a"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PATCH="$HERE/patches/rdna3-gfx1100-waves1-9-over-upstream-e6d624b9a.patch"
-WORK="${1:-$PWD/llama.cpp-rdna3}"
+PATCH="$HERE/patches/rdna3-gfx1100-waves1-10-over-upstream-e6d624b9a.patch"
+WORK="${1:-$PWD/llama.cpp-qwen38}"
 ROCM="${ROCM_PATH:-/opt/rocm}"
 
 [ -f "$PATCH" ] || { echo "missing $PATCH" >&2; exit 1; }

@@ -1,6 +1,6 @@
 # RX 7900 XT native decode kernel, v2
 
-Run the new kernel from this directory with `./fast-128 --ctx-size 65536` or `./fast-128 --ctx-size 131072`. Both the target and draft use ROCm0. The launcher reads the installed fast-128 settings, including the model paths. The original Vulkan command and the archived v1 HIP runtime are available alongside this build. [Previous release](../rdna3-decode/README.md) · [Verified v1 archive](../rdna3-decode-v1.tar.zst)
+Run the new kernel from this directory with `./fast-128 --ctx-size 65536` or `./fast-128 --ctx-size 131072`. Both the target and draft use ROCm0. The launcher reads the installed fast-128 settings, including the model paths. [Previous release](../rdna3-decode/README.md)
 
 ## Measured answer generation
 
@@ -73,7 +73,7 @@ The five-query IQ4_XS operation alone accounted for 17.9% of the v1 trace. Six c
 
 The v2 trace contained 3,298 Q8 quantization launches. Of these, 409 reused the preceding quantizer's input address, geometry and shape with only matrix-vector work in between. That is a candidate for sharing the quantized activation between consumers. A graph-level implementation would have to prove the tensor is the same value and preserve its lifetime before reusing the result.
 
-The host previously sustained 615 GB/s in a 256 MiB device copy. The dense target weights and output projection occupy 13.44 GB and its 128K key/value allocation occupies 2.68 GB. Dividing 615 by their sum gives about 38 full target passes per second before other work. DFlash can emit multiple output tokens per target pass, so the end-to-end decode rate depends on acceptance. [Earlier bandwidth measurements](../fast-128-results.md)
+The host previously sustained 615 GB/s in a 256 MiB device copy. The dense target weights and output projection occupy 13.44 GB and its 128K key/value allocation occupies 2.68 GB. Dividing 615 by their sum gives about 38 full target passes per second before other work. DFlash can emit multiple output tokens per target pass, so the end-to-end decode rate depends on acceptance. [Earlier bandwidth measurements](../vulkan-fast-128/fast-128-results.md)
 
 Weight reads also remain a substantial cost. A practical next experiment is a one-time, GPU-oriented packing layout for IQ4_XS weights, measured against the cost of its padding at 128K. The six tests above changed computation while keeping the existing GGUF layout.
 

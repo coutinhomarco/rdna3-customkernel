@@ -19,19 +19,21 @@ Always run A/B comparisons from the **same binary** with `GGML_RDNA3_*` flags to
 
 ## 2. Model-Specific Benchmark Suites
 
-### A. Qwen4-35B-A3B + DFlash2 (`Waves 11–17`)
+### A. Qwen4-35B-A3B + DFlash2 (`Waves 11–19`)
 
-- **Configuration:** `Qwen4-35B-A3B-UD-IQ3_S` + `Qwen4-35B-A3B-DFlash2-Q6_K-v2`, `-fa on -ctk q5_0 -ctv q4_0 -ub 512 --lazy-mode off --cache-ram 0 --spec-type draft-dflash2 --spec-draft-n-max 3`, `GGML_CUDA_GRAPH_CHUNK_SIZE=512`.
+- **Source & Build:** Pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` / `v19-rdna3`), built via [`scripts/build-qwen4.sh`](../scripts/build-qwen4.sh) (`SPEC_TIMING=1` enables `SPEC_TIMING_FILE`).
+- **Configuration:** `Qwen4-35B-A3B-UD-IQ3_S` + `DFlash2-Q6_K-v2` (Wave 18) or `DFlash2-Q6_K-v3` (Wave 19), `-fa on -ctk q5_0 -ctv q4_0 -ub 512 --lazy-mode off --cache-ram 0 --spec-type draft-dflash2 --spec-draft-n-max 3` (or `--ngram` for zero-copy `ngram-mod,draft-dflash2`), `GGML_CUDA_GRAPH_CHUNK_SIZE=512`.
 - **Two-tier verification harness:**
   - **Tier 1 + Tier 2 A/B & Checkpoint Parity** ([`outputs/wave17-ws1-ws4-fusions/tools/verify_ws1_ws2.py`](../outputs/wave17-ws1-ws4-fusions/tools/verify_ws1_ws2.py)): runs `roctracer` HCC ops trace (dispatch counts, sync D2H count, H2D handoffs) + unprofiled 3-request run (Request 1: prefill + checkpoint save; Request 2: shared-prefix checkpoint restore; Request 3: 320-token coding with `SPEC_TIMING_FILE`). Reference Wave 17 0-ULP SHA-256 triplet: `f6dffd599ae97396 / c64a0bc871d6fe64 / 331d066338173728`.
   - **VGPR / LDS / Spill Audit** ([`outputs/wave16-kernel-fusion-dispatch-reduction/tools/w16_verify.py`](../outputs/wave16-kernel-fusion-dispatch-reduction/tools/w16_verify.py)): audits `.vgpr_count`, `.sgpr_count`, `.group_segment_fixed_size`, and `.private_segment_fixed_size` across `libggml-hip.so`.
-  - **Full 0K / 63.3K / 120K Suite** ([`outputs/wave17-ws1-ws4-fusions/tools/run_w17_full.sh`](../outputs/wave17-ws1-ws4-fusions/tools/run_w17_full.sh)):
+  - **Full 0K / 63.3K / 120K Suite & Held-Out Agent Replay** ([`outputs/wave18-qsa-long-context/tools/run_w18_full.sh`](../outputs/wave18-qsa-long-context/tools/run_w18_full.sh), [`outputs/wave19-dflash2-posttraining/tools/bench_agent_replay.py`](../outputs/wave19-dflash2-posttraining/tools/bench_agent_replay.py)):
 
-| Suite | Context Window | Cached Depth | Workloads (`n_predict=256`, greedy) | Wave 17 Reference |
-|---|---:|---:|---|---|
-| `w17_short_k3` | `65,536` | `0` | 5 workloads: `coding`, `reasoning`, `tool_call`, `edit_copy`, `pt_br` | `254.45 t/s` core avg · `241.14 t/s` 5-wkl avg · `294.85 t/s` reasoning |
-| `w17_60k_k3` | `65,536` | `63,313` | 3 core workloads: `coding`, `reasoning`, `tool_call` | `187.49 t/s` avg (`15.42 ms/step`) · `3,019 t/s` prefill · `19,433 / 104 MiB` |
-| `w17_120k_k3` | `131,072` | `120,049` | 3 core workloads: `coding`, `reasoning`, `tool_call` | `171.10 t/s` avg (`16.71 ms/step`) · `2,864 t/s` prefill · `20,018 / 80 MiB` |
+| Suite | Context Window | Cached Depth | Workloads (`n_predict=256`, greedy) | Wave 18 (`Q6_K-v2`) | Wave 19 (`Q6_K-v3`) |
+|---|---:|---:|---|---|---|
+| `short_k3` | `65,536` | `0` | 5 workloads (`coding`, `reasoning`, `tool_call`, `edit_copy`, `pt_br`) | `257.4 t/s` core avg · `300.0` reason | `216.5` coding · `196.9` pt-br |
+| `60k_k3` | `65,536` | `63,313` | 3 core workloads (`coding`, `reasoning`, `tool_call`) | `245.4 t/s` (`12.26 ms/step`) | **`248.0 t/s`** (`12.23 ms/step`, `3,039 t/s` prefill, `19.39 GiB` / `136 MiB`) |
+| `120k_k3` | `131,072` | `120,049` | 3 core workloads (`coding`, `reasoning`, `tool_call`) | `218.1 t/s` (`12.47 ms/step`) | **`234.8 t/s`** (`12.26 ms/step`, peak `242.0`, `251.1` tool+ngram, `19.98 GiB` / `136 MiB`) |
+| `agent_replay` | `65,536` | `1–40K` | 12 unseen real coding-agent transcripts | `204.9 t/s` (`AL 2.57`) | **`221.2 t/s`** (`AL 2.74`, `10/12` wins) |
 
 ### B. Qwen3.8-27B + DFlash2 (`Phase 0 & Waves 1–10`)
 

@@ -8,7 +8,7 @@ All optimizations are opt-in via `GGML_RDNA3_*` environment variables, audited f
 
 ## Headline Results
 
-![Complete RX 7900 XT Optimization Journey from Stock ROCm/HIP through Wave 18](docs/full_journey_from_stock_hip.png)
+![Complete RX 7900 XT Optimization Journey from Stock ROCm/HIP through Wave 19](docs/full_journey_from_stock_hip.png)
 
 Measured on an **AMD Radeon RX 7900 XT** (20 GB GDDR6, 84 CUs / 42 WGPs, Wave32, 756.9 GB/s measured shader read roof) running Linux + **ROCm/HIP 7.x** with **HIP Graphs enabled**, `K=q5_0 / V=q4_0` KV cache, and greedy decoding (`temp=0, top_k=1`).
 
@@ -80,37 +80,37 @@ Every accepted patch in this repository satisfies four gates before commit:
 
 **Requirements:** AMD Radeon RX 7900 XT / XTX (`gfx1100`), Linux, **ROCm/HIP 7.x** (`/opt/rocm`), CMake, Git, `jemalloc` (recommended), and GGUF weights for your target + draft models.
 
-### Option A: Qwen4-35B-A3B + DFlash2 (Waves 11–19 — Recommended Fork)
+### Option A: Qwen4-35B-A3B + DFlash2 (Waves 11–19 — Recommended)
 
-Clone the pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` branch / `v19-rdna3` tag — contains all 43 verified commits from Waves 1–19; incremental patches also archived in [wave14](outputs/wave14-v2-framework/README.md) → [wave19](outputs/wave19-dflash2-posttraining/README.md)):
+Builds from the pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` branch / `v19-rdna3` tag — contains all 43 verified commits from Waves 1–19; incremental patches are also archived in [wave14](outputs/wave14-v2-framework/README.md) → [wave19](outputs/wave19-dflash2-posttraining/README.md)):
 
 ```bash
-# 1. Clone and build llama-server for RDNA3 (gfx1100)
-git clone -b rdna3-opt https://github.com/coutinhomarco/llama.cpp-rdna3.git
-cd llama.cpp-rdna3
-cmake -B build \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DGGML_HIP=ON \
-  -DGGML_HIP_GRAPHS=ON \
-  -DGPU_TARGETS=gfx1100 \
-  -DGGML_CUDA_FA_QUANTS="f16-f16;q4_0-q4_0;q5_0-q4_0;q5_1-q4_0;q8_0-q8_0;bf16-bf16;f8_e4m3-f8_e4m3"
-cmake --build build --target llama-server -j$(nproc)
+git clone https://github.com/coutinhomarco/rdna3-customkernel.git && cd rdna3-customkernel
 
-# 2. Serve with all Wave 15–19 flags enabled (defaults to 64K, K=3 DFlash2-Q6_K-v3):
-outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64 --64k      # or --128k / --ngram / --v2 / --vision-gpu
+# 1. Clone coutinhomarco/llama.cpp-rdna3 (rdna3-opt) and build llama-server for gfx1100
+scripts/build-qwen4.sh
+
+# 2. Serve with all Wave 12–19 RDNA3 flags enabled (64K interactive coding with ngram + probabilistic draft):
+MODEL=/path/to/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf \
+DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v2.gguf \
+scripts/run-qwen4.sh --64k --ngram --probabilistic
+# Other presets: --128k | --parallel (2-slot multi-agent on 20 GB) | --mtp (no draft file) | --greedy
+
+# 3. Verify decode throughput, draft acceptance, and greedy SHA-256 (launch server with --greedy)
+python3 scripts/quick-bench.py
 ```
+
+> **Note on `DFlash2-Q6_K-v2` vs `v3`:** Start with `DFlash2-Q6_K-v2` converted from `RadixArk/Qwen4-35B-A3B-Dflash2` via [`reconvert_dflash2.py`](outputs/wave16-kernel-fusion-dispatch-reduction/tools/reconvert_dflash2.py) (`257 / 245 / 218 t/s`), or reproduce `DFlash2-Q6_K-v3` locally (`248 / 235 t/s`, `+16.3 t/s` on coding agents) using [`outputs/wave19-dflash2-posttraining/`](outputs/wave19-dflash2-posttraining/README.md). No draft file? Pass `--mtp` to use the built-in MTP head. See **[docs/SERVING_GUIDE.md](docs/SERVING_GUIDE.md)** for RX 7900 XT (20 GB) vs XTX (24 GB) sizing and multi-agent serving.
 
 ### Option B: Qwen3.8-27B (Waves 1–10 Consolidated Patch)
 
 ```bash
-git clone https://github.com/coutinhomarco/rdna3-customkernel && cd rdna3-customkernel
-
-# 1. Clone upstream llama.cpp (e6d624b9a), apply consolidated patch, and build for gfx1100
-scripts/build.sh    # applies Waves 1–9; use patches/rdna3-gfx1100-waves1-10-over-upstream-e6d624b9a.patch for Wave 10
+# 1. Clone upstream llama.cpp (e6d624b9a), apply Waves 1–10 patch, and build for gfx1100
+scripts/build.sh
 
 # 2. Serve (64K or 128K; set EXACT=1 for strict 0-ULP parity)
-MODEL=/path/Qwen3.8-27B-UD-IQ4_XS.gguf \
-DRAFT=/path/Qwen3.8-27B-DFlash2-Q4_K_M.gguf \
+MODEL=/path/to/Qwen3.8-27B-UD-IQ4_XS.gguf \
+DRAFT=/path/to/Qwen3.8-27B-DFlash2-Q4_K_M.gguf \
 scripts/run-server.sh 128k
 
 # 3. Verify decode throughput, acceptance rate, and greedy SHA-256
@@ -126,18 +126,20 @@ Omit `GGML_RDNA3_*` flags at any time to fall back to stock `llama.cpp` behavior
 ```text
 rdna3-customkernel/
 ├── docs/
-│   ├── full_journey_from_stock_hip.png   # Complete Stock HIP → Wave 18 benchmark overview
+│   ├── full_journey_from_stock_hip.png   # Complete Stock HIP → Wave 19 benchmark overview
+│   ├── SERVING_GUIDE.md                  # Practical setup, RX 7900 XT/XTX sizing & multi-agent serving
 │   ├── ARCHITECTURE.md                   # Kernel design & HIP Graph integration
-│   ├── OPTIMIZATION_HISTORY.md           # Chronological index of Waves 0–18
+│   ├── OPTIMIZATION_HISTORY.md           # Chronological index of Waves 0–19
 │   ├── RDNA3_LESSONS.md                  # Hardware findings, compiler quirks & rejected ideas
 │   ├── ENV_FLAGS.md                      # Complete GGML_RDNA3_* environment flag reference
 │   ├── BENCHMARKING.md                   # Measurement protocol & hardware setup
 │   └── TROUBLESHOOTING.md                # Common ROCm/HIP build and runtime issues
-├── patches/                              # Consolidated patches over upstream e6d624b9a (Waves 1–10)
-├── scripts/                              # build.sh · run-server.sh · quick-bench.py
+├── patches/                              # Qwen3.8 Waves 1–10 patch (Qwen4 Waves 1–19 live in llama.cpp-rdna3)
+├── scripts/                              # build-qwen4.sh · run-qwen4.sh · build.sh · run-server.sh · quick-bench.py
 ├── skills/                               # Hardware-aware local LLM GPU optimization skill framework
 └── outputs/                              # Per-wave patches, raw JSON benchmarks, traces & tools
     ├── INDEX.md                          # Full directory index of all experiments
+    ├── wave19-dflash2-posttraining/      # Wave 19 (WS-19A–D): zero-copy ngram-mod + DFlash2-Q6_K-v3 (248.0 / 234.8 t/s, 221.2 agent)
     ├── wave18-qsa-long-context/          # Wave 18 (WS-18C/D/B+A): QSA long-context knee eliminated (257.4 / 245.4 / 218.1 t/s)
     ├── wave17-ws1-ws4-fusions/           # Wave 17 (WS-1..WS-4): 1,058 ops/cyc, 11.87 ms, 254.5 / 187.5 / 171.1 t/s
     ├── wave16-kernel-fusion-dispatch-reduction/  # Wave 16 (4A–4F) + DFlash2 Tap/v2 fix

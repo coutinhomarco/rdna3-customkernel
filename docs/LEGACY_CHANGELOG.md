@@ -46,7 +46,7 @@ tar --zstd -xf rdna3-context-tuned.tar.zst -C /tmp/rdna-context-runtime
 /tmp/rdna-context-runtime/rdna3-context-tuned/fast-128 --ctx-size 131072
 ```
 
-Use `65536` for the 64K window. [Combined source and reproduction](../outputs/context-tuned/README.md#reproduce) · [v3.1 results and package](../outputs/rdna3-decode-v3.1/README.md) · [Original fast-128 profile](../outputs/fast-128-results.md)
+Use `65536` for the 64K window. [Combined source and reproduction](../outputs/context-tuned/README.md#reproduce) · [v3.1 results and package](../outputs/rdna3-decode-v3.1/README.md) · [Original fast-128 profile](../outputs/vulkan-fast-128/fast-128-results.md)
 
 The [v3.2 decode-only option](../outputs/rdna3-decode-v3.2/qualification.md) keeps the original 256-token prompt processing path and combines the exact feed-forward and activation-packing kernels.
 
