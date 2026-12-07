@@ -1,0 +1,28 @@
+{
+  "label": "w20a_bf16_small",
+  "n_max": 3,
+  "tps_a": 186.19,
+  "tps_b": 214.62,
+  "draft_acc": 195,
+  "draft_n": 372,
+  "shas": [
+    "f6dffd599ae97396",
+    "c64a0bc871d6fe64",
+    "1e18c0b09e027b08",
+    "17f9d5e03baf88ca"
+  ],
+  "vram_mib": 18978.8,
+  "gtt_mib": 64.2,
+  "trace": {
+    "n_cycles": 123,
+    "step_med_ms": 11.809,
+    "step_p95_ms": 12.595,
+    "tgt_gpu_med_ms": 10.394,
+    "tgt_gpu_p95_ms": 10.549,
+    "dft_kv_med_ms": 0.121,
+    "dft_fwd_med_ms": 0.974,
+    "tgt_inp_med_ms": 0.009,
+    "tgt_upd": 0,
+    "eager_total": 0
+  }
+}

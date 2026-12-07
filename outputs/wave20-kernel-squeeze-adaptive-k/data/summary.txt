@@ -1,0 +1,12 @@
+w20b_0k_k3     (  11s) core=252.13 all=244.12 step=11.60ms tgt=10.21ms dft=0.98ms upd=1 eager=0 vram=19390.1 gtt=62.0 | coding=219.4(AL=2.59) | reasoning=294.1(AL=3.46) | tool_call=242.9(AL=2.84) | edit_copy=265.8(AL=3.20) | pt_br=198.4(AL=2.33)
+w20b_0k_k4     (  13s) core=274.70 all=263.67 step=12.43ms tgt=10.98ms dft=1.03ms upd=1 eager=0 vram=19407.6 gtt=62.0 | coding=245.9(AL=3.12) | reasoning=317.0(AL=4.00) | tool_call=261.2(AL=3.28) | edit_copy=335.9(AL=4.34) | pt_br=158.4(AL=1.98)
+w20b_0k_k5     (  10s) core=273.10 all=256.17 step=13.38ms tgt=11.87ms dft=1.07ms upd=1 eager=0 vram=19410.1 gtt=62.0 | coding=248.3(AL=3.37) | reasoning=331.9(AL=4.49) | tool_call=239.1(AL=3.20) | edit_copy=285.4(AL=3.94) | pt_br=176.1(AL=2.37)
+w20b_63k_k3    (  29s) core=236.28 all=236.28 step=12.01ms tgt=10.55ms dft=1.01ms upd=2 eager=0 vram=19465.5 gtt=70.0 | coding=203.7(AL=2.49) | reasoning=259.5(AL=3.16) | tool_call=245.6(AL=2.98)
+w20b_63k_k4    (  29s) core=249.82 all=249.82 step=12.94ms tgt=11.42ms dft=1.08ms upd=3 eager=1 vram=19484.3 gtt=70.0 | coding=227.3(AL=2.98) | reasoning=278.3(AL=3.66) | tool_call=243.8(AL=3.20)
+w20b_63k_k5    (  32s) core=272.77 all=272.77 step=14.07ms tgt=12.48ms dft=1.12ms upd=2 eager=1 vram=19484.6 gtt=70.0 | coding=205.1(AL=2.91) | reasoning=372.8(AL=5.33) | tool_call=240.3(AL=3.41)
+w20b_120k_k3   (  50s) core=234.56 all=234.56 step=12.18ms tgt=10.65ms dft=1.01ms upd=0 eager=0 vram=20051.6 gtt=70.0 | coding=216.2(AL=2.64) | reasoning=257.1(AL=3.12) | tool_call=230.3(AL=2.81)
+w20b_120k_k4   (  51s) core=251.99 all=251.99 step=13.15ms tgt=11.63ms dft=1.08ms upd=0 eager=0 vram=20066.2 gtt=70.0 | coding=218.1(AL=2.91) | reasoning=283.2(AL=3.71) | tool_call=254.6(AL=3.37)
+w20b_120k_k5   (  51s) core=232.82 all=232.82 step=14.23ms tgt=12.63ms dft=1.12ms upd=0 eager=1 vram=20068.5 gtt=72.0 | coding=200.4(AL=2.88) | reasoning=256.6(AL=3.66) | tool_call=241.6(AL=3.46)
+w20b_agent12_k3 avg_tps=229.53 avg_AL=2.745 step=11.75ms tgt=10.37ms dft=0.98ms upd=1 eager=0
+w20b_agent12_k4 avg_tps=235.10 avg_AL=3.034 step=12.73ms tgt=11.26ms dft=1.03ms upd=2 eager=0
+w20b_agent12_k5 avg_tps=232.60 avg_AL=3.234 step=13.73ms tgt=12.16ms dft=1.08ms upd=2 eager=0
