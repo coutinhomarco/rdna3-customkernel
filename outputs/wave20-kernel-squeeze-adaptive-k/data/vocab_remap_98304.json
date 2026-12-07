@@ -1,0 +1,31 @@
+{
+  "trim_n": 98304,
+  "n_vocab": 248320,
+  "true_latin_total": 140543,
+  "pt_promoted": 2708,
+  "ids_below_98304": 94251,
+  "ids_promoted_ge_98304": 4053,
+  "val_oov": {
+    "coding": {
+      "val_tokens": 25967,
+      "raw_oov_pct": 0.3697,
+      "lut_oov_pct": 0.0154
+    },
+    "tool_call": {
+      "val_tokens": 15133,
+      "raw_oov_pct": 1.2952,
+      "lut_oov_pct": 0.0066
+    },
+    "reasoning": {
+      "val_tokens": 2812,
+      "raw_oov_pct": 0.7112,
+      "lut_oov_pct": 0.0711
+    },
+    "pt_br": {
+      "val_tokens": 2172,
+      "raw_oov_pct": 2.3481,
+      "lut_oov_pct": 0.5525
+    }
+  },
+  "out_bin": "/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/vocab_remap_98304.bin"
+}

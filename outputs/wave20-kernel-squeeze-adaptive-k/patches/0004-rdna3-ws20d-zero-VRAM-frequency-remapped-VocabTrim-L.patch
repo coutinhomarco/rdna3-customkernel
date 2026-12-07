@@ -1,0 +1,219 @@
+From df38d98109bf007e1e96e97623e662413192821d Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Mon, 7 Dec 2026 15:41:09 -0300
+Subject: [PATCH] rdna3(ws20d): zero-VRAM frequency-remapped VocabTrim LUT for
+ DFlash2 Q6_K lm_head and selector
+
+---
+ ggml/src/ggml-cuda/fusion.cu | 59 ++++++++++++++++++++++++++++--
+ ggml/src/ggml-cuda/mmvq.cu   | 69 ++++++++++++++++++++++++++++++++++++
+ src/models/dflash.cpp        |  1 +
+ 3 files changed, 126 insertions(+), 3 deletions(-)
+
+diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
+index 8b7bd4ce0..d61f4c1e9 100644
+--- a/ggml/src/ggml-cuda/fusion.cu
++++ b/ggml/src/ggml-cuda/fusion.cu
+@@ -3607,6 +3607,54 @@ static __device__ __forceinline__ void rdna3_dequant_q6k_lane64(
+     v3 = d * (float) sc[6] * (float) ((int8_t) ((ql[32]  >> 4) | (((qh >> 6) & 3) << 4)) - 32);
+ }
+ 
++const int32_t * rdna3_get_dflash2_vocab_lut(int64_t expected_len) {
++    struct lut_cache_t {
++        const int32_t * d_ptr = nullptr;
++        int64_t         len   = 0;
++        bool            init  = false;
++    };
++    static lut_cache_t cache;
++    if (!cache.init) {
++        cache.init = true;
++        const char * path = std::getenv("GGML_RDNA3_DFLASH2_VOCAB_LUT");
++        if (path && path[0] != '\0') {
++            FILE * f = std::fopen(path, "rb");
++            if (f) {
++                std::fseek(f, 0, SEEK_END);
++                const long fsz = std::ftell(f);
++                std::fseek(f, 0, SEEK_SET);
++                if (fsz > 0 && (fsz % (long) sizeof(int32_t)) == 0) {
++                    const int64_t n = (int64_t) (fsz / (long) sizeof(int32_t));
++                    std::vector<int32_t> h_lut((size_t) n);
++                    if (std::fread(h_lut.data(), sizeof(int32_t), (size_t) n, f) == (size_t) n) {
++                        bool ok = true;
++                        for (int64_t i = 0; i < n; ++i) {
++                            if (h_lut[i] < 0 || h_lut[i] >= 262144) {
++                                ok = false;
++                                break;
++                            }
++                        }
++                        if (ok) {
++                            int32_t * d_buf = nullptr;
++                            if (cudaMalloc(&d_buf, (size_t) n * sizeof(int32_t)) == cudaSuccess &&
++                                cudaMemcpy(d_buf, h_lut.data(), (size_t) n * sizeof(int32_t), cudaMemcpyHostToDevice) == cudaSuccess) {
++                                cache.d_ptr = d_buf;
++                                cache.len   = n;
++                                GGML_LOG_INFO("[WS-20D] Loaded frequency-remapped DFlash2 VocabTrim LUT: %s (%lld ids, %.2f KiB)\n",
++                                        path, (long long) n, (double) fsz / 1024.0);
++                            } else if (d_buf) {
++                                (void) cudaFree(d_buf);
++                            }
++                        }
++                    }
++                }
++                std::fclose(f);
++            }
++        }
++    }
++    return (cache.d_ptr && cache.len == expected_len) ? cache.d_ptr : nullptr;
++}
++
+ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+         const int32_t    * __restrict__ candidates,   // [16, n_scored]
+         const float      * __restrict__ logits,       // [vocab, n_scored], stride vocab_stride
+@@ -3614,6 +3662,7 @@ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+         const int32_t    * __restrict__ anchor_ptr,   // [>=1], anchor_ptr[0] = anchor token id
+         const block_q6_K * __restrict__ next_w,       // [vocab] (1 block_q6_K per 256-dim row)
+         const block_q6_K * __restrict__ prev_w,       // [vocab] (1 block_q6_K per 256-dim row)
++        const int32_t    * __restrict__ vocab_lut,    // optional [vocab_trim] -> target vocab id
+         float            * __restrict__ out,          // [n_embd, block_size]
+         const int64_t vocab_stride,
+         const int64_t gate_stride,
+@@ -3636,8 +3685,9 @@ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+     }
+ 
+     const int scored_idx = p - pos_offset;
+-    const int32_t succ_id = candidates[scored_idx * 16 + j];
+-    const float   unary   = logits[(int64_t) scored_idx * vocab_stride + succ_id];
++    const int32_t succ_idx = candidates[scored_idx * 16 + j];
++    const float   unary    = logits[(int64_t) scored_idx * vocab_stride + succ_idx];
++    const int32_t succ_id  = vocab_lut ? vocab_lut[succ_idx] : succ_idx;
+ 
+     const int ip = wave;
+     const int il = lane;
+@@ -3670,7 +3720,8 @@ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+     } else {
+         const int prev_scored = (p - 1) - pos_offset;
+         for (int i = 0; i < 16; ++i) {
+-            const int32_t pred_id = candidates[prev_scored * 16 + i];
++            const int32_t pred_idx = candidates[prev_scored * 16 + i];
++            const int32_t pred_id  = vocab_lut ? vocab_lut[pred_idx] : pred_idx;
+             float p0, p1, p2, p3;
+             rdna3_dequant_q6k_lane64(prev_w + pred_id, tid, p0, p1, p2, p3);
+             float acc = s0 * (p0 * g0) + s1 * (p1 * g1) + s2 * (p2 * g2) + s3 * (p3 * g3);
+@@ -3814,6 +3865,7 @@ static int ggml_cuda_try_fuse_dflash2_selector_tail(ggml_backend_cuda_context *
+         return 0;
+     }
+ 
++    const int32_t * vocab_lut = rdna3_get_dflash2_vocab_lut(logits_n->ne[0]);
+     rdna3_dflash2_post_topk_pack_q6k<<<dim3(16, (uint32_t) block_size), 64, 0, cuda_ctx->stream()>>>(
+         static_cast<const int32_t *>(cand_n->data),
+         static_cast<const float *>(logits_n->data),
+@@ -3821,6 +3873,7 @@ static int ggml_cuda_try_fuse_dflash2_selector_tail(ggml_backend_cuda_context *
+         static_cast<const int32_t *>(anchor_src->data),
+         static_cast<const block_q6_K *>(next_w->data),
+         static_cast<const block_q6_K *>(prev_w->data),
++        vocab_lut,
+         static_cast<float *>(lattice->data),
+         logits_n->nb[1] / sizeof(float),
+         gate_n->nb[1] / sizeof(float),
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index 141918094..f49eebbbd 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1974,6 +1974,51 @@ static void mul_mat_vec_q_switch_ncols_dst(
+             GGML_ABORT("fatal error");
+     }
+ }
++#if defined(GGML_USE_HIP)
++// WS-20D: Frequency-remapped Q6_K lm_head MMVQ via device-resident int32 vocab LUT (0 extra lm_head VRAM).
++const int32_t * rdna3_get_dflash2_vocab_lut(int64_t expected_len);
++template <int ncols_dst>
++static __global__ __launch_bounds__(64, 4) void rdna3_mmvq_q6k_vocab_lut(
++        const void       * __restrict__ vx,
++        const block_q8_1 * __restrict__ y,
++        const int32_t    * __restrict__ vocab_lut,
++        float            * __restrict__ dst,
++        const int blocks_per_row_x,
++        const int stride_row_x,
++        const int stride_col_y,
++        const int stride_col_dst) {
++    const int out_row = (int) blockIdx.x;
++    const int src_row = vocab_lut[out_row];
++    const int lane    = (int) threadIdx.x; // 0..31
++    const int wave    = (int) threadIdx.y; // 0..1
++    const int tid     = 32 * wave + lane;  // 0..63
++    constexpr int qi_per_vdr      = QI6_K / VDR_Q6_K_Q8_1_MMVQ; // 32 / 2 = 16
++    constexpr int blocks_per_iter = 64 / qi_per_vdr;             // 4
++    const int kqs     = VDR_Q6_K_Q8_1_MMVQ * (tid % qi_per_vdr);
++
++    float tmp[ncols_dst][1] = {{0.0f}};
++    const int kbx_offset = src_row * stride_row_x;
++
++    for (int kbx = tid / qi_per_vdr; kbx < blocks_per_row_x; kbx += blocks_per_iter) {
++        const int kby = kbx * (QK_K / QK8_1);
++        vec_dot_q6_K_q8_1_batched<ncols_dst, 1>(vx, y, kby, stride_col_y, kbx_offset + kbx, kqs, 0, tmp);
++    }
++
++    __shared__ float s_buf[ncols_dst][2];
++#pragma unroll
++    for (int c = 0; c < ncols_dst; ++c) {
++        const float wsum = warp_reduce_sum<32>(tmp[c][0]);
++        if (lane == 0) {
++            s_buf[c][wave] = wsum;
++        }
++    }
++    __syncthreads();
++    if (wave == 0 && lane < ncols_dst) {
++        dst[(int64_t) lane * stride_col_dst + out_row] = s_buf[lane][0] + s_buf[lane][1];
++    }
++}
++#endif
++
+ static void mul_mat_vec_q_switch_type(
+         const void * vx, const ggml_type type_x, const void * vy, const int32_t * ids, const ggml_cuda_mm_fusion_args_device fusion, float * dst,
+         const int ncols_x, const int nrows_x, const int ncols_dst,
+@@ -2369,6 +2414,30 @@ void ggml_cuda_mul_mat_vec_q(
+     }
+ #endif
+ 
++#ifdef GGML_USE_HIP
++    if (src0->type == GGML_TYPE_Q6_K && !ids &&
++        (!fusion || (!fusion->gate && !fusion->x_bias && !fusion->gate_bias && !fusion->x_scale && !fusion->gate_scale && fusion->dst_scale == 1.0f)) &&
++        ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 &&
++        ncols_dst >= 1 && ncols_dst <= 6 &&
++        strcmp(src0->name, "dflash2_vocab_trim_w") == 0) {
++        if (const int32_t * vocab_lut = rdna3_get_dflash2_vocab_lut(ne01)) {
++            const int blocks_per_row_x = (int) (ne00 / QK_K);
++            const dim3 grid((uint32_t) ne01, 1, 1);
++            const dim3 block(32, 2, 1);
++            const block_q8_1 * y_ptr = reinterpret_cast<const block_q8_1 *>(src1_q8_1_ptr);
++            switch (ncols_dst) {
++                case 1: rdna3_mmvq_q6k_vocab_lut<1><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++                case 2: rdna3_mmvq_q6k_vocab_lut<2><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++                case 3: rdna3_mmvq_q6k_vocab_lut<3><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++                case 4: rdna3_mmvq_q6k_vocab_lut<4><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++                case 5: rdna3_mmvq_q6k_vocab_lut<5><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++                case 6: rdna3_mmvq_q6k_vocab_lut<6><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++                default: break;
++            }
++        }
++    }
++#endif
++
+     mul_mat_vec_q_switch_type(
+         src0->data, src0->type, src1_q8_1_ptr, ids_d, fusion_local, dst_d, ne00,
+         ne01,              ncols_dst,     s01, stride_col_y,     stride_col_dst,
+diff --git a/src/models/dflash.cpp b/src/models/dflash.cpp
+index 2c1df6a79..346382935 100644
+--- a/src/models/dflash.cpp
++++ b/src/models/dflash.cpp
+@@ -564,6 +564,7 @@ ggml_tensor * llama_model_dflash::graph_base::build_logits(ggml_tensor * cur) {
+     }();
+     if (vocab_trim > 0 && vocab_trim < output->ne[1] && n_outputs == 0 && !model.d2t && model.dflash_selector_hidden) {
+         output = ggml_view_2d(ctx0, output, output->ne[0], vocab_trim, output->nb[1], 0);
++        ggml_set_name(output, "dflash2_vocab_trim_w");
+     }
+     cur = build_lora_mm(output, cur);
+ 
+-- 
+2.56.1
+

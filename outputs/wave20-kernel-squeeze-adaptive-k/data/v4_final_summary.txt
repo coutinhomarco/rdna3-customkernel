@@ -1,0 +1,10 @@
+v4_0k_k3        ( 21s) core=257.79 all=241.33 step=11.58ms tgt=10.18ms dft=0.97ms upd=1 eager=0 vram=19396.1 gtt=56.0 | coding=219.8(AL=2.59,d=2.96) | reasoning=295.4(AL=3.46,d=2.96) | tool_call=258.2(AL=3.01,d=2.96) | edit_copy=257.5(AL=3.08,d=2.95) | pt_br=175.8(AL=2.06,d=2.94)
+v4_0k_ak        ( 11s) core=292.37 all=283.21 step=10.98ms tgt= 9.52ms dft=1.07ms upd=1 eager=0 vram=19438.1 gtt=56.0 | coding=261.4(AL=3.20,d=3.09) | reasoning=344.7(AL=4.41,d=4.02) | tool_call=270.9(AL=3.24,d=3.04) | edit_copy=312.3(AL=3.94,d=3.43) | pt_br=226.7(AL=2.64,d=2.59)
+v4_0k_ak_lut    ( 28s) core=293.39 all=278.93 step=10.97ms tgt= 9.46ms dft=1.07ms upd=1 eager=0 vram=19440.1 gtt=68.0 | coding=263.1(AL=3.20,d=3.09) | reasoning=341.1(AL=4.41,d=4.02) | tool_call=275.9(AL=3.28,d=3.05) | edit_copy=313.5(AL=3.94,d=3.43) | pt_br=200.9(AL=2.29,d=2.38)
+v4_63k_ak       ( 41s) core=248.85 all=248.85 step=12.53ms tgt=10.54ms dft=1.12ms upd=8 eager=1 vram=19531.8 gtt=64.0 | coding=214.3(AL=2.72,d=2.77) | reasoning=268.1(AL=3.46,d=3.26) | tool_call=264.1(AL=3.41,d=3.16)
+v4_63k_ak_lut   ( 36s) core=256.49 all=256.49 step=12.18ms tgt=10.55ms dft=1.12ms upd=9 eager=2 vram=19532.3 gtt=64.0 | coding=223.7(AL=2.84,d=2.69) | reasoning=282.1(AL=3.71,d=3.38) | tool_call=263.6(AL=3.41,d=3.13)
+v4_120k_ak      ( 50s) core=259.72 all=259.72 step=12.17ms tgt=10.57ms dft=1.12ms upd=0 eager=0 vram=20143.3 gtt=64.0 | coding=216.2(AL=2.69,d=2.77) | reasoning=297.5(AL=3.88,d=3.58) | tool_call=265.5(AL=3.32,d=3.12)
+v4_120k_ak_lut  ( 52s) core=265.40 all=265.40 step=12.18ms tgt=10.58ms dft=1.12ms upd=0 eager=0 vram=20202.7 gtt=76.0 | coding=218.9(AL=2.72,d=2.85) | reasoning=307.0(AL=3.94,d=3.57) | tool_call=270.3(AL=3.41,d=3.12)
+v4_agent12_k3      avg_tps=225.12 avg_AL=2.701 avg_d=2.92 step=11.70ms tgt=10.33ms dft=0.98ms upd=1 eager=0
+v4_agent12_ak      avg_tps=232.13 avg_AL=2.941 avg_d=2.88 step=13.68ms tgt=12.07ms dft=1.07ms upd=8 eager=0
+v4_agent12_ak_lut  avg_tps=240.43 avg_AL=3.059 avg_d=2.88 step=13.69ms tgt=12.05ms dft=1.07ms upd=7 eager=1
