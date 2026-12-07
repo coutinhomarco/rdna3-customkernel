@@ -69,7 +69,25 @@
 
 ---
 
+## Head-to-Head: Updated Official Qwen4 MTP Head (`graft_mtp`) vs Wave 20 `DFlash2`
+
+Patched `blk.40.*` (`486.79 MB`, `Q4_K`) in-place inside `Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf` (`63ad2e3c → f90fbe8b`, 100% pre/post SHA-256 verified) and ran unprofiled `--spec-type draft-mtp` (`K = 2, 3, 4`) on the exact same Wave 20 target binary:
+
+| Benchmark | Old MTP (`K=3`) | **Updated Official MTP (Best `K`)** | **Wave 20 `DFlash2` (AK + LUT)** | `DFlash2` Advantage |
+|---|---:|---:|---:|---:|
+| **`0K` core avg** | `184.36` (`AL 2.25–2.98`) | **`238.37 t/s`** (`K=4`, `dft 3.34ms`, `AL 3.12–4.20`) | **`293.39 t/s`** (`dft 1.07ms`, `v4`) | **`+55.0 t/s` (+23.1%)** |
+| **`0K` 5-workload avg** | `177.63` | **`219.60 t/s`** (`K=4`, `pt_br 142.4 / 171.9@K2`) | **`283.21 t/s`** (`v4`) | **`+63.6 t/s` (+29.0%)** |
+| **`63.3K` core avg** | — | **`207.65 t/s`** (`K=4`, `dft 4.43ms`, `vram 19,916 MiB`) | **`279.34 t/s`** (`v4-a80`) / `268.06` (`v3`) | **`+60 to +72 t/s` (+35%)** |
+| **`120K` core avg** | — | **`191.12 t/s`** (`K=3`, `dft 3.90ms`, **`562 MiB` GTT spill!**) | **`272.33 t/s`** (`dft 1.12ms`, **`0` GTT spill**, `v3`) | **`+81.2 t/s` (+42.5%)** |
+| **12-Session Held-Out Agent** | — | **`215.33 t/s`** (`K=3`, `AL 3.057`; `K=4`: `AL 3.472`, `214.7`) | **`244.53 t/s`** (`AL 3.087`, `v3`) | **`+29.2 t/s` (+13.6%)** |
+
+**Key Takeaway:** Qwen's official MTP update is a massive `+47.2 t/s` (`+25.6%`) jump over the original MTP head (and reaches impressive raw `AL = 3.472` at `K=4` on real agent sessions and `4.00` on `tool_call`). However, **Wave 20 `DFlash2` decisively beats updated MTP by `+29 to +81 t/s` across every workload and context depth** for two physical reasons:
+1. **Parallel $O(1)$ `SWA=2048` diffusion (`1.07–1.12 ms` for all 5 tokens across `0K–120K`)** vs MTP's sequential autoregressive `blk.40` QSA + full 248K `lm_head` (`2.49–3.34 ms` @ `0K`, swelling to **`3.90–5.20 ms` @ `120K`**).
+2. **VRAM at `120K`:** `draft-mtp` allocates a full-context `128K` QSA KV cache + scratch for `blk.40`, spilling **`562 MiB` to PCIe GTT** (`20,260 MiB` VRAM + `562 MiB` GTT), whereas `DFlash2` (`SWA=2048`) fits cleanly in VRAM (`0` GTT spill).
+
+---
+
 ## Artifacts
 * [`patches/`](patches/) — Isolated commits `0001` (WS-20A), `0002` (WS-20B), `0003` (WS-20C), `0004` (WS-20D) on `rdna3-opt`.
-* [`data/`](data/) — All raw unprofiled JSONs, OOV metadata (`vocab_remap_98304.json`), `v4_opd5_history.json`, `v4_opd5_wise_ft.json`, and summaries.
-* [`tools/`](tools/) — `vgpr_audit.py`, `ab_w20.py`, `run_w20b_sweep.py`, `verify_w20b_parity.py`, `sweep_w20c.py`, `run_w20c_full.py`, `ab_w20d.py`, `build_vocab_remap_lut.py`, `train_dflash2_v4.py`, `run_w20_final.py`, `ab_v4_wise.py`.
+* [`data/`](data/) — All raw unprofiled JSONs (including `mtp_old_*` and `mtp_new_*`), OOV metadata (`vocab_remap_98304.json`), `v4_opd5_history.json`, `v4_opd5_wise_ft.json`, and summaries.
+* [`tools/`](tools/) — `vgpr_audit.py`, `ab_w20.py`, `run_w20b_sweep.py`, `verify_w20b_parity.py`, `sweep_w20c.py`, `run_w20c_full.py`, `ab_w20d.py`, `build_vocab_remap_lut.py`, `train_dflash2_v4.py`, `run_w20_final.py`, `ab_v4_wise.py`, `graft_mtp_stdlib.py`, `bench_mtp.py`.

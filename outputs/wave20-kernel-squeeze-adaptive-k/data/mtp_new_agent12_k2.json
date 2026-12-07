@@ -1,0 +1,108 @@
+{
+  "label": "mtp_new_agent12_k2",
+  "avg_tps": 203.48,
+  "avg_al": 2.5289,
+  "step_med_ms": 12.273,
+  "tgt_gpu_med_ms": 9.529,
+  "dft_fwd_med_ms": 1.655,
+  "tgt_upd": 1,
+  "eager_total": 1,
+  "rows": [
+    {
+      "id": 0,
+      "tps": 203.06,
+      "al": 2.625,
+      "mean_d": 1.95,
+      "ms_step": 12.8,
+      "sha": "87c6b5d742cd9cc9"
+    },
+    {
+      "id": 1,
+      "tps": 180.47,
+      "al": 2.2261,
+      "mean_d": 1.965,
+      "ms_step": 12.29,
+      "sha": "daee26aeef604ace"
+    },
+    {
+      "id": 2,
+      "tps": 212.61,
+      "al": 2.6571,
+      "mean_d": 1.943,
+      "ms_step": 12.36,
+      "sha": "0d9230221e718cd4"
+    },
+    {
+      "id": 3,
+      "tps": 163.23,
+      "al": 2.0,
+      "mean_d": 1.977,
+      "ms_step": 12.2,
+      "sha": "3e9a04d59c1feb2e"
+    },
+    {
+      "id": 4,
+      "tps": 191.12,
+      "al": 2.3273,
+      "mean_d": 1.964,
+      "ms_step": 12.13,
+      "sha": "d42e9b4838f92031"
+    },
+    {
+      "id": 5,
+      "tps": 211.03,
+      "al": 2.5859,
+      "mean_d": 1.96,
+      "ms_step": 12.21,
+      "sha": "dba86b08e82aeda4"
+    },
+    {
+      "id": 6,
+      "tps": 213.01,
+      "al": 2.6706,
+      "mean_d": 1.976,
+      "ms_step": 12.48,
+      "sha": "3a6696fe7b2681ea"
+    },
+    {
+      "id": 7,
+      "tps": 218.65,
+      "al": 2.75,
+      "mean_d": 1.95,
+      "ms_step": 12.46,
+      "sha": "0585aa780e89f43b"
+    },
+    {
+      "id": 8,
+      "tps": 211.81,
+      "al": 2.6947,
+      "mean_d": 1.979,
+      "ms_step": 12.67,
+      "sha": "6e33c950fd1cb1ae"
+    },
+    {
+      "id": 9,
+      "tps": 196.89,
+      "al": 2.4151,
+      "mean_d": 1.962,
+      "ms_step": 12.22,
+      "sha": "8ae1fd28d1ad10a6"
+    },
+    {
+      "id": 10,
+      "tps": 221.86,
+      "al": 2.7,
+      "mean_d": 1.95,
+      "ms_step": 12.06,
+      "sha": "077dbcfb4ec6f79e"
+    },
+    {
+      "id": 11,
+      "tps": 218.07,
+      "al": 2.6947,
+      "mean_d": 1.958,
+      "ms_step": 12.31,
+      "sha": "b3be4d372ac29690"
+    }
+  ]
+}
