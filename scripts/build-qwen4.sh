@@ -24,13 +24,17 @@ if [ ! -d "$ROCM" ]; then
     exit 1
 fi
 
-if [ ! -d "$WORK/.git" ]; then
+if [ ! -e "$WORK/.git" ]; then
     git clone --branch "$FORK_REF" "$FORK_URL" "$WORK"
 else
     git -C "$WORK" fetch origin "$FORK_REF"
     git -C "$WORK" checkout "$FORK_REF"
     if git -C "$WORK" show-ref --verify --quiet "refs/remotes/origin/$FORK_REF"; then
-        git -C "$WORK" merge --ff-only "origin/$FORK_REF" || true
+        if ! git -C "$WORK" merge --ff-only "origin/$FORK_REF"; then
+            echo "ERROR: $WORK ($FORK_REF) cannot fast-forward to origin/$FORK_REF." >&2
+            echo "Local commits and working tree were preserved; resolve divergence or uncommitted changes before rebuilding." >&2
+            exit 1
+        fi
     fi
 fi
 
