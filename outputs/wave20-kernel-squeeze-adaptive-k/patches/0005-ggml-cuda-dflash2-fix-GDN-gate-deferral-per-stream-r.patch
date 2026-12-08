@@ -1,0 +1,750 @@
+From c29934278d69ac49f67507e5b8aedb2c017e9cb7 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Mon, 7 Dec 2026 23:34:33 -0300
+Subject: [PATCH] ggml-cuda/dflash2: fix GDN gate deferral, per-stream router
+ counter, and VocabTrim LUT graph binding
+
+---
+ ggml/src/ggml-cuda/common.cuh         |  49 ++++++++
+ ggml/src/ggml-cuda/fusion.cu          | 161 +++++++++++++-------------
+ ggml/src/ggml-cuda/gated_delta_net.cu |  22 +++-
+ ggml/src/ggml-cuda/ggml-cuda.cu       |  18 +++
+ ggml/src/ggml-cuda/mmvq.cu            |  36 +++---
+ ggml/src/ggml-cuda/topk-moe.cu        |  19 +--
+ ggml/src/ggml-cuda/topk-moe.cuh       |   2 -
+ src/models/dflash.cpp                 | 108 ++++++++++++++++-
+ src/models/dflash2.cpp                |  24 ++--
+ src/models/models.h                   |   1 +
+ 10 files changed, 314 insertions(+), 126 deletions(-)
+
+diff --git a/ggml/src/ggml-cuda/common.cuh b/ggml/src/ggml-cuda/common.cuh
+index 0ff06fef5..bef5ef0a0 100644
+--- a/ggml/src/ggml-cuda/common.cuh
++++ b/ggml/src/ggml-cuda/common.cuh
+@@ -1728,6 +1728,55 @@ struct ggml_backend_cuda_context {
+     };
+ 
+     rdna3_qsa_sparse_buf rdna3_qsa_sparse;
++
++    struct rdna3_def_gdn_gates_state {
++        const ggml_cgraph * cg         = nullptr;
++        const ggml_tensor * node       = nullptr;
++        const float       * ba         = nullptr;
++        const float       * ssm_dt     = nullptr;
++        const float       * ssm_a      = nullptr;
++        int64_t             ba_stride1 = 0;
++        int64_t             alpha_off  = 0;
++        int64_t             beta_off   = 0;
++        void clear() { cg = nullptr; node = nullptr; ba = nullptr; }
++    };
++    rdna3_def_gdn_gates_state rdna3_def_gdn_gates;
++
++    uint32_t * rdna3_router_counters[GGML_CUDA_MAX_DEVICES][GGML_CUDA_MAX_STREAMS] = {};
++
++    uint32_t * ensure_rdna3_router_counter(int dev, int s_no) {
++        if (dev < 0 || dev >= GGML_CUDA_MAX_DEVICES || s_no < 0 || s_no >= GGML_CUDA_MAX_STREAMS) {
++            return nullptr;
++        }
++        if (!rdna3_router_counters[dev][s_no]) {
++            ggml_cuda_set_device(dev);
++            uint32_t * ptr = nullptr;
++            if (cudaMalloc(&ptr, sizeof(uint32_t)) != cudaSuccess) {
++                (void) cudaGetLastError();
++                return nullptr;
++            }
++            if (cudaMemset(ptr, 0, sizeof(uint32_t)) != cudaSuccess) {
++                (void) cudaGetLastError();
++                (void) cudaFree(ptr);
++                return nullptr;
++            }
++            rdna3_router_counters[dev][s_no] = ptr;
++        }
++        return rdna3_router_counters[dev][s_no];
++    }
++
++    void destroy_rdna3_router_counters() {
++        for (int d = 0; d < GGML_CUDA_MAX_DEVICES; ++d) {
++            for (int s = 0; s < GGML_CUDA_MAX_STREAMS; ++s) {
++                if (rdna3_router_counters[d][s]) {
++                    (void) cudaFree(rdna3_router_counters[d][s]);
++                    rdna3_router_counters[d][s] = nullptr;
++                }
++            }
++        }
++    }
++
++    const ggml_tensor * rdna3_dflash2_vocab_lut = nullptr;
+ #endif
+ };
+ 
+diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
+index d61f4c1e9..725f1d19f 100644
+--- a/ggml/src/ggml-cuda/fusion.cu
++++ b/ggml/src/ggml-cuda/fusion.cu
+@@ -2479,10 +2479,6 @@ static __global__ __launch_bounds__(32) void rdna3_gdn_conv_silu_l2norm_128(
+     }
+ }
+ 
+-static thread_local const ggml_cgraph *      rdna3_def_gdn_gates_cg   = nullptr;
+-static thread_local const ggml_tensor *      rdna3_def_gdn_gates_node = nullptr;
+-static thread_local ggml_cuda_gdn_fused_gates rdna3_def_gdn_gates_fg  = {};
+-
+ // Package 3B-2: Fused GDN Decay Gates (ADD dt + SOFTPLUS + MUL ssm_a) + (SIGMOID beta)
+ // Eliminates 60 launches/step across 30 GDN layers.
+ static __global__ __launch_bounds__(256) void rdna3_gdn_decay_gates_f32(
+@@ -3073,37 +3069,71 @@ static int ggml_cuda_try_fuse_gdn_decay_gates(ggml_backend_cuda_context * cuda_c
+         const char * s = std::getenv("GGML_RDNA3_GDN_W32_FUSED");
+         return s ? std::atoi(s) : 1;
+     }();
+-    if (rdna3_gdn_w32 > 0 && nt >= 1 && nt <= 8) {
++    if (rdna3_gdn_w32 > 0 && nt >= 1 && nt <= 8 &&
++        GGML_CUDA_CC_IS_RDNA3_0(ggml_cuda_info().devices[cuda_ctx->device].cc) &&
++        (resh_n->flags & GGML_TENSOR_FLAG_OUTPUT) == 0 &&
++        (sig_n->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
+         // Defer decay_gates into the downstream GGML_OP_GATED_DELTA_NET (-30 launches/step)
+         const int max_j = std::min(cgraph->n_nodes - 1, i + 48);
+         for (int j = i + 6; j <= max_j; ++j) {
+             const ggml_tensor * gdn_n = cgraph->nodes[j];
+-            if (gdn_n->op == GGML_OP_GATED_DELTA_NET && gdn_n->src[2] && gdn_n->src[2]->ne[0] == 128 &&
+-                gdn_n->src[2]->ne[1] == H && gdn_n->src[2]->ne[2] == nt && gdn_n->src[2]->ne[3] == 1 &&
+-                gdn_n->src[3] && gdn_n->src[4] == sig_n) {
++            if (gdn_n->op == GGML_OP_GATED_DELTA_NET &&
++                gdn_n->src[0] && gdn_n->src[1] && gdn_n->src[2] && gdn_n->src[3] && gdn_n->src[4] && gdn_n->src[5] &&
++                gdn_n->src[2]->ne[0] == 128 && gdn_n->src[2]->ne[1] == H &&
++                gdn_n->src[2]->ne[2] == nt && gdn_n->src[2]->ne[3] == 1 &&
++                gdn_n->src[3]->ne[0] == 1 && ggml_get_op_params_i32(gdn_n, 0) <= 1 &&
++                gdn_n->src[4] == sig_n) {
+                 const ggml_tensor * g_src = gdn_n->src[3];
+                 if (g_src->op == GGML_OP_RESHAPE) {
+                     g_src = g_src->src[0];
+                 }
+                 if (g_src == mul_n) {
+-                    bool safe = true;
++                    ggml_cuda_gated_delta_net_fused_cache probe_cache;
++                    const int cache_skip = ggml_cuda_try_gdn_cache_fusion(cgraph, j, probe_cache);
++                    const bool replay_cpy_ok = cache_skip > 0 && probe_cache.in_dst[0] != nullptr;
++                    auto check_only_gdn_uses = [&](auto && self, int prod_idx, int depth) -> bool {
++                        const ggml_tensor * nd = cgraph->nodes[prod_idx];
++                        int counted = 0;
++                        for (int u = prod_idx + 1; u < cgraph->n_nodes; ++u) {
++                            const ggml_tensor * un = cgraph->nodes[u];
++                            int hits = 0;
++                            for (int s = 0; s < GGML_MAX_SRC; ++s) {
++                                if (un->src[s] == nd) {
++                                    hits++;
++                                }
++                            }
++                            if (hits == 0) {
++                                continue;
++                            }
++                            const bool is_allowed_cpy = replay_cpy_ok && u > j && u <= j + cache_skip && un->op == GGML_OP_CPY;
++                            const bool is_allowed_view = depth < 2 && ggml_cuda_is_view_or_noop(un) &&
++                                (un->flags & GGML_TENSOR_FLAG_OUTPUT) == 0 && self(self, u, depth + 1);
++                            if (u != j && !is_allowed_cpy && !is_allowed_view) {
++                                return false;
++                            }
++                            counted += hits;
++                        }
++                        return counted == ggml_node_get_use_count(cgraph, prod_idx);
++                    };
++                    bool safe = check_only_gdn_uses(check_only_gdn_uses, i + 3, 0) &&
++                                check_only_gdn_uses(check_only_gdn_uses, i + 5, 0);
+                     for (int k = i + 6; k < j && safe; ++k) {
+                         if (!ggml_cuda_is_view_or_noop(cgraph->nodes[k]) &&
+-                            ggml_cuda_tensors_overlap(cgraph->nodes[k], ba)) {
++                            (ggml_cuda_tensors_overlap(cgraph->nodes[k], ba) ||
++                             ggml_cuda_tensors_overlap(cgraph->nodes[k], ssm_dt) ||
++                             ggml_cuda_tensors_overlap(cgraph->nodes[k], ssm_a))) {
+                             safe = false;
+                         }
+                     }
+                     if (safe) {
+-                        rdna3_def_gdn_gates_cg   = cgraph;
+-                        rdna3_def_gdn_gates_node = gdn_n;
+-                        rdna3_def_gdn_gates_fg   = {
+-                            static_cast<const float *>(ba->data),
+-                            static_cast<const float *>(ssm_dt->data),
+-                            static_cast<const float *>(ssm_a->data),
+-                            (int64_t) (ba->nb[1] / sizeof(float)),
+-                            (int64_t) (view_a->view_offs / sizeof(float)),
+-                            (int64_t) (view_b->view_offs / sizeof(float)),
+-                        };
++                        cuda_ctx->rdna3_def_gdn_gates.cg         = cgraph;
++                        cuda_ctx->rdna3_def_gdn_gates.node       = gdn_n;
++                        cuda_ctx->rdna3_def_gdn_gates.ba         = static_cast<const float *>(ba->data);
++                        cuda_ctx->rdna3_def_gdn_gates.ssm_dt     = static_cast<const float *>(ssm_dt->data);
++                        cuda_ctx->rdna3_def_gdn_gates.ssm_a      = static_cast<const float *>(ssm_a->data);
++                        cuda_ctx->rdna3_def_gdn_gates.ba_stride1 = (int64_t) (ba->nb[1] / sizeof(float));
++                        cuda_ctx->rdna3_def_gdn_gates.alpha_off  = (int64_t) (view_a->view_offs / sizeof(float));
++                        cuda_ctx->rdna3_def_gdn_gates.beta_off   = (int64_t) (view_b->view_offs / sizeof(float));
+                         rdna3_fusion_hit("WS20A_defer_gdn_decay_gates");
+                         return 5;
+                     }
+@@ -3607,53 +3637,7 @@ static __device__ __forceinline__ void rdna3_dequant_q6k_lane64(
+     v3 = d * (float) sc[6] * (float) ((int8_t) ((ql[32]  >> 4) | (((qh >> 6) & 3) << 4)) - 32);
+ }
+ 
+-const int32_t * rdna3_get_dflash2_vocab_lut(int64_t expected_len) {
+-    struct lut_cache_t {
+-        const int32_t * d_ptr = nullptr;
+-        int64_t         len   = 0;
+-        bool            init  = false;
+-    };
+-    static lut_cache_t cache;
+-    if (!cache.init) {
+-        cache.init = true;
+-        const char * path = std::getenv("GGML_RDNA3_DFLASH2_VOCAB_LUT");
+-        if (path && path[0] != '\0') {
+-            FILE * f = std::fopen(path, "rb");
+-            if (f) {
+-                std::fseek(f, 0, SEEK_END);
+-                const long fsz = std::ftell(f);
+-                std::fseek(f, 0, SEEK_SET);
+-                if (fsz > 0 && (fsz % (long) sizeof(int32_t)) == 0) {
+-                    const int64_t n = (int64_t) (fsz / (long) sizeof(int32_t));
+-                    std::vector<int32_t> h_lut((size_t) n);
+-                    if (std::fread(h_lut.data(), sizeof(int32_t), (size_t) n, f) == (size_t) n) {
+-                        bool ok = true;
+-                        for (int64_t i = 0; i < n; ++i) {
+-                            if (h_lut[i] < 0 || h_lut[i] >= 262144) {
+-                                ok = false;
+-                                break;
+-                            }
+-                        }
+-                        if (ok) {
+-                            int32_t * d_buf = nullptr;
+-                            if (cudaMalloc(&d_buf, (size_t) n * sizeof(int32_t)) == cudaSuccess &&
+-                                cudaMemcpy(d_buf, h_lut.data(), (size_t) n * sizeof(int32_t), cudaMemcpyHostToDevice) == cudaSuccess) {
+-                                cache.d_ptr = d_buf;
+-                                cache.len   = n;
+-                                GGML_LOG_INFO("[WS-20D] Loaded frequency-remapped DFlash2 VocabTrim LUT: %s (%lld ids, %.2f KiB)\n",
+-                                        path, (long long) n, (double) fsz / 1024.0);
+-                            } else if (d_buf) {
+-                                (void) cudaFree(d_buf);
+-                            }
+-                        }
+-                    }
+-                }
+-                std::fclose(f);
+-            }
+-        }
+-    }
+-    return (cache.d_ptr && cache.len == expected_len) ? cache.d_ptr : nullptr;
+-}
++// Phase 4A: Fused DFlash2 post-TopK selector lattice packer (replaces ~32 tail kernels with 1)
+ 
+ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+         const int32_t    * __restrict__ candidates,   // [16, n_scored]
+@@ -3754,8 +3738,9 @@ static bool rdna3_find_dflash2_tail_inputs(
+         const ggml_tensor * & gate_n,
+         const ggml_tensor * & anchor_src,
+         const ggml_tensor * & next_w,
+-        const ggml_tensor * & prev_w) {
+-    cand_n = logits_n = gate_n = anchor_src = next_w = prev_w = nullptr;
++        const ggml_tensor * & prev_w,
++        const ggml_tensor * & vocab_lut_t) {
++    cand_n = logits_n = gate_n = anchor_src = next_w = prev_w = vocab_lut_t = nullptr;
+     auto in_tail = [&](const ggml_tensor * t) -> bool {
+         for (int k = first_idx; k <= last_idx; ++k) {
+             if (cgraph->nodes[k] == t) return true;
+@@ -3770,6 +3755,9 @@ static bool rdna3_find_dflash2_tail_inputs(
+         if (nd->op == GGML_OP_GET_ROWS && nd->src[0]) {
+             if (strcmp(nd->src[0]->name, "selector_successor.weight") == 0) {
+                 next_w = nd->src[0];
++            } else if (strcmp(nd->name, "dflash2_cand_mapped") == 0 ||
++                       strcmp(nd->src[0]->name, "dflash2_vocab_lut") == 0) {
++                vocab_lut_t = nd->src[0];
+             } else if (strcmp(nd->src[0]->name, "selector_predecessor.weight") == 0) {
+                 prev_w = nd->src[0];
+                 if (nd->ne[1] == 1 && nd->src[1]) {
+@@ -3811,8 +3799,8 @@ static int ggml_cuda_try_fuse_dflash2_selector_tail(ggml_backend_cuda_context *
+     }
+ 
+     const ggml_tensor * cand_n = nullptr, * logits_n = nullptr, * gate_n = nullptr;
+-    const ggml_tensor * anchor_src = nullptr, * next_w = nullptr, * prev_w = nullptr;
+-    if (!rdna3_find_dflash2_tail_inputs(cgraph, i, last, cand_n, logits_n, gate_n, anchor_src, next_w, prev_w)) {
++    const ggml_tensor * anchor_src = nullptr, * next_w = nullptr, * prev_w = nullptr, * vocab_lut_t = nullptr;
++    if (!rdna3_find_dflash2_tail_inputs(cgraph, i, last, cand_n, logits_n, gate_n, anchor_src, next_w, prev_w, vocab_lut_t)) {
+         return 0;
+     }
+     ggml_tensor * lattice = cgraph->nodes[last];
+@@ -3865,7 +3853,14 @@ static int ggml_cuda_try_fuse_dflash2_selector_tail(ggml_backend_cuda_context *
+         return 0;
+     }
+ 
+-    const int32_t * vocab_lut = rdna3_get_dflash2_vocab_lut(logits_n->ne[0]);
++    if (vocab_lut_t &&
++        (vocab_lut_t->type != GGML_TYPE_I32 || vocab_lut_t->ne[0] != 1 || vocab_lut_t->ne[1] != logits_n->ne[0] ||
++         vocab_lut_t->ne[2] != 1 || vocab_lut_t->ne[3] != 1 || !ggml_is_contiguous(vocab_lut_t) ||
++         ggml_cuda_tensors_overlap(lattice, vocab_lut_t))) {
++        return 0;
++    }
++
++    const int32_t * vocab_lut = vocab_lut_t ? static_cast<const int32_t *>(vocab_lut_t->data) : nullptr;
+     rdna3_dflash2_post_topk_pack_q6k<<<dim3(16, (uint32_t) block_size), 64, 0, cuda_ctx->stream()>>>(
+         static_cast<const int32_t *>(cand_n->data),
+         static_cast<const float *>(logits_n->data),
+@@ -4475,9 +4470,16 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+         const int nodes_to_skip = ggml_cuda_try_gdn_cache_fusion(cgraph, i, fused_state_cpy);
+         if (nodes_to_skip > 0) {
+ #ifdef GGML_USE_HIP
+-            if (rdna3_def_gdn_gates_cg == cgraph && rdna3_def_gdn_gates_node == node) {
+-                fused_state_cpy.fg = rdna3_def_gdn_gates_fg;
+-                rdna3_def_gdn_gates_node = nullptr;
++            if (cuda_ctx->rdna3_def_gdn_gates.cg == cgraph && cuda_ctx->rdna3_def_gdn_gates.node == node) {
++                fused_state_cpy.fg = {
++                    cuda_ctx->rdna3_def_gdn_gates.ba,
++                    cuda_ctx->rdna3_def_gdn_gates.ssm_dt,
++                    cuda_ctx->rdna3_def_gdn_gates.ssm_a,
++                    cuda_ctx->rdna3_def_gdn_gates.ba_stride1,
++                    cuda_ctx->rdna3_def_gdn_gates.alpha_off,
++                    cuda_ctx->rdna3_def_gdn_gates.beta_off,
++                };
++                cuda_ctx->rdna3_def_gdn_gates.clear();
+                 rdna3_fusion_hit("WS20A_gdn_scan_fused_gates");
+             }
+ #endif
+@@ -6460,12 +6462,15 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+                 }
+             }
+             const ggml_tensor * cand_n = nullptr, * logits_n = nullptr, * gate_n = nullptr;
+-            const ggml_tensor * anchor_src = nullptr, * next_w = nullptr, * prev_w = nullptr;
+-            if (rdna3_find_dflash2_tail_inputs(cgraph, start, i, cand_n, logits_n, gate_n, anchor_src, next_w, prev_w)) {
++            const ggml_tensor * anchor_src = nullptr, * next_w = nullptr, * prev_w = nullptr, * vocab_lut_t = nullptr;
++            if (rdna3_find_dflash2_tail_inputs(cgraph, start, i, cand_n, logits_n, gate_n, anchor_src, next_w, prev_w, vocab_lut_t)) {
+                 params->add_alloc_dep(params->user_data, const_cast<ggml_tensor *>(cand_n), cgraph->nodes[i]);
+                 params->add_alloc_dep(params->user_data, const_cast<ggml_tensor *>(logits_n), cgraph->nodes[i]);
+                 params->add_alloc_dep(params->user_data, const_cast<ggml_tensor *>(gate_n), cgraph->nodes[i]);
+                 params->add_alloc_dep(params->user_data, const_cast<ggml_tensor *>(anchor_src), cgraph->nodes[i]);
++                if (vocab_lut_t) {
++                    params->add_alloc_dep(params->user_data, const_cast<ggml_tensor *>(vocab_lut_t), cgraph->nodes[i]);
++                }
+             }
+         }
+         // WS-4d: keep conv_k2 inputs (hidden, dynamic, base, res_t) alive until ADD + RMS_NORM + MUL finishes
+@@ -6601,7 +6606,7 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+                     !r_args.delayed_softmax && !r_args.prob_bias && r_args.n_groups == 0) {
+                     int n_ops = (r_args.sqrt_softplus ? 2 : 1) + 4 + (r_args.norm ? 5 : 0) + (r_args.scale ? 1 : 0);
+                     if (i + 1 + n_ops <= cgraph->n_nodes) {
+-                        ggml_cuda_rdna3_moe_router_topk_init_counter(cuda_ctx->device);
++                        cuda_ctx->ensure_rdna3_router_counter(cuda_ctx->device, cuda_ctx->curr_stream_no);
+                         ggml_tensor * router_x = cgraph->nodes[i]->src[1];
+                         ggml_tensor * ids_n    = cgraph->nodes[i + 1 + (r_args.sqrt_softplus ? 2 : 1) + 2];
+                         ggml_tensor * wt_n     = cgraph->nodes[i + 1 + n_ops - 1];
+diff --git a/ggml/src/ggml-cuda/gated_delta_net.cu b/ggml/src/ggml-cuda/gated_delta_net.cu
+index be76fbcfa..c33e4a46c 100644
+--- a/ggml/src/ggml-cuda/gated_delta_net.cu
++++ b/ggml/src/ggml-cuda/gated_delta_net.cu
+@@ -514,6 +514,8 @@ static void launch_gated_delta_net(
+     }
+ #endif
+ 
++    GGML_ASSERT(fg.ba == nullptr);
++
+     const ggml_cuda_kernel_launch_params launch_params = ggml_cuda_kernel_launch_params(grid_dims, block_dims, 0, stream);
+     switch (S_v) {
+         case 16:
+@@ -586,7 +588,8 @@ static ggml_cuda_gdn_mma_args ggml_cuda_gdn_mma_args_from_tensor(const ggml_tens
+ }
+ 
+ static void ggml_cuda_op_gated_delta_net_impl(
+-        ggml_backend_cuda_context & ctx, ggml_tensor * dst, const ggml_cuda_gated_delta_net_fused_cache * cache) {
++        ggml_backend_cuda_context & ctx, ggml_tensor * dst, const ggml_cuda_gated_delta_net_fused_cache * cache,
++        const ggml_cuda_gdn_fused_gates * direct_fg = nullptr) {
+     ggml_tensor * src_q     = dst->src[0];
+     ggml_tensor * src_k     = dst->src[1];
+     ggml_tensor * src_v     = dst->src[2];
+@@ -693,7 +696,7 @@ static void ggml_cuda_op_gated_delta_net_impl(
+         }
+     }
+ 
+-    const ggml_cuda_gdn_fused_gates fg = cache ? cache->fg : ggml_cuda_gdn_fused_gates{};
++    const ggml_cuda_gdn_fused_gates fg = cache ? cache->fg : (direct_fg ? *direct_fg : ggml_cuda_gdn_fused_gates{});
+     const ggml_cuda_gdn_fused_gates fg_empty = {};
+ 
+ #define GDN_LAUNCH_N(KDA, KEEP, REPLAY, N_TOKENS, REP, FG) \
+@@ -746,6 +749,21 @@ static void ggml_cuda_op_gated_delta_net_impl(
+ }
+ 
+ void ggml_cuda_op_gated_delta_net(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
++#ifdef GGML_USE_HIP
++    if (ctx.rdna3_def_gdn_gates.node == dst && ctx.rdna3_def_gdn_gates.ba != nullptr) {
++        ggml_cuda_gdn_fused_gates fg = {
++            ctx.rdna3_def_gdn_gates.ba,
++            ctx.rdna3_def_gdn_gates.ssm_dt,
++            ctx.rdna3_def_gdn_gates.ssm_a,
++            ctx.rdna3_def_gdn_gates.ba_stride1,
++            ctx.rdna3_def_gdn_gates.alpha_off,
++            ctx.rdna3_def_gdn_gates.beta_off,
++        };
++        ctx.rdna3_def_gdn_gates.clear();
++        ggml_cuda_op_gated_delta_net_impl(ctx, dst, nullptr, &fg);
++        return;
++    }
++#endif
+     ggml_cuda_op_gated_delta_net_impl(ctx, dst, nullptr);
+ }
+ 
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 2697233df..a69e4e2c1 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -1040,6 +1040,7 @@ ggml_backend_cuda_context::~ggml_backend_cuda_context() {
+ #ifdef GGML_USE_HIP
+     rdna3_cache.destroy();
+     rdna3_qsa_sparse.destroy();
++    destroy_rdna3_router_counters();
+ #endif
+ }
+ 
+@@ -4006,6 +4007,17 @@ static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cud
+                     ggml_cuda_info().devices[cuda_ctx->device].cc == GGML_CUDA_CC_RDNA3 &&
+                     stream_ctx.concurrent_events.empty();
+                 cuda_ctx->rdna3_cache.reset(can_cache);
++                cuda_ctx->rdna3_def_gdn_gates.clear();
++                cuda_ctx->rdna3_dflash2_vocab_lut = nullptr;
++                for (int ni = cgraph->n_nodes - 1; ni >= 0; --ni) {
++                    const ggml_tensor * nd = cgraph->nodes[ni];
++                    if (nd && nd->op == GGML_OP_GET_ROWS && nd->src[0] &&
++                        (strcmp(nd->name, "dflash2_cand_mapped") == 0 ||
++                         strcmp(nd->src[0]->name, "dflash2_vocab_lut") == 0)) {
++                        cuda_ctx->rdna3_dflash2_vocab_lut = nd->src[0];
++                        break;
++                    }
++                }
+             }
+             const auto rdna3_invalidate_node = [&](const ggml_tensor * t) {
+                 if (!cuda_ctx->rdna3_cache.enabled || !t || ggml_cuda_is_view_or_noop(t)) {
+@@ -4151,6 +4163,7 @@ static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cud
+         }
+         if (GGML_CUDA_CC_IS_RDNA3_0(ggml_cuda_info().devices[cuda_ctx->device].cc)) {
+             cuda_ctx->rdna3_qsa_sparse.ensure_allocated(cuda_ctx->device);
++            cuda_ctx->ensure_rdna3_router_counter(cuda_ctx->device, cuda_ctx->curr_stream_no);
+         }
+     }
+ #endif
+@@ -4285,6 +4298,7 @@ static enum ggml_status ggml_backend_cuda_graph_compute(ggml_backend_t backend,
+         }
+         if (GGML_CUDA_CC_IS_RDNA3_0(ggml_cuda_info().devices[cuda_ctx->device].cc)) {
+             cuda_ctx->rdna3_qsa_sparse.ensure_allocated(cuda_ctx->device);
++            cuda_ctx->ensure_rdna3_router_counter(cuda_ctx->device, cuda_ctx->curr_stream_no);
+         }
+     }
+ #endif
+@@ -4338,6 +4352,10 @@ static enum ggml_status ggml_backend_cuda_graph_compute(ggml_backend_t backend,
+     }
+ #endif
+ 
++#ifdef GGML_USE_HIP
++    cuda_ctx->rdna3_def_gdn_gates.clear();
++    cuda_ctx->rdna3_dflash2_vocab_lut = nullptr;
++#endif
+     return GGML_STATUS_SUCCESS;
+ }
+ 
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index f49eebbbd..c3e1359f3 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -1975,8 +1975,7 @@ static void mul_mat_vec_q_switch_ncols_dst(
+     }
+ }
+ #if defined(GGML_USE_HIP)
+-// WS-20D: Frequency-remapped Q6_K lm_head MMVQ via device-resident int32 vocab LUT (0 extra lm_head VRAM).
+-const int32_t * rdna3_get_dflash2_vocab_lut(int64_t expected_len);
++// WS-20D: Frequency-remapped Q6_K lm_head MMVQ via graph-input int32 vocab LUT (0 extra lm_head VRAM).
+ template <int ncols_dst>
+ static __global__ __launch_bounds__(64, 4) void rdna3_mmvq_q6k_vocab_lut(
+         const void       * __restrict__ vx,
+@@ -2419,21 +2418,24 @@ void ggml_cuda_mul_mat_vec_q(
+         (!fusion || (!fusion->gate && !fusion->x_bias && !fusion->gate_bias && !fusion->x_scale && !fusion->gate_scale && fusion->dst_scale == 1.0f)) &&
+         ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 &&
+         ncols_dst >= 1 && ncols_dst <= 6 &&
+-        strcmp(src0->name, "dflash2_vocab_trim_w") == 0) {
+-        if (const int32_t * vocab_lut = rdna3_get_dflash2_vocab_lut(ne01)) {
+-            const int blocks_per_row_x = (int) (ne00 / QK_K);
+-            const dim3 grid((uint32_t) ne01, 1, 1);
+-            const dim3 block(32, 2, 1);
+-            const block_q8_1 * y_ptr = reinterpret_cast<const block_q8_1 *>(src1_q8_1_ptr);
+-            switch (ncols_dst) {
+-                case 1: rdna3_mmvq_q6k_vocab_lut<1><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
+-                case 2: rdna3_mmvq_q6k_vocab_lut<2><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
+-                case 3: rdna3_mmvq_q6k_vocab_lut<3><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
+-                case 4: rdna3_mmvq_q6k_vocab_lut<4><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
+-                case 5: rdna3_mmvq_q6k_vocab_lut<5><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
+-                case 6: rdna3_mmvq_q6k_vocab_lut<6><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
+-                default: break;
+-            }
++        strcmp(src0->name, "dflash2_vocab_trim_w_lut") == 0) {
++        const ggml_tensor * lut_t = ctx.rdna3_dflash2_vocab_lut;
++        GGML_ASSERT(lut_t != nullptr && lut_t->type == GGML_TYPE_I32 &&
++            lut_t->ne[0] == 1 && lut_t->ne[1] == ne01 && lut_t->ne[2] == 1 && lut_t->ne[3] == 1 &&
++            ggml_is_contiguous(lut_t));
++        const int32_t * vocab_lut = reinterpret_cast<const int32_t *>(lut_t->data);
++        const int blocks_per_row_x = (int) (ne00 / QK_K);
++        const dim3 grid((uint32_t) ne01, 1, 1);
++        const dim3 block(32, 2, 1);
++        const block_q8_1 * y_ptr = reinterpret_cast<const block_q8_1 *>(src1_q8_1_ptr);
++        switch (ncols_dst) {
++            case 1: rdna3_mmvq_q6k_vocab_lut<1><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++            case 2: rdna3_mmvq_q6k_vocab_lut<2><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++            case 3: rdna3_mmvq_q6k_vocab_lut<3><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++            case 4: rdna3_mmvq_q6k_vocab_lut<4><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++            case 5: rdna3_mmvq_q6k_vocab_lut<5><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++            case 6: rdna3_mmvq_q6k_vocab_lut<6><<<grid, block, 0, stream>>>(src0->data, y_ptr, vocab_lut, dst_d, blocks_per_row_x, (int) s01, (int) stride_col_y, (int) stride_col_dst); return;
++            default: break;
+         }
+     }
+ #endif
+diff --git a/ggml/src/ggml-cuda/topk-moe.cu b/ggml/src/ggml-cuda/topk-moe.cu
+index 398b8f886..83b9a0312 100644
+--- a/ggml/src/ggml-cuda/topk-moe.cu
++++ b/ggml/src/ggml-cuda/topk-moe.cu
+@@ -718,20 +718,6 @@ static __global__ void rdna3_moe_router_topk_256(
+     }
+ }
+ 
+-static uint32_t * rdna3_router_dev_counters[GGML_CUDA_MAX_DEVICES] = { nullptr };
+-
+-void ggml_cuda_rdna3_moe_router_topk_init_counter(int device) {
+-    if (device < 0 || device >= GGML_CUDA_MAX_DEVICES) {
+-        return;
+-    }
+-    if (!rdna3_router_dev_counters[device]) {
+-        uint32_t * ptr = nullptr;
+-        CUDA_CHECK(cudaMalloc(&ptr, sizeof(uint32_t)));
+-        CUDA_CHECK(cudaMemset(ptr, 0, sizeof(uint32_t)));
+-        rdna3_router_dev_counters[device] = ptr;
+-    }
+-}
+-
+ bool ggml_cuda_op_rdna3_moe_router_topk(ggml_backend_cuda_context &     ctx,
+                                         const ggml_tensor *             router_w,
+                                         const ggml_tensor *             router_x,
+@@ -774,14 +760,13 @@ bool ggml_cuda_op_rdna3_moe_router_topk(ggml_backend_cuda_context &     ctx,
+         return false;
+     }
+ 
+-    uint32_t * counter = rdna3_router_dev_counters[ctx.device];
++    uint32_t * counter = ctx.rdna3_router_counters[ctx.device][ctx.curr_stream_no];
+     if (!counter) {
+         hipStreamCaptureStatus cap_status = hipStreamCaptureStatusNone;
+         if (hipStreamIsCapturing(ctx.stream(), &cap_status) == hipSuccess && cap_status != hipStreamCaptureStatusNone) {
+             return false;
+         }
+-        ggml_cuda_rdna3_moe_router_topk_init_counter(ctx.device);
+-        counter = rdna3_router_dev_counters[ctx.device];
++        counter = ctx.ensure_rdna3_router_counter(ctx.device, ctx.curr_stream_no);
+         if (!counter) {
+             return false;
+         }
+diff --git a/ggml/src/ggml-cuda/topk-moe.cuh b/ggml/src/ggml-cuda/topk-moe.cuh
+index 4de7f6052..6046ebb65 100644
+--- a/ggml/src/ggml-cuda/topk-moe.cuh
++++ b/ggml/src/ggml-cuda/topk-moe.cuh
+@@ -34,8 +34,6 @@ bool ggml_cuda_should_use_topk_moe(const ggml_tensor * gating_op,
+                                    const ggml_tensor * ids);
+ 
+ #ifdef GGML_USE_HIP
+-void ggml_cuda_rdna3_moe_router_topk_init_counter(int device);
+-
+ bool ggml_cuda_op_rdna3_moe_router_topk(ggml_backend_cuda_context &     ctx,
+                                         const ggml_tensor *             router_w,
+                                         const ggml_tensor *             router_x,
+diff --git a/src/models/dflash.cpp b/src/models/dflash.cpp
+index 346382935..f4e9ab3b3 100644
+--- a/src/models/dflash.cpp
++++ b/src/models/dflash.cpp
+@@ -556,15 +556,119 @@ ggml_tensor * llama_model_dflash::graph_base::build_layers(ggml_tensor * inp_tok
+     return cur;
+ }
+ 
++class llm_graph_input_dflash2_vocab_lut : public llm_graph_input_i {
++public:
++    std::shared_ptr<const std::vector<int32_t>> h_lut;
++    ggml_tensor * t_lut              = nullptr;
++    const void  * last_uploaded_data = nullptr;
++
++    llm_graph_input_dflash2_vocab_lut(std::shared_ptr<const std::vector<int32_t>> lut)
++        : h_lut(std::move(lut)) {}
++
++    void set_input(const llama_ubatch * /*ubatch*/) override {
++        if (t_lut && t_lut->data && t_lut->data != last_uploaded_data && h_lut && !h_lut->empty()) {
++            ggml_backend_tensor_set(t_lut, h_lut->data(), 0, h_lut->size() * sizeof(int32_t));
++            last_uploaded_data = t_lut->data;
++        }
++    }
++
++    bool can_reuse(const llm_graph_params & /*params*/) override {
++        return true;
++    }
++};
++
++static std::shared_ptr<const std::vector<int32_t>> load_dflash2_vocab_lut_validated(
++        const char * path, int64_t expected_len, int64_t n_vocab_bound) {
++    struct cache_t {
++        std::string path;
++        int64_t     expected_len  = 0;
++        int64_t     n_vocab_bound = 0;
++        std::shared_ptr<const std::vector<int32_t>> data;
++        bool        init = false;
++    };
++    static cache_t cache;
++    if (!cache.init || cache.path != path || cache.expected_len != expected_len ||
++        cache.n_vocab_bound != n_vocab_bound) {
++        cache.init          = true;
++        cache.path          = path;
++        cache.expected_len  = expected_len;
++        cache.n_vocab_bound = n_vocab_bound;
++        cache.data.reset();
++
++        FILE * f = std::fopen(path, "rb");
++        if (!f) {
++            LLAMA_LOG_WARN("[WS-20D] Failed to open DFlash2 VocabTrim LUT '%s'; disabling VocabTrim LUT\n", path);
++            return nullptr;
++        }
++        std::fseek(f, 0, SEEK_END);
++        const long fsz = std::ftell(f);
++        std::fseek(f, 0, SEEK_SET);
++        if (fsz <= 0 || (fsz % (long) sizeof(int32_t)) != 0 ||
++            (int64_t) (fsz / (long) sizeof(int32_t)) != expected_len) {
++            LLAMA_LOG_WARN("[WS-20D] DFlash2 VocabTrim LUT '%s' size mismatch (bytes=%ld, expected=%lld); disabling VocabTrim LUT\n",
++                    path, fsz, (long long) (expected_len * (int64_t) sizeof(int32_t)));
++            std::fclose(f);
++            return nullptr;
++        }
++        auto vec = std::make_shared<std::vector<int32_t>>((size_t) expected_len);
++        if (std::fread(vec->data(), sizeof(int32_t), (size_t) expected_len, f) != (size_t) expected_len) {
++            LLAMA_LOG_WARN("[WS-20D] Failed to read DFlash2 VocabTrim LUT '%s'; disabling VocabTrim LUT\n", path);
++            std::fclose(f);
++            return nullptr;
++        }
++        std::fclose(f);
++        for (int64_t i = 0; i < expected_len; ++i) {
++            const int32_t v = (*vec)[(size_t) i];
++            if (v < 0 || v >= n_vocab_bound) {
++                LLAMA_LOG_WARN("[WS-20D] DFlash2 VocabTrim LUT '%s' entry[%lld]=%d out of bounds [0, %lld); disabling VocabTrim LUT\n",
++                        path, (long long) i, v, (long long) n_vocab_bound);
++                return nullptr;
++            }
++        }
++        cache.data = std::move(vec);
++        LLAMA_LOG_INFO("[WS-20D] Loaded frequency-remapped DFlash2 VocabTrim LUT: %s (%lld ids, bound=%lld, %.2f KiB)\n",
++                path, (long long) expected_len, (long long) n_vocab_bound, (double) fsz / 1024.0);
++    }
++    return cache.data;
++}
++
+ ggml_tensor * llama_model_dflash::graph_base::build_logits(ggml_tensor * cur) {
+     auto * output = get_lm_head(*this, model);
+     static const int64_t vocab_trim = []() -> int64_t {
+         const char * env = std::getenv("GGML_RDNA3_DFLASH2_VOCAB_TRIM");
+         return env ? std::strtoll(env, nullptr, 10) : 0;
+     }();
++    static const char * lut_path = std::getenv("GGML_RDNA3_DFLASH2_VOCAB_LUT");
++    dflash2_vocab_lut = nullptr;
+     if (vocab_trim > 0 && vocab_trim < output->ne[1] && n_outputs == 0 && !model.d2t && model.dflash_selector_hidden) {
+-        output = ggml_view_2d(ctx0, output, output->ne[0], vocab_trim, output->nb[1], 0);
+-        ggml_set_name(output, "dflash2_vocab_trim_w");
++        if (lut_path && lut_path[0] != '\0') {
++            ggml_backend_dev_t dev = output->buffer ? ggml_backend_buft_get_device(ggml_backend_buffer_get_type(output->buffer)) : nullptr;
++            const bool is_rocm = dev && strncmp(ggml_backend_dev_name(dev), "ROCm", 4) == 0;
++            if (is_rocm && output->type == GGML_TYPE_Q6_K && cur->ne[1] >= 1 && cur->ne[1] <= 6 &&
++                model.dflash_selector_next && model.dflash_selector_prev) {
++                const int64_t n_vocab_bound = std::min({
++                    output->ne[1],
++                    model.dflash_selector_next->ne[1],
++                    model.dflash_selector_prev->ne[1],
++                    (int64_t) model.vocab.n_tokens()
++                });
++                if (auto h_lut = load_dflash2_vocab_lut_validated(lut_path, vocab_trim, n_vocab_bound)) {
++                    ggml_tensor * t_lut = ggml_new_tensor_2d(ctx0, GGML_TYPE_I32, 1, vocab_trim);
++                    ggml_set_name(t_lut, "dflash2_vocab_lut");
++                    ggml_set_input(t_lut);
++                    auto inp_lut = std::make_unique<llm_graph_input_dflash2_vocab_lut>(h_lut);
++                    inp_lut->t_lut = t_lut;
++                    res->add_input(std::move(inp_lut));
++                    dflash2_vocab_lut = t_lut;
++
++                    output = ggml_view_2d(ctx0, output, output->ne[0], vocab_trim, output->nb[1], 0);
++                    ggml_set_name(output, "dflash2_vocab_trim_w_lut");
++                }
++            }
++        } else {
++            output = ggml_view_2d(ctx0, output, output->ne[0], vocab_trim, output->nb[1], 0);
++            ggml_set_name(output, "dflash2_vocab_trim_w");
++        }
+     }
+     cur = build_lora_mm(output, cur);
+ 
+diff --git a/src/models/dflash2.cpp b/src/models/dflash2.cpp
+index 04cb7b984..1105a85d2 100644
+--- a/src/models/dflash2.cpp
++++ b/src/models/dflash2.cpp
+@@ -118,7 +118,7 @@ ggml_tensor * llama_model_dflash::build_dflash2_conv(
+ // DFlash2 selector: top-k candidates per block position plus the pairwise
+ // transition scores, packed into the nextn output slot for the CPU-side walk.
+ static void build_dflash2_selector(llm_graph_context & g, const llama_model & model, ggml_tensor * tokens,
+-        ggml_tensor * sel_embd, bool anchor_skipped) {
++        ggml_tensor * sel_embd, ggml_tensor * vocab_lut, bool anchor_skipped) {
+     ggml_context * ctx0 = g.ctx0;
+     auto         & res  = g.res;
+ 
+@@ -142,21 +142,29 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     const int64_t row_used           = top_k + top_k * top_k;
+     GGML_ASSERT(res->t_logits->ne[1] == n_scored_tokens);
+ 
+-    ggml_tensor * candidates  = ggml_top_k(ctx0, res->t_logits, top_k);
+-    ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], n_scored_tokens);
+-    ggml_tensor * unary       = ggml_reshape_2d(ctx0,
+-            ggml_get_rows(ctx0, logits_rows, candidates), top_k, n_scored_tokens);
+-    ggml_tensor * gate        = g.build_lora_mm(model.dflash_selector_hidden, sel_embd);
++    ggml_tensor * cand_compact = ggml_top_k(ctx0, res->t_logits, top_k);
++    ggml_tensor * logits_rows  = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], n_scored_tokens);
++    ggml_tensor * unary        = ggml_reshape_2d(ctx0,
++            ggml_get_rows(ctx0, logits_rows, cand_compact), top_k, n_scored_tokens);
++    ggml_tensor * gate         = g.build_lora_mm(model.dflash_selector_hidden, sel_embd);
+ 
+     static const bool fuse_tail = []() {
+         const char * s = std::getenv("GGML_RDNA3_FUSE_DRAFT_TAIL");
+         return s && s[0] != '0';
+     }();
+     if (fuse_tail) {
+-        ggml_build_forward_expand(g.gf, candidates);
++        ggml_build_forward_expand(g.gf, cand_compact);
+         ggml_build_forward_expand(g.gf, gate);
+     }
+ 
++    ggml_tensor * candidates = cand_compact;
++    if (vocab_lut) {
++        ggml_tensor * cand_1d     = ggml_reshape_1d(ctx0, cand_compact, top_k * n_scored_tokens);
++        ggml_tensor * cand_mapped = ggml_get_rows(ctx0, vocab_lut, cand_1d);
++        ggml_set_name(cand_mapped, "dflash2_cand_mapped");
++        candidates = ggml_reshape_2d(ctx0, cand_mapped, top_k, n_scored_tokens);
++    }
++
+     // Everything below indexes [.., scored_per_block, n_blocks]: the block
+     // position varies fastest, sequences are the outer dimension.
+     ggml_tensor * cand_blk  = ggml_reshape_3d(ctx0, candidates, top_k, scored_per_block, n_blocks);
+@@ -252,5 +260,5 @@ llama_model_dflash::graph_dflash2::graph_dflash2(const llm_graph_params & params
+ 
+     build_logits(cur_pred);
+ 
+-    build_dflash2_selector(*this, model, inp_tokens, do_skip_anchor ? cur_pred : res->t_embd, do_skip_anchor);
++    build_dflash2_selector(*this, model, inp_tokens, do_skip_anchor ? cur_pred : res->t_embd, dflash2_vocab_lut, do_skip_anchor);
+ }
+diff --git a/src/models/models.h b/src/models/models.h
+index ebb1f2113..6f330374e 100644
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -1679,6 +1679,7 @@ struct llama_model_dflash : public llama_model_base {
+         int     sections[4];
+ 
+         ggml_tensor * inp_pos;
++        ggml_tensor * dflash2_vocab_lut = nullptr;
+ 
+         llm_graph_input_attn_kv      * inp_attn      = nullptr;
+         llm_graph_input_attn_kv_iswa * inp_attn_iswa = nullptr;
+-- 
+2.56.1
+
