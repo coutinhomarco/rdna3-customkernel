@@ -1,0 +1,385 @@
+From b5d4266fe50f002fb5567c671035cda66925b899 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Tue, 8 Dec 2026 00:20:47 -0300
+Subject: [PATCH] rdna3: fix P1 LUT MMQ-few bypass, sampler active_sched, ngram
+ cap, canonical Q8_1 cache, and HC SiLU stride (#7, #10, #9, #4, #8)
+
+---
+ common/speculative.cpp          |  7 +---
+ ggml/src/ggml-cuda/dsv4-hc.cu   |  6 +--
+ ggml/src/ggml-cuda/fusion.cu    | 69 +++++++++++++++++++++------------
+ ggml/src/ggml-cuda/ggml-cuda.cu | 11 +++++-
+ ggml/src/ggml-cuda/mmvq.cu      | 14 +++----
+ ggml/src/ggml-cuda/norm.cu      | 24 +++++++-----
+ ggml/src/ggml-cuda/unary.cu     | 33 +++++++---------
+ src/llama-context.cpp           |  8 ++--
+ 8 files changed, 98 insertions(+), 74 deletions(-)
+
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index 713646955..f353c654f 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -2716,12 +2716,7 @@ struct common_speculative_impl_ngram_mod : public common_speculative_impl {
+             sinfo.i_last = cur_len - n;
+         }
+ 
+-        static const int adaptive_k_ngram = []() {
+-            const char * s = std::getenv("GGML_RDNA3_ADAPTIVE_K");
+-            return s ? std::atoi(s) : 0;
+-        }();
+-        const int eff_n_max = (adaptive_k_ngram > 0 && n >= 12) ? std::max(params.n_max, 5) : params.n_max;
+-        const int n_max = dparams.n_max >= 0 ? std::min(eff_n_max, dparams.n_max) : eff_n_max;
++        const int n_max = dparams.n_max >= 0 ? std::min(params.n_max, dparams.n_max) : params.n_max;
+         if (n_max < params.n_min || n_max <= 0) {
+             return;
+         }
+diff --git a/ggml/src/ggml-cuda/dsv4-hc.cu b/ggml/src/ggml-cuda/dsv4-hc.cu
+index f370b2b02..9b14de755 100644
+--- a/ggml/src/ggml-cuda/dsv4-hc.cu
++++ b/ggml/src/ggml-cuda/dsv4-hc.cu
+@@ -157,13 +157,13 @@ static __global__ void dsv4_hc_pre_f32(
+ 
+     if constexpr (emit_q8) {
+         const int lane = threadIdx.x & 31;
+-        float qsum = warp_reduce_sum<32>(out_val);
+         const float d = amax / 127.0f;
+-        const int8_t q = (amax > 0.0f) ? (int8_t) lrintf(out_val * (127.0f / amax)) : 0;
++        const int8_t q = (amax == 0.0f) ? 0 : (int8_t) roundf(out_val / d);
++        const int qsum = warp_reduce_sum<32, true>((int) q);
+         const int64_t blk_idx = it * (n_embd_padded / QK8_1) + (i0 >> 5);
+         q8_out[blk_idx].qs[lane] = q;
+         if (lane == 0) {
+-            q8_out[blk_idx].ds = make_half2(__float2half(d), __float2half(qsum));
++            q8_out[blk_idx].ds = make_half2(d, d * qsum);
+         }
+     } else {
+         GGML_UNUSED_VARS(q8_out, n_embd_padded);
+diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
+index 725f1d19f..fc28c0947 100644
+--- a/ggml/src/ggml-cuda/fusion.cu
++++ b/ggml/src/ggml-cuda/fusion.cu
+@@ -2540,25 +2540,28 @@ static __global__ __launch_bounds__(32) void rdna3_gdn_norm_sigmoid_q8_128(
+     if (q8_out != nullptr) {
+         // Each 8 consecutive lanes hold 32 consecutive elements = 1 Q8_1 block!
+         float amax = fmaxf(fmaxf(fabsf(y.x), fabsf(y.y)), fmaxf(fabsf(y.z), fabsf(y.w)));
+-        float qsum = (y.x + y.y) + (y.z + y.w);
+         amax = fmaxf(amax, ggml_cuda_shfl_xor(amax, 4, 32));
+         amax = fmaxf(amax, ggml_cuda_shfl_xor(amax, 2, 32));
+         amax = fmaxf(amax, ggml_cuda_shfl_xor(amax, 1, 32));
++
++        const float d  = amax / 127.0f;
++        const int8_t q0 = (amax == 0.0f) ? 0 : (int8_t) roundf(y.x / d);
++        const int8_t q1 = (amax == 0.0f) ? 0 : (int8_t) roundf(y.y / d);
++        const int8_t q2 = (amax == 0.0f) ? 0 : (int8_t) roundf(y.z / d);
++        const int8_t q3 = (amax == 0.0f) ? 0 : (int8_t) roundf(y.w / d);
++        int qsum = (int) q0 + (int) q1 + (int) q2 + (int) q3;
+         qsum += ggml_cuda_shfl_xor(qsum, 4, 32);
+         qsum += ggml_cuda_shfl_xor(qsum, 2, 32);
+         qsum += ggml_cuda_shfl_xor(qsum, 1, 32);
+-
+-        const float d  = amax / 127.0f;
+-        const float iq = (amax > 0.0f) ? (127.0f / amax) : 0.0f;
+         const int sub_blk  = lane >> 3;      // 0..3
+         const int sub_lane = (lane & 7) * 4; // 0,4,8..28
+         const int64_t blk  = ((int64_t) tok * n_heads + head) * 4 + sub_blk;
+-        q8_out[blk].qs[sub_lane + 0] = (int8_t) lrintf(y.x * iq);
+-        q8_out[blk].qs[sub_lane + 1] = (int8_t) lrintf(y.y * iq);
+-        q8_out[blk].qs[sub_lane + 2] = (int8_t) lrintf(y.z * iq);
+-        q8_out[blk].qs[sub_lane + 3] = (int8_t) lrintf(y.w * iq);
++        q8_out[blk].qs[sub_lane + 0] = q0;
++        q8_out[blk].qs[sub_lane + 1] = q1;
++        q8_out[blk].qs[sub_lane + 2] = q2;
++        q8_out[blk].qs[sub_lane + 3] = q3;
+         if ((lane & 7) == 0) {
+-            q8_out[blk].ds = make_half2(__float2half(d), __float2half(qsum));
++            q8_out[blk].ds = make_half2(d, d * qsum);
+         }
+     }
+ }
+@@ -4048,22 +4051,28 @@ static __global__ __launch_bounds__(512) void rdna3_hc_post_rms_norm_mul_q8_2048
+ 
+     if (q8_out != nullptr) {
+         float amax = fmaxf(fmaxf(fabsf(vy.x), fabsf(vy.y)), fmaxf(fabsf(vy.z), fabsf(vy.w)));
+-        float qsum = vy.x + vy.y + vy.z + vy.w;
+ #pragma unroll
+         for (int mask = 4; mask > 0; mask >>= 1) {
+             amax = fmaxf(amax, __shfl_xor_sync(0xffffffffULL, amax, mask, 32));
++        }
++        const float d = amax / 127.0f;
++        const int8_t q0 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.x / d);
++        const int8_t q1 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.y / d);
++        const int8_t q2 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.z / d);
++        const int8_t q3 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.w / d);
++        int qsum = (int) q0 + (int) q1 + (int) q2 + (int) q3;
++#pragma unroll
++        for (int mask = 4; mask > 0; mask >>= 1) {
+             qsum += __shfl_xor_sync(0xffffffffULL, qsum, mask, 32);
+         }
+-        const float d   = amax / 127.0f;
+-        const float inv = (amax > 0.0f) ? (127.0f / amax) : 0.0f;
+         const int sub_lane    = tid & 7;
+         const int64_t blk_idx = (int64_t(tok) * 4 + stream_id) * 64 + (tid >> 3);
+-        q8_out[blk_idx].qs[sub_lane * 4 + 0] = (int8_t) lrintf(vy.x * inv);
+-        q8_out[blk_idx].qs[sub_lane * 4 + 1] = (int8_t) lrintf(vy.y * inv);
+-        q8_out[blk_idx].qs[sub_lane * 4 + 2] = (int8_t) lrintf(vy.z * inv);
+-        q8_out[blk_idx].qs[sub_lane * 4 + 3] = (int8_t) lrintf(vy.w * inv);
++        q8_out[blk_idx].qs[sub_lane * 4 + 0] = q0;
++        q8_out[blk_idx].qs[sub_lane * 4 + 1] = q1;
++        q8_out[blk_idx].qs[sub_lane * 4 + 2] = q2;
++        q8_out[blk_idx].qs[sub_lane * 4 + 3] = q3;
+         if (sub_lane == 0) {
+-            q8_out[blk_idx].ds = make_half2(__float2half(d), __float2half(qsum));
++            q8_out[blk_idx].ds = make_half2(d, d * qsum);
+         }
+     }
+ }
+@@ -4196,22 +4205,28 @@ static __global__ __launch_bounds__(512) void rdna3_shgate_hc_post_rms_norm_mul_
+ 
+     if (q8_out != nullptr) {
+         float amax = fmaxf(fmaxf(fabsf(vy.x), fabsf(vy.y)), fmaxf(fabsf(vy.z), fabsf(vy.w)));
+-        float qsum = vy.x + vy.y + vy.z + vy.w;
+ #pragma unroll
+         for (int mask = 4; mask > 0; mask >>= 1) {
+             amax = fmaxf(amax, __shfl_xor_sync(0xffffffffULL, amax, mask, 32));
++        }
++        const float d = amax / 127.0f;
++        const int8_t q0 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.x / d);
++        const int8_t q1 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.y / d);
++        const int8_t q2 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.z / d);
++        const int8_t q3 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.w / d);
++        int qsum = (int) q0 + (int) q1 + (int) q2 + (int) q3;
++#pragma unroll
++        for (int mask = 4; mask > 0; mask >>= 1) {
+             qsum += __shfl_xor_sync(0xffffffffULL, qsum, mask, 32);
+         }
+-        const float d   = amax / 127.0f;
+-        const float inv = (amax > 0.0f) ? (127.0f / amax) : 0.0f;
+         const int sub_lane    = tid & 7;
+         const int64_t blk_idx = (int64_t(tok) * 4 + stream_id) * 64 + (tid >> 3);
+-        q8_out[blk_idx].qs[sub_lane * 4 + 0] = (int8_t) lrintf(vy.x * inv);
+-        q8_out[blk_idx].qs[sub_lane * 4 + 1] = (int8_t) lrintf(vy.y * inv);
+-        q8_out[blk_idx].qs[sub_lane * 4 + 2] = (int8_t) lrintf(vy.z * inv);
+-        q8_out[blk_idx].qs[sub_lane * 4 + 3] = (int8_t) lrintf(vy.w * inv);
++        q8_out[blk_idx].qs[sub_lane * 4 + 0] = q0;
++        q8_out[blk_idx].qs[sub_lane * 4 + 1] = q1;
++        q8_out[blk_idx].qs[sub_lane * 4 + 2] = q2;
++        q8_out[blk_idx].qs[sub_lane * 4 + 3] = q3;
+         if (sub_lane == 0) {
+-            q8_out[blk_idx].ds = make_half2(__float2half(d), __float2half(qsum));
++            q8_out[blk_idx].ds = make_half2(d, d * qsum);
+         }
+     }
+ }
+@@ -5023,6 +5038,8 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+                 if (bias_val == 0.0f &&
+                     scale_n->src[0] == mm_n && view_n->src[0] == scale_n && view_n->view_offs == 0 &&
+                     view_n->ne[0] == 256 && view_n->ne[1] == mm_n->ne[1] &&
++                    view_n->ne[2] == 1 && view_n->ne[3] == 1 &&
++                    view_n->nb[0] == sizeof(float) && view_n->nb[1] == scale_n->nb[1] &&
+                     silu_n->src[0] == view_n &&
+                     ggml_can_fuse_subgraph(cgraph, i, { GGML_OP_MUL_MAT, GGML_OP_SCALE, GGML_OP_VIEW, GGML_OP_UNARY }, { i + 1, i + 3 }) &&
+                     ggml_cuda_check_fusion_memory_ranges(cgraph, i, 4, out_nodes, 2) &&
+@@ -6133,6 +6150,8 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+                     int out_nodes[2] = { i, i + 2 };
+                     if (view_n->src[0] == node && view_n->view_offs == 0 &&
+                             view_n->ne[0] == 256 && view_n->ne[1] == node->ne[1] &&
++                            view_n->ne[2] == 1 && view_n->ne[3] == 1 &&
++                            view_n->nb[0] == sizeof(float) && view_n->nb[1] == node->nb[1] &&
+                             node->ne[0] >= 256 && node->ne[0] <= 512 &&
+                             silu_n->src[0] == view_n && silu_n->type == GGML_TYPE_F32 &&
+                             ggml_is_contiguous(silu_n) &&
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index a69e4e2c1..4647d2b41 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -2466,8 +2466,15 @@ static bool ggml_cuda_mul_mat(ggml_backend_cuda_context & ctx, const ggml_tensor
+         return false;
+     }
+     // from a per-type number of src1 columns up to 24, few-row MMQ is faster than MMVQ and MMQ
+-    const bool use_mmq_few = ggml_cuda_should_use_mmq_few(src0, src1, nullptr, dst, cc);
+-    if (!use_mmq_few && ggml_cuda_should_use_mmvq(src0->type, cc, ne11)) {
++#ifdef GGML_USE_HIP
++    const bool force_dflash2_lut_mmvq =
++        src0->type == GGML_TYPE_Q6_K && ne11 >= 1 && ne11 <= 6 &&
++        strcmp(src0->name, "dflash2_vocab_trim_w_lut") == 0;
++#else
++    constexpr bool force_dflash2_lut_mmvq = false;
++#endif
++    const bool use_mmq_few = !force_dflash2_lut_mmvq && ggml_cuda_should_use_mmq_few(src0, src1, nullptr, dst, cc);
++    if (force_dflash2_lut_mmvq || (!use_mmq_few && ggml_cuda_should_use_mmvq(src0->type, cc, ne11))) {
+         const bool fold = scale_fold && ggml_cuda_should_fuse_mul_mat_vec_q(dst);
+         ggml_cuda_mul_mat_vec_q(ctx, src0, src1, nullptr, dst, fold ? &fusion : nullptr);
+         return fold;
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index c3e1359f3..4778e6253 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -2632,12 +2632,12 @@ static __global__ __launch_bounds__(1024, 1) void rdna3_hc_up_pre_q6_K(
+         for (int c = 0; c < ncols_dst; ++c) {
+             const float yv   = lo_silu[(int64_t) c * lo_s1 + tid];
+             const float amax = warp_reduce_max<32>(fabsf(yv));
+-            const float qsum = warp_reduce_sum<32>(yv);
+             const float d    = amax / 127.0f;
+-            const float inv  = (amax > 0.0f) ? (127.0f / amax) : 0.0f;
+-            smem_y[c][warp].qs[lane] = (int8_t) lrintf(yv * inv);
++            const int8_t q   = (amax == 0.0f) ? 0 : (int8_t) roundf(yv / d);
++            const int qsum   = warp_reduce_sum<32, true>((int) q);
++            smem_y[c][warp].qs[lane] = q;
+             if (lane == 0) {
+-                smem_y[c][warp].ds = make_half2(__float2half(d), __float2half(qsum));
++                smem_y[c][warp].ds = make_half2(d, d * qsum);
+             }
+         }
+     }
+@@ -2690,13 +2690,13 @@ static __global__ __launch_bounds__(1024, 1) void rdna3_hc_up_pre_q6_K(
+         }
+ 
+         if constexpr (emit_q8) {
+-            const float qsum = warp_reduce_sum<32>(out_val);
+             const float d    = amax / 127.0f;
+-            const int8_t q   = (amax > 0.0f) ? (int8_t) lrintf(out_val * (127.0f / amax)) : 0;
++            const int8_t q   = (amax == 0.0f) ? 0 : (int8_t) roundf(out_val / d);
++            const int qsum   = warp_reduce_sum<32, true>((int) q);
+             const int64_t blk_idx = (int64_t) it * 64 + (i0_out >> 5);
+             q8_out[blk_idx].qs[lane] = q;
+             if (lane == 0) {
+-                q8_out[blk_idx].ds = make_half2(__float2half(d), __float2half(qsum));
++                q8_out[blk_idx].ds = make_half2(d, d * qsum);
+             }
+         } else {
+             GGML_UNUSED(q8_out);
+diff --git a/ggml/src/ggml-cuda/norm.cu b/ggml/src/ggml-cuda/norm.cu
+index 056aad36f..eb2ecfb40 100644
+--- a/ggml/src/ggml-cuda/norm.cu
++++ b/ggml/src/ggml-cuda/norm.cu
+@@ -886,23 +886,29 @@ static __global__ __launch_bounds__(512) void rdna3_hc_rms_norm_mul_q8_2048(
+     dst[row_off + tid] = vy;
+ 
+     float amax = fmaxf(fmaxf(fabsf(vy.x), fabsf(vy.y)), fmaxf(fabsf(vy.z), fabsf(vy.w)));
+-    float qsum = vy.x + vy.y + vy.z + vy.w;
+ #pragma unroll
+     for (int mask = 4; mask > 0; mask >>= 1) {
+         amax = fmaxf(amax, __shfl_xor_sync(0xffffffffULL, amax, mask, 32));
+-        qsum += __shfl_xor_sync(0xffffffffULL, qsum, mask, 32);
+     }
+ 
+-    const float d   = amax / 127.0f;
+-    const float inv = (amax > 0.0f) ? (127.0f / amax) : 0.0f;
++    const float d = amax / 127.0f;
++    const int8_t q0 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.x / d);
++    const int8_t q1 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.y / d);
++    const int8_t q2 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.z / d);
++    const int8_t q3 = (amax == 0.0f) ? 0 : (int8_t) roundf(vy.w / d);
++    int qsum = (int) q0 + (int) q1 + (int) q2 + (int) q3;
++#pragma unroll
++    for (int mask = 4; mask > 0; mask >>= 1) {
++        qsum += __shfl_xor_sync(0xffffffffULL, qsum, mask, 32);
++    }
+     const int sub_lane    = tid & 7;
+     const int64_t blk_idx = (int64_t(tok) * 4 + stream_id) * 64 + (tid >> 3);
+-    q8_out[blk_idx].qs[sub_lane * 4 + 0] = (int8_t) lrintf(vy.x * inv);
+-    q8_out[blk_idx].qs[sub_lane * 4 + 1] = (int8_t) lrintf(vy.y * inv);
+-    q8_out[blk_idx].qs[sub_lane * 4 + 2] = (int8_t) lrintf(vy.z * inv);
+-    q8_out[blk_idx].qs[sub_lane * 4 + 3] = (int8_t) lrintf(vy.w * inv);
++    q8_out[blk_idx].qs[sub_lane * 4 + 0] = q0;
++    q8_out[blk_idx].qs[sub_lane * 4 + 1] = q1;
++    q8_out[blk_idx].qs[sub_lane * 4 + 2] = q2;
++    q8_out[blk_idx].qs[sub_lane * 4 + 3] = q3;
+     if (sub_lane == 0) {
+-        q8_out[blk_idx].ds = make_half2(__float2half(d), __float2half(qsum));
++        q8_out[blk_idx].ds = make_half2(d, d * qsum);
+     }
+ }
+ 
+diff --git a/ggml/src/ggml-cuda/unary.cu b/ggml/src/ggml-cuda/unary.cu
+index 2ebee904a..c2f397195 100644
+--- a/ggml/src/ggml-cuda/unary.cu
++++ b/ggml/src/ggml-cuda/unary.cu
+@@ -257,16 +257,15 @@ static __global__ __launch_bounds__(256) void rdna3_silu_q8_256(
+     dst[int64_t(tok) * 256 + tid] = y;
+ 
+     float amax = fabsf(y);
+-    float qsum = y;
+     amax = warp_reduce_max<32>(amax);
+-    qsum = warp_reduce_sum<32>(qsum);
+-    const float d   = amax / 127.0f;
+-    const float inv = (amax > 0.0f) ? (127.0f / amax) : 0.0f;
++    const float d = amax / 127.0f;
++    const int8_t q = (amax == 0.0f) ? 0 : (int8_t) roundf(y / d);
++    const int qsum = warp_reduce_sum<32, true>((int) q);
+ 
+     const int blk = tok * 16 + (tid >> 5);
+-    q8_out[blk].qs[lane] = (int8_t) lrintf(y * inv);
++    q8_out[blk].qs[lane] = q;
+     if (lane == 0) {
+-        q8_out[blk].ds = make_half2(__float2half(d), __float2half(qsum));
++        q8_out[blk].ds = make_half2(d, d * qsum);
+     }
+ 
+     const int pad_blk = tok * 16 + 8 + (tid >> 5);
+@@ -302,16 +301,15 @@ static __global__ __launch_bounds__(256) void rdna3_scale_silu_q8_256(
+ 
+     if (q8_out != nullptr) {
+         float amax = fabsf(y);
+-        float qsum = y;
+         amax = warp_reduce_max<32>(amax);
+-        qsum = warp_reduce_sum<32>(qsum);
+-        const float d   = amax / 127.0f;
+-        const float inv = (amax > 0.0f) ? (127.0f / amax) : 0.0f;
++        const float d = amax / 127.0f;
++        const int8_t q = (amax == 0.0f) ? 0 : (int8_t) roundf(y / d);
++        const int qsum = warp_reduce_sum<32, true>((int) q);
+ 
+         const int blk = tok * 16 + (tid >> 5);
+-        q8_out[blk].qs[lane] = (int8_t) lrintf(y * inv);
++        q8_out[blk].qs[lane] = q;
+         if (lane == 0) {
+-            q8_out[blk].ds = make_half2(__float2half(d), __float2half(qsum));
++            q8_out[blk].ds = make_half2(d, d * qsum);
+         }
+ 
+         const int pad_blk = tok * 16 + 8 + (tid >> 5);
+@@ -367,16 +365,15 @@ static __global__ __launch_bounds__(512) void rdna3_silu_mul_q8_512(
+     dst[int64_t(tok) * 512 + tid] = y;
+ 
+     float amax = fabsf(y);
+-    float qsum = y;
+     amax = warp_reduce_max<32>(amax);
+-    qsum = warp_reduce_sum<32>(qsum);
+-    const float d   = amax / 127.0f;
+-    const float inv = (amax > 0.0f) ? (127.0f / amax) : 0.0f;
++    const float d = amax / 127.0f;
++    const int8_t q = (amax == 0.0f) ? 0 : (int8_t) roundf(y / d);
++    const int qsum = warp_reduce_sum<32, true>((int) q);
+ 
+     const int blk = tok * 16 + (tid >> 5);
+-    q8_out[blk].qs[lane] = (int8_t) lrintf(y * inv);
++    q8_out[blk].qs[lane] = q;
+     if (lane == 0) {
+-        q8_out[blk].ds = make_half2(__float2half(d), __float2half(qsum));
++        q8_out[blk].ds = make_half2(d, d * qsum);
+     }
+ }
+ #endif
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 6da508ed7..9d9911430 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -2753,10 +2753,10 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+             const auto stride = n_vocab;
+ 
+             // async copy the sampling data from the backend to the host
+-            copy_tensor_async_rows(res->t_sampled,        sampling.sampled,    1,      n_outputs_prev, sched.get());
+-            copy_tensor_async_rows(res->t_sampled_logits, sampling.logits,     stride, n_outputs_prev, sched.get(), &sampling.logits_count);
+-            copy_tensor_async_rows(res->t_sampled_probs,  sampling.probs,      stride, n_outputs_prev, sched.get(), &sampling.probs_count);
+-            copy_tensor_async_rows(res->t_candidates,     sampling.candidates, stride, n_outputs_prev, sched.get(), &sampling.candidates_count);
++            copy_tensor_async_rows(res->t_sampled,        sampling.sampled,    1,      n_outputs_prev, cur_sched);
++            copy_tensor_async_rows(res->t_sampled_logits, sampling.logits,     stride, n_outputs_prev, cur_sched, &sampling.logits_count);
++            copy_tensor_async_rows(res->t_sampled_probs,  sampling.probs,      stride, n_outputs_prev, cur_sched, &sampling.probs_count);
++            copy_tensor_async_rows(res->t_candidates,     sampling.candidates, stride, n_outputs_prev, cur_sched, &sampling.candidates_count);
+         }
+ 
+         n_outputs_prev += n_outputs;
+-- 
+2.56.1
+
