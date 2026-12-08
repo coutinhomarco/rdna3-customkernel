@@ -1,0 +1,920 @@
+From df6d3f405c531a323e112ef115509366565f74b0 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Tue, 8 Dec 2026 13:24:14 -0300
+Subject: [PATCH] fix(qwen4): batch 6 P0 fixes (#86, #74, #75, #82, #83, #85,
+ #76)
+
+- #86: Prevent RDNA3 WMMA (-1 ULP) leak on mixed-visibility tiles via
+  branchless A_pos/A_neg split when any_mixed is true (gfx1100 spill
+  audit: D=256 nc=4 480B [-64B], nc=8 688B [+16B, -43 vgpr spills],
+  D=64 nc=4 32B [+0B]).
+- #74: Stop common_sampler_sample_and_accept_n_rejection on non-trailing EOG.
+- #75: Track greedy_tail in common_sampler and delegate rejection sampling
+  when the tail is greedy.
+- #82: Defer Mirostat v1/v2 mu updates from _apply to _accept via pending_probs.
+- #83: Preserve chronological insertion order (ord) in QSA kpool_layout across
+  recycled KV cells and enable range_mask on the host path.
+- #85: Bit-pack rs_max into the existing rs_replay metadata word across
+  checkpoints with validation and legacy fallback.
+- #76: Make HIP min_p backend filter inclusive (>= threshold) and fall back to
+  host for min_keep > 1 or p > 1.0.
+---
+ common/sampling.cpp                  |  19 ++++
+ common/sampling.h                    |   3 +
+ ggml/src/ggml-cuda/fattn-mma-f16.cuh |  64 +++++++++++-
+ src/llama-memory-hybrid-idx.cpp      | 139 ++++++++++++++++++---------
+ src/llama-memory-recurrent.cpp       |  56 +++++++++--
+ src/llama-sampler.cpp                | 106 +++++++++++++++-----
+ tools/server/server-context.cpp      |   6 +-
+ 7 files changed, 313 insertions(+), 80 deletions(-)
+
+diff --git a/common/sampling.cpp b/common/sampling.cpp
+index cb3f284eb..ca42d7b5e 100644
+--- a/common/sampling.cpp
++++ b/common/sampling.cpp
+@@ -126,6 +126,7 @@ struct common_sampler {
+     std::mt19937 rng;
+ 
+     bool is_pure_greedy = false;
++    bool greedy_tail    = false;
+ 
+     void reset() {
+         prev.clear();
+@@ -483,6 +484,7 @@ struct common_sampler * common_sampler_init(
+         // mix it, the chain and the draft are seeded from this one too
+         /* .rng            = */ std::mt19937(llama_sampler_get_seed(chain) ^ 0x9e3779b9u),
+         /* .is_pure_greedy = */ is_pure_greedy,
++        /* .greedy_tail    = */ greedy_tail,
+     };
+ 
+     return result;
+@@ -568,6 +570,7 @@ struct common_sampler * common_sampler_clone(common_sampler * gsmpl) {
+         /* .cur_p          = */ gsmpl->cur_p,
+         /* .rng            = */ gsmpl->rng,
+         /* .is_pure_greedy = */ gsmpl->is_pure_greedy,
++        /* .greedy_tail    = */ gsmpl->greedy_tail,
+     };
+ }
+ 
+@@ -590,6 +593,7 @@ void common_sampler_copy(const common_sampler * src, common_sampler * dst) {
+     dst->cur_p.data = src->cur_p.data ? dst->cur.data() : nullptr; // re-point to dst's buffer
+     dst->rng            = src->rng;
+     dst->is_pure_greedy = src->is_pure_greedy;
++    dst->greedy_tail    = src->greedy_tail;
+     dst->t_total_us     = src->t_total_us;
+ }
+ 
+@@ -651,6 +655,10 @@ bool common_sampler_is_pure_greedy(const struct common_sampler * gsmpl) {
+     return gsmpl && gsmpl->is_pure_greedy;
+ }
+ 
++bool common_sampler_has_greedy_tail(const struct common_sampler * gsmpl) {
++    return gsmpl && gsmpl->greedy_tail;
++}
++
+ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_context * ctx, int idx, bool grammar_first) {
+     llama_synchronize(ctx);
+ 
+@@ -793,6 +801,12 @@ std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct com
+     GGML_ASSERT(idxs.size()    == draft.size() + 1 && "idxs.size() must be draft.size() + 1");
+     GGML_ASSERT(draft_q.size() == draft.size() && "draft_q must have one entry per draft token");
+ 
++    if (gsmpl->greedy_tail) {
++        return common_sampler_sample_and_accept_n(gsmpl, ctx, idxs, draft, grammar_first);
++    }
++
++    const llama_vocab * vocab = llama_model_get_vocab(llama_get_model(ctx));
++
+     std::vector<llama_token> result;
+     result.reserve(idxs.size());
+ 
+@@ -851,6 +865,11 @@ std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct com
+         if (q_x > 0.0f && (p_x >= q_x || uni(gsmpl->rng) < p_x / q_x)) {
+             common_sampler_accept(gsmpl, draft[i], true);
+             result.push_back(draft[i]);
++            // do not accept draft tokens after an EOG - they are not output but would stay in the context
++            // on replay the last token is from the target and can be EOG, so a trailing EOG is still accepted
++            if (llama_vocab_is_eog(vocab, draft[i]) && i + 1 < draft.size()) {
++                break;
++            }
+             continue;
+         }
+ 
+diff --git a/common/sampling.h b/common/sampling.h
+index aa7466be5..f2209481b 100644
+--- a/common/sampling.h
++++ b/common/sampling.h
+@@ -58,6 +58,9 @@ struct llama_sampler * common_sampler_get(const struct common_sampler * gsmpl);
+ // true if the effective sampler chain is strictly equivalent to raw greedy argmax
+ bool common_sampler_is_pure_greedy(const struct common_sampler * gsmpl);
+ 
++// true if the effective sampler chain ends in a deterministic greedy tail (e.g. top_k=1)
++bool common_sampler_has_greedy_tail(const struct common_sampler * gsmpl);
++
+ // extended sampling implementation:
+ //
+ // - set logits
+diff --git a/ggml/src/ggml-cuda/fattn-mma-f16.cuh b/ggml/src/ggml-cuda/fattn-mma-f16.cuh
+index dc2c1c9a9..8c647a092 100644
+--- a/ggml/src/ggml-cuda/fattn-mma-f16.cuh
++++ b/ggml/src/ggml-cuda/fattn-mma-f16.cuh
+@@ -941,6 +941,9 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+ #ifdef AMD_WMMA_AVAILABLE
+     // On RDNA3, v_wmma*(+0.0h, -x) shifts accumulator rounding by -1 ULP; zero masked-out V rows so stale VRAM cannot leak.
+     uint64_t kv_live_mask = ~uint64_t(0);
++#if defined(AMD_WMMA_256B_AVAILABLE)
++    bool any_mixed = false;
++#endif
+     if (mask_h != nullptr) {
+         static_assert(nbatch_fa <= 64, "kv_live_mask assumes nbatch_fa <= 64");
+         kv_live_mask = 0;
+@@ -948,16 +951,26 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+         for (int i0 = 0; i0 < nbatch_fa; i0 += warp_size) {
+             const int i = i0 + threadIdx.x;
+             bool live = false;
++            bool all_vis = true;
+             if (i < nbatch_fa && (!oob_check || i < k_VKQ_sup)) {
+ #pragma unroll
+                 for (int j = 0; j < ncols1; ++j) {
+-                    if ((__half_as_ushort(tile_mask[j*(nbatch_fa + 8) + i]) & 0x7C00) != 0x7C00) {
+-                        live = true;
++                    const bool vis_ij = (__half_as_ushort(tile_mask[j*(nbatch_fa + 8) + i]) & 0x7C00) != 0x7C00;
++                    live |= vis_ij;
++                    if constexpr (ncols1 > 1) {
++                        if (jt*ncols1 + j < int(ne01.z)) {
++                            all_vis &= vis_ij;
++                        }
+                     }
+                 }
+             }
+             const uint32_t m32 = uint32_t(__ballot(live));
+             kv_live_mask |= uint64_t(m32) << i0;
++#if defined(AMD_WMMA_256B_AVAILABLE)
++            if constexpr (ncols1 > 1) {
++                any_mixed |= (__ballot(live && !all_vis) != 0);
++            }
++#endif
+         }
+         if (kv_live_mask == 0) {
+             if constexpr (nstages <= 1) {
+@@ -1007,7 +1020,52 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+         }
+         const int tile_V_offset_i = !V_is_K_view || i0_stop > 2*nbatch_K2 ? 0 : i0_start/2;
+ 
+-#if defined(TURING_MMA_AVAILABLE) || defined(AMD_WMMA_AVAILABLE) || defined(AMD_MFMA_AVAILABLE)
++#if defined(AMD_WMMA_256B_AVAILABLE)
++        // When a tile has mixed query visibility (any_mixed), run 2 branchless passes per (i_VKQ_0, k00):
++        // pass 0 accumulates non-negative V (A_pos, sign=0) and flips acc; pass 1 accumulates |negative V|
++        // (A_neg, sign=0) and flips acc back. On RDNA3, (+0.0h)*(+finite) == +0.0h bit-identically,
++        // eliminating the -1 ULP rounding leak from masked negative V rows with zero extra VGPR spills.
++        const int n_v_passes = (ncols1 > 1 && any_mixed) ? 2 : 1;
++        const uint32_t zero_neg = (ncols1 > 1 && any_mixed) ? 0x80008000u : 0u;
++        const uint32_t acc_xor  = (ncols1 > 1 && any_mixed) ? (std::is_same_v<decltype(T_C_VKQ::x), half2[T_C_VKQ::ne]> ? 0x80008000u : 0x80000000u) : 0u;
++#pragma unroll
++        for (int i_VKQ_0 = i0_start; i_VKQ_0 < i0_stop; i_VKQ_0 += T_A_VKQ::I) {
++            static_assert((nbatch_fa/2) % (np*T_A_VKQ::J) == 0, "bad loop size");
++            T_C_VKQ & acc = VKQ_C[i_VKQ_0/T_A_VKQ::I];
++#pragma unroll
++            for (int k00 = 0; k00 < nbatch_fa/2; k00 += np*T_A_VKQ::J) {
++                const int k0 = k00 + (threadIdx.y % np)*T_A_VKQ::J;
++                const int v_off = tile_V_offset_i + 2*k0*stride_tile_V + (i_VKQ_0 - i0_start)/2;
++#pragma unroll 1
++                for (int v_pass = 0; v_pass < n_v_passes; ++v_pass) {
++                    const uint32_t sign_xor = (ncols1 > 1 && v_pass != 0) ? 0x80008000u : 0u;
++                    T_A_VKQ A; // Transposed in SRAM but not in registers, gets transposed on load.
++                    load_ldmatrix_trans_swizzled<stride_tile_V>(A, tile_V, v_off);
++                    if constexpr (ncols1 > 1) {
++#pragma unroll
++                        for (int l = 0; l < T_A_VKQ::ne; ++l) {
++                            uint32_t u;
++                            __builtin_memcpy(&u, &A.x[l], sizeof(u));
++                            u ^= sign_xor;
++                            const uint32_t s = u & zero_neg;
++                            u &= ~((s - (s >> 15)) | s);
++                            __builtin_memcpy(&A.x[l], &u, sizeof(u));
++                        }
++                    }
++                    mma(acc, A, B[k00/(np*T_A_VKQ::J)]);
++                    if constexpr (ncols1 > 1) {
++#pragma unroll
++                        for (int l = 0; l < T_C_VKQ::ne; ++l) {
++                            uint32_t u;
++                            __builtin_memcpy(&u, &acc.x[l], sizeof(u));
++                            u ^= acc_xor;
++                            __builtin_memcpy(&acc.x[l], &u, sizeof(u));
++                        }
++                    }
++                }
++            }
++        }
++#elif defined(TURING_MMA_AVAILABLE) || defined(AMD_WMMA_AVAILABLE) || defined(AMD_MFMA_AVAILABLE)
+ #pragma unroll
+         for (int i_VKQ_0 = i0_start; i_VKQ_0 < i0_stop; i_VKQ_0 += T_A_VKQ::I) {
+             static_assert((nbatch_fa/2) % (np*T_A_VKQ::J) == 0, "bad loop size");
+diff --git a/src/llama-memory-hybrid-idx.cpp b/src/llama-memory-hybrid-idx.cpp
+index 354336a2c..759b56307 100644
+--- a/src/llama-memory-hybrid-idx.cpp
++++ b/src/llama-memory-hybrid-idx.cpp
+@@ -337,11 +337,23 @@ static std::vector<uint32_t> llama_memory_hybrid_idx_ns(const llama_kv_cache::sl
+ }
+ 
+ // Which cells of a sequence make up which pool, for the whole cache.
++struct kpool_cell {
++    llama_pos pos  = 0;
++    uint32_t  cell = 0;
++    uint64_t  ord  = 0;
++
++    bool operator<(const kpool_cell & o) const {
++        if (pos != o.pos) { return pos < o.pos; }
++        if (ord != o.ord) { return ord < o.ord; }
++        return cell < o.cell;
++    }
++};
++
+ struct llama_memory_hybrid_idx::kpool_layout {
+     struct seq {
+         llama_pos pos_min = 0;
+         uint32_t  strm    = 0; // Stream holding this sequence's cells
+-        std::vector<std::pair<llama_pos, uint32_t>> cells; // Position and stream local cell pairs, sorted by position.
++        std::vector<kpool_cell> cells; // Position and stream local cells, sorted by (pos, ord, cell).
+         std::vector<uint32_t> pools;
+ 
+         // Where the pool scan stopped, so an append resumes instead of starting over.
+@@ -403,11 +415,12 @@ uint32_t kpool_pad(uint32_t n_pool) {
+     return std::max<uint32_t>(quantum, (uint32_t) padded);
+ }
+ 
+-// Rank of (pos, cell) in a sequence's cells sorted by position then cell, or -1 when absent.
++// Rank of (pos, ord, cell) in a sequence's cells sorted by position then insertion order then cell, or -1 when absent.
+ // In order mode the rank alone places a token: cells sharing a position (M-RoPE images) have distinct ranks.
+-int64_t kpool_rank(const std::vector<std::pair<llama_pos, uint32_t>> & cells, llama_pos pos, uint32_t cell) {
+-    auto it = std::lower_bound(cells.begin(), cells.end(), std::make_pair(pos, cell));
+-    return it != cells.end() && it->second == cell && it->first == pos ? it - cells.begin() : -1;
++int64_t kpool_rank(const std::vector<kpool_cell> & cells, llama_pos pos, uint64_t ord, uint32_t cell) {
++    const kpool_cell key { pos, cell, ord };
++    auto it = std::lower_bound(cells.begin(), cells.end(), key);
++    return it != cells.end() && it->cell == cell && it->pos == pos && it->ord == ord ? it - cells.begin() : -1;
+ }
+ 
+ }
+@@ -541,7 +554,7 @@ const llama_memory_hybrid_idx::kpool_layout & llama_memory_hybrid_idx::kpool_lay
+         bool keep = !sq.cells.empty() && !sp.empty() && sq.pos_min == sp.begin()->first && stale > sq.pos_min;
+         if (keep) {
+             if (stale != POS_CLEAN) {
+-                const auto cut = std::lower_bound(sq.cells.begin(), sq.cells.end(), std::make_pair(stale, uint32_t(0)));
++                const auto cut = std::lower_bound(sq.cells.begin(), sq.cells.end(), kpool_cell{ stale, 0, 0 });
+                 sq.cells.erase(cut, sq.cells.end());
+                 while (!sq.pools.empty() && sq.pools.back() + kpool > sq.cells.size()) {
+                     sq.pools.pop_back();
+@@ -551,9 +564,22 @@ const llama_memory_hybrid_idx::kpool_layout & llama_memory_hybrid_idx::kpool_lay
+                 }
+                 sq.j_next = sq.pools.empty() ? 0 : sq.pools.back() + kpool;
+             }
+-            auto it = stale == POS_CLEAN ? sp.upper_bound(sq.cells.back()) : sp.lower_bound(std::make_pair(stale, uint32_t(0)));
+-            for (; it != sp.end(); ++it) {
+-                sq.cells.push_back(*it);
++            const size_t n_prev = sq.cells.size();
++            if (stale == POS_CLEAN) {
++                const kpool_cell last = sq.cells.back();
++                for (auto it = sp.lower_bound({ last.pos, 0 }); it != sp.end(); ++it) {
++                    const kpool_cell cur { it->first, it->second, cells.ord_get(it->second) };
++                    if (last < cur) {
++                        sq.cells.push_back(cur);
++                    }
++                }
++            } else {
++                for (auto it = sp.lower_bound({ stale, 0 }); it != sp.end(); ++it) {
++                    sq.cells.push_back({ it->first, it->second, cells.ord_get(it->second) });
++                }
++            }
++            if (sq.cells.size() - n_prev > 1) {
++                std::sort(sq.cells.begin() + n_prev, sq.cells.end());
+             }
+             keep = sq.cells.size() == sp.size();
+         }
+@@ -563,7 +589,12 @@ const llama_memory_hybrid_idx::kpool_layout & llama_memory_hybrid_idx::kpool_lay
+             if ((!sq.cells.empty() || !sp.empty()) && (!kpool_dev || kpool_dev->synced_seq == s)) {
+                 dev_kpool_invalidate_all();
+             }
+-            sq.cells.assign(sp.begin(), sp.end());
++            sq.cells.clear();
++            sq.cells.reserve(sp.size());
++            for (const auto & pc : sp) {
++                sq.cells.push_back({ pc.first, pc.second, cells.ord_get(pc.second) });
++            }
++            std::sort(sq.cells.begin(), sq.cells.end());
+             sq.pools.clear();
+             sq.j_next  = 0;
+             sq.pos_min = sp.empty() ? 0 : sp.begin()->first;
+@@ -578,14 +609,14 @@ const llama_memory_hybrid_idx::kpool_layout & llama_memory_hybrid_idx::kpool_lay
+             }
+         } else {
+             while (j + kpool <= sq.cells.size()) {
+-                const llama_pos p0 = sq.cells[j].first;
++                const llama_pos p0 = sq.cells[j].pos;
+                 if ((p0 - sq.pos_min) % (llama_pos) kpool != 0) {
+                     ++j;
+                     continue;
+                 }
+                 bool ok = true;
+                 for (uint32_t k = 1; k < kpool; ++k) {
+-                    if (sq.cells[j + k].first != p0 + (llama_pos) k) {
++                    if (sq.cells[j + k].pos != p0 + (llama_pos) k) {
+                         ok = false;
+                         break;
+                     }
+@@ -789,7 +820,7 @@ void llama_memory_hybrid_idx_context::kpool_build_state(const llama_ubatch & uba
+     // share their pools, whose single pooled row they all read through pool_cells, so the scatter rows stay unique
+     auto mark = [&](llama_seq_id s, size_t k) {
+         const auto & sq  = lay.seqs[s];
+-        const size_t rep = (size_t) sq.strm*kv_size + sq.cells[sq.pools[k] + kpool - 1].second;
++        const size_t rep = (size_t) sq.strm*kv_size + sq.cells[sq.pools[k] + kpool - 1].cell;
+         if (st.rep_gen[rep] != st.generation) {
+             st.rep_gen[rep] = st.generation;
+             st.is_new[pool_start[s] + k] = st.generation;
+@@ -812,7 +843,7 @@ void llama_memory_hybrid_idx_context::kpool_build_state(const llama_ubatch & uba
+         }
+ 
+         auto first = std::lower_bound(sq.pools.begin(), sq.pools.end(), stale_from,
+-                [&](uint32_t j, llama_pos p) { return sq.cells[j + kpool - 1].first < p; });
++                [&](uint32_t j, llama_pos p) { return sq.cells[j + kpool - 1].pos < p; });
+         for (auto it = first; it != sq.pools.end(); ++it) {
+             mark(s, it - sq.pools.begin());
+         }
+@@ -836,7 +867,8 @@ void llama_memory_hybrid_idx_context::kpool_build_state(const llama_ubatch & uba
+             const llama_seq_id s = ubatch.seq_id[i][k];
+             const auto & sq = lay.seqs[s];
+             if (by_order) {
+-                const int64_t r = kpool_rank(sq.cells, p, sinfo->idxs[i / n_tps][i % n_tps]);
++                const uint32_t cell_i = sinfo->idxs[i / n_tps][i % n_tps];
++                const int64_t r = kpool_rank(sq.cells, p, idx->get_cells(s).ord_get(cell_i), cell_i);
+                 GGML_ASSERT(r >= 0);
+                 if ((size_t) r / kpool < sq.pools.size()) {
+                     mark(s, (size_t) r / kpool);
+@@ -844,12 +876,12 @@ void llama_memory_hybrid_idx_context::kpool_build_state(const llama_ubatch & uba
+                 continue;
+             }
+             auto it = std::upper_bound(sq.pools.begin(), sq.pools.end(), p,
+-                    [&](llama_pos pos, uint32_t j) { return pos < sq.cells[j].first; });
++                    [&](llama_pos pos, uint32_t j) { return pos < sq.cells[j].pos; });
+             if (it == sq.pools.begin()) {
+                 continue;
+             }
+             --it;
+-            if (p <= sq.cells[*it + kpool - 1].first) {
++            if (p <= sq.cells[*it + kpool - 1].pos) {
+                 mark(s, it - sq.pools.begin());
+             }
+         }
+@@ -959,8 +991,10 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+         std::array<int64_t, 8> rank_arr;
+         std::vector<int64_t> rank_vec;
+         int64_t * rank_p = (n_tokens <= 8) ? rank_arr.data() : (rank_vec.resize(n_tokens), rank_vec.data());
++        const auto & idx_cells = mem->get_mem_idx()->get_cells(s_act);
+         for (uint32_t i = 0; i < n_tokens; ++i) {
+-            rank_p[i] = kpool_rank(sq.cells, ubatch->pos[i], sinfo.idxs[i / n_tps][i % n_tps]);
++            const uint32_t cell_i = sinfo.idxs[i / n_tps][i % n_tps];
++            rank_p[i] = kpool_rank(sq.cells, ubatch->pos[i], idx_cells.ord_get(cell_i), cell_i);
+             GGML_ASSERT(rank_p[i] >= 0);
+         }
+ 
+@@ -975,18 +1009,18 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+         for (const auto & np : st.new_pools) {
+             const auto & nsq = lay.seqs[np.first];
+             const uint32_t j   = nsq.pools[np.second];
+-            const uint32_t rep = nsq.cells[j + kpool - 1].second;
++            const uint32_t rep = nsq.cells[j + kpool - 1].cell;
+             for (uint32_t k = 0; k < kpool; ++k) {
+-                nidx[(size_t) i_new*kpool + k] = (int32_t) gcell(nsq, nsq.cells[j + k].second);
++                nidx[(size_t) i_new*kpool + k] = (int32_t) gcell(nsq, nsq.cells[j + k].cell);
+             }
+             nrep[i_new] = gcell(nsq, rep);
+             if (npos != nullptr) {
+-                const uint32_t c = nsq.cells[j].second;
++                const uint32_t c = nsq.cells[j].cell;
+                 const auto &   e = mem->get_mem_idx()->get_cells(np.first).ext_get(c);
+-                npos[0*n_new_g + i_new] = nsq.cells[j].first;
++                npos[0*n_new_g + i_new] = nsq.cells[j].pos;
+                 npos[1*n_new_g + i_new] = e.y;
+                 npos[2*n_new_g + i_new] = e.x;
+-                npos[3*n_new_g + i_new] = nsq.cells[j].first;
++                npos[3*n_new_g + i_new] = nsq.cells[j].pos;
+             }
+             ++i_new;
+         }
+@@ -1001,7 +1035,7 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+             if (fast_pad) {
+                 for (uint32_t p = 0; p < need; ++p) {
+                     const size_t c_idx = (size_t) (p / (kpool - 1)) * kpool + (p % (kpool - 1));
+-                    const int64_t pad_cell = gcell(sq, sq.cells[c_idx].second);
++                    const int64_t pad_cell = gcell(sq, sq.cells[c_idx].cell);
+                     const uint32_t idx_o = n_new + p;
+                     for (uint32_t k = 0; k < kpool; ++k) {
+                         nidx[(size_t) idx_o*kpool + k] = (int32_t) pad_cell;
+@@ -1014,7 +1048,7 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+                 for (llama_seq_id s = 0; s < LLAMA_MAX_SEQ; ++s) {
+                     const auto & lsq = lay.seqs[s];
+                     for (size_t pi = 0; pi < lsq.pools.size(); ++pi) {
+-                        is_rep[gcell(lsq, lsq.cells[lsq.pools[pi] + kpool - 1].second)] = 1;
++                        is_rep[gcell(lsq, lsq.cells[lsq.pools[pi] + kpool - 1].cell)] = 1;
+                     }
+                 }
+                 int64_t pad_cell = 0;
+@@ -1035,7 +1069,7 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+         auto * dm = mem->get_dev_kpool_meta();
+         int32_t dummy_cell = 0;
+         if (!sq.cells.empty()) {
+-            dummy_cell = (int32_t) gcell(sq, sq.cells[0].second);
++            dummy_cell = (int32_t) gcell(sq, sq.cells[0].cell);
+         } else {
+             dummy_cell = (int32_t) gcell(sq, sinfo.idxs[0][0]);
+         }
+@@ -1048,9 +1082,9 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+         if (real_lo < n_pool_real) {
+             for (uint32_t ip = real_lo; ip < n_pool_real; ++ip) {
+                 const uint32_t j = sq.pools[ip];
+-                dm->h_pool_cells[ip] = (int32_t) gcell(sq, sq.cells[j + kpool - 1].second);
++                dm->h_pool_cells[ip] = (int32_t) gcell(sq, sq.cells[j + kpool - 1].cell);
+                 for (uint32_t k = 0; k < kpool; ++k) {
+-                    dm->h_pool_idxs[(size_t) ip*kpool + k] = (int32_t) sq.cells[j + k].second;
++                    dm->h_pool_idxs[(size_t) ip*kpool + k] = (int32_t) sq.cells[j + k].cell;
+                 }
+             }
+             u_lo = std::min(u_lo, real_lo);
+@@ -1138,7 +1172,7 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+             for (uint32_t k = 0; k < kpool - 1; ++k) {
+                 if (k < n_tail) {
+                     const size_t r = (size_t) rank_p[i] - (n_tail - 1 - k);
+-                    tidx[(size_t) i*(kpool - 1) + k] = (int32_t) sq.cells[r].second;
++                    tidx[(size_t) i*(kpool - 1) + k] = (int32_t) sq.cells[r].cell;
+                 } else {
+                     tidx[(size_t) i*(kpool - 1) + k] = sentinel;
+                 }
+@@ -1148,7 +1182,8 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+     }
+ 
+     // Sequences present in this ubatch, only their pools are scored.
+-    GGML_ASSERT(!dev_meta && !range_mask);
++    GGML_ASSERT(!dev_meta);
++    GGML_ASSERT(!range_mask || (by_order && sel_mask == nullptr));
+     std::vector<uint8_t> seq_in_ub(LLAMA_MAX_SEQ, 0);
+     for (uint32_t i = 0; i < n_tokens; ++i) {
+         for (int32_t k = 0; k < ubatch->n_seq_id[i]; ++k) {
+@@ -1161,9 +1196,9 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+     {
+         const llama_seq_id s = ubatch->seq_id[0][0];
+         const auto & sq = lay.seqs[s];
+-        auto it = std::lower_bound(sq.cells.begin(), sq.cells.end(), std::make_pair(ubatch->pos[0], 0u));
+-        GGML_ASSERT(it != sq.cells.end() && it->first == ubatch->pos[0]);
+-        dummy_cell = gcell(sq, it->second);
++        auto it = std::lower_bound(sq.cells.begin(), sq.cells.end(), kpool_cell{ ubatch->pos[0], 0u, 0 });
++        GGML_ASSERT(it != sq.cells.end() && it->pos == ubatch->pos[0]);
++        dummy_cell = gcell(sq, it->cell);
+     }
+ 
+     // in order mode a token sees the pools and the tail up to its own rank in the sequence, which its cell pins down
+@@ -1174,7 +1209,9 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+ 
+         rank.resize(n_tokens);
+         for (uint32_t i = 0; i < n_tokens; ++i) {
+-            rank[i] = kpool_rank(lay.seqs[ubatch->seq_id[i][0]].cells, ubatch->pos[i], sinfo.idxs[i / n_tps][i % n_tps]);
++            const llama_seq_id s = ubatch->seq_id[i][0];
++            const uint32_t cell_i = sinfo.idxs[i / n_tps][i % n_tps];
++            rank[i] = kpool_rank(lay.seqs[s].cells, ubatch->pos[i], mem->get_mem_idx()->get_cells(s).ord_get(cell_i), cell_i);
+             GGML_ASSERT(rank[i] >= 0);
+         }
+     }
+@@ -1225,7 +1262,7 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+             const uint32_t j = sq.pools[pi];
+ 
+             // The pooled key lives in the last member's row.
+-            const uint32_t rep = sq.cells[j + kpool - 1].second;
++            const uint32_t rep = sq.cells[j + kpool - 1].cell;
+             if (!is_rep.empty()) {
+                 is_rep[gcell(sq, rep)] = 1;
+             }
+@@ -1233,17 +1270,17 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+             if (st.is_new[ip_all] == st.generation) {
+                 GGML_ASSERT(i_new < n_new);
+                 for (uint32_t k = 0; k < kpool; ++k) {
+-                    nidx[(size_t) i_new*kpool + k] = (int32_t) gcell(sq, sq.cells[j + k].second);
++                    nidx[(size_t) i_new*kpool + k] = (int32_t) gcell(sq, sq.cells[j + k].cell);
+                 }
+                 nrep[i_new] = gcell(sq, rep);
+                 if (npos != nullptr) {
+                     // a pooled key is rotated to the M-RoPE position of its first member
+-                    const uint32_t c = sq.cells[j].second;
++                    const uint32_t c = sq.cells[j].cell;
+                     const auto &   e = mem->get_mem_idx()->get_cells(s).ext_get(c);
+-                    npos[0*n_new_g + i_new] = sq.cells[j].first;
++                    npos[0*n_new_g + i_new] = sq.cells[j].pos;
+                     npos[1*n_new_g + i_new] = e.y;
+                     npos[2*n_new_g + i_new] = e.x;
+-                    npos[3*n_new_g + i_new] = sq.cells[j].first;
++                    npos[3*n_new_g + i_new] = sq.cells[j].pos;
+                 }
+                 ++i_new;
+             }
+@@ -1257,10 +1294,10 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+ 
+             pcell[ip] = (int32_t) gcell(sq, rep);
+             for (uint32_t k = 0; k < kpool; ++k) {
+-                pidx[(size_t) ip*kpool + k] = (int32_t) sq.cells[j + k].second;
++                pidx[(size_t) ip*kpool + k] = (int32_t) sq.cells[j + k].cell;
+             }
+ 
+-            pool_end.push_back(sq.cells[j + kpool - 1].first);
++            pool_end.push_back(sq.cells[j + kpool - 1].pos);
+         }
+     }
+     GGML_ASSERT(i_new == n_new);
+@@ -1318,7 +1355,17 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+             }
+         }
+     };
+-    if (pool_mask->type == GGML_TYPE_F16) {
++    if (range_mask) {
++        int32_t * mr = (int32_t *) pool_mask->data;
++        for (uint32_t i = 0; i < n_tokens; ++i) {
++            const llama_seq_id s  = ubatch->seq_id[i][0];
++            const uint32_t     p0 = seq_pool_start[s];
++            const uint32_t     p1 = p0 + (uint32_t) lay.seqs[s].pools.size();
++            const uint32_t     nv = std::min(p1 - p0, (uint32_t) ((rank[i] + 1) / kpool));
++            mr[2*i + 0] = (int32_t) p0;
++            mr[2*i + 1] = (int32_t) (p0 + nv);
++        }
++    } else if (pool_mask->type == GGML_TYPE_F16) {
+         fill_mask((ggml_fp16_t *) pool_mask->data);
+     } else {
+         fill_mask((float *) pool_mask->data);
+@@ -1338,14 +1385,14 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+             int32_t cell = sentinel;
+             bool    real = false;
+             if (k < n_tail && by_order) {
+-                const uint32_t c = sq.cells[rank[i] - k].second;
++                const uint32_t c = sq.cells[rank[i] - k].cell;
+                 cell = (int32_t) c;
+                 real = true;
+             } else if (k < n_tail) {
+                 const llama_pos pt = p - (llama_pos) k;
+-                auto it = std::lower_bound(sq.cells.begin(), sq.cells.end(), std::make_pair(pt, 0u));
+-                if (it != sq.cells.end() && it->first == pt) {
+-                    cell = (int32_t) it->second;
++                auto it = std::lower_bound(sq.cells.begin(), sq.cells.end(), kpool_cell{ pt, 0u, 0 });
++                if (it != sq.cells.end() && it->pos == pt) {
++                    cell = (int32_t) it->cell;
+                     real = true;
+                 }
+             }
+diff --git a/src/llama-memory-recurrent.cpp b/src/llama-memory-recurrent.cpp
+index 0af05571c..627ab73b2 100644
+--- a/src/llama-memory-recurrent.cpp
++++ b/src/llama-memory-recurrent.cpp
+@@ -285,8 +285,11 @@ bool llama_memory_recurrent::seq_rm(llama_seq_id seq_id, llama_pos p0, llama_pos
+                 if (cells[i].pos >= 0) {
+                     used--;
+                 }
+-                cells[i].pos = -1;
+-                cells[i].src = -1;
++                cells[i].pos     = -1;
++                cells[i].src     = -1;
++                cells[i].rs_max  =  0;
++                cells[i].rs_pend =  0;
++                cells[i].rs_rep  =  0;
+                 if (new_head == size) {
+                     new_head = i;
+                 }
+@@ -972,7 +975,10 @@ void llama_memory_recurrent::state_write_meta(llama_io_write_i & io, const std::
+             }
+ 
+             if (rs_replay) {
+-                io.write(&cell.rs_pend, sizeof(cell.rs_pend));
++                GGML_ASSERT(cell.rs_pend <= 0xFFFFu && cell.rs_max <= 0xFFFFu);
++                GGML_ASSERT(cell.rs_max == 0 || cell.rs_max < cell.rs_pend);
++                const uint32_t rs_meta = (cell.rs_max << 16) | cell.rs_pend;
++                io.write(&rs_meta, sizeof(rs_meta));
+             }
+         }
+     }
+@@ -1108,6 +1114,7 @@ bool llama_memory_recurrent::state_read_meta(llama_io_read_i & io, uint32_t cell
+         llama_ubatch ubatch = balloc.ubatch_reserve(cell_count, 1);
+ 
+         std::vector<uint32_t> rs_pend(cell_count, 0);
++        std::vector<uint32_t> rs_max(cell_count, 0);
+ 
+         for (uint32_t i = 0; i < cell_count; ++i) {
+             llama_pos pos;
+@@ -1122,7 +1129,17 @@ bool llama_memory_recurrent::state_read_meta(llama_io_read_i & io, uint32_t cell
+             }
+ 
+             if (rs_replay) {
+-                io.read(&rs_pend[i], sizeof(rs_pend[i]));
++                uint32_t rs_meta = 0;
++                io.read(&rs_meta, sizeof(rs_meta));
++                const uint32_t pend = rs_meta & 0xFFFFu;
++                const uint32_t rmax = rs_meta >> 16;
++                if (pend > n_rs_seq + 1 || (rmax > 0 && rmax >= pend)) {
++                    LLAMA_LOG_ERROR("%s: invalid rs_replay metadata (rs_pend=%u, rs_max=%u, n_rs_seq=%u)\n",
++                            __func__, pend, rmax, n_rs_seq);
++                    return false;
++                }
++                rs_pend[i] = pend;
++                rs_max[i]  = rmax;
+             }
+ 
+             ubatch.pos[i] = pos;
+@@ -1145,7 +1162,8 @@ bool llama_memory_recurrent::state_read_meta(llama_io_read_i & io, uint32_t cell
+ 
+         for (uint32_t i = 0; i < cell_count; ++i) {
+             cells[head + i].rs_pend = rs_pend[i];
+-            cells[head + i].rs_max  = 0;
++            cells[head + i].rs_max  = rs_max[i];
++            cells[head + i].rs_rep  = 0;
+         }
+     } else {
+         // whole KV cache restore
+@@ -1188,7 +1206,18 @@ bool llama_memory_recurrent::state_read_meta(llama_io_read_i & io, uint32_t cell
+             }
+ 
+             if (rs_replay) {
+-                io.read(&cell.rs_pend, sizeof(cell.rs_pend));
++                uint32_t rs_meta = 0;
++                io.read(&rs_meta, sizeof(rs_meta));
++                const uint32_t pend = rs_meta & 0xFFFFu;
++                const uint32_t rmax = rs_meta >> 16;
++                if (pend > n_rs_seq + 1 || (rmax > 0 && rmax >= pend)) {
++                    LLAMA_LOG_ERROR("%s: invalid rs_replay metadata (rs_pend=%u, rs_max=%u, n_rs_seq=%u)\n",
++                            __func__, pend, rmax, n_rs_seq);
++                    return false;
++                }
++                cell.rs_pend = pend;
++                cell.rs_max  = rmax;
++                cell.rs_rep  = 0;
+             }
+         }
+ 
+@@ -1394,6 +1423,21 @@ void llama_memory_recurrent::state_clear(llama_seq_id seq_id, uint32_t cell_head
+             const size_t p_size_row = p_l[il]->nb[1];
+             ggml_backend_tensor_memset(p_l[il], 0, cell_head * p_size_row, cell_count * p_size_row);
+         }
++
++        if (spk_l[il] != nullptr) {
++            const size_t spk_size_row = spk_l[il]->nb[2];
++            ggml_backend_tensor_memset(spk_l[il], 0, cell_head * spk_size_row, cell_count * spk_size_row);
++        }
++
++        if (spv_l[il] != nullptr) {
++            const size_t spv_size_row = spv_l[il]->nb[2];
++            ggml_backend_tensor_memset(spv_l[il], 0, cell_head * spv_size_row, cell_count * spv_size_row);
++        }
++
++        if (spgb_l[il] != nullptr) {
++            const size_t spgb_size_row = spgb_l[il]->nb[2];
++            ggml_backend_tensor_memset(spgb_l[il], 0, cell_head * spgb_size_row, cell_count * spgb_size_row);
++        }
+     }
+ }
+ 
+diff --git a/src/llama-sampler.cpp b/src/llama-sampler.cpp
+index be674bd75..3cd703019 100644
+--- a/src/llama-sampler.cpp
++++ b/src/llama-sampler.cpp
+@@ -1823,6 +1823,15 @@ static bool llama_sampler_min_p_backend_init(
+     auto * sctx = (llama_sampler_min_p *) smpl->ctx;
+     GGML_UNUSED(n_outputs_max_per_seq);
+ 
++    // The backend filter enforces an inclusive logit >= max_logit + log(p) cutoff,
++    // which guarantees at least 1 retained candidate for finite logits when 0 < p <= 1.
++    // Configurations requiring min_keep > 1 or p > 1.0 fall back to the host filter
++    // to preserve exact candidate-count enforcement and descending-sort tie/order parity.
++    if (!(sctx->p > 0.0f && sctx->p <= 1.0f) || sctx->min_keep > 1) {
++        sctx->init(false);
++        return false;
++    }
++
+     const bool res = llama_sampler_backend_support(smpl, buft);
+ 
+     sctx->init(res);
+@@ -1853,11 +1862,16 @@ static void llama_sampler_min_p_backend_apply(
+     ggml_set_name(threshold, "min_p_threshold");
+ 
+     // Subtract the threshold from logits.
++    // Note: ggml_sub requires src1 to be repeatable to src0, so we compute
++    // -(logits - threshold) rather than (threshold - logits).
+     struct ggml_tensor * sub = ggml_sub(ctx, logits, threshold);
+ 
+-    // Create a mask where logits below the threshold are 0 (discard),
+-    // and others are 1 (keep).
+-    struct ggml_tensor * mask = ggml_step(ctx, sub);
++    // Create an inclusive mask: 1 where logits >= threshold, 0 where logits < threshold.
++    // ggml_step(x) is strict (x > 0), so step(-(logits - threshold)) is 1 iff logits < threshold.
++    struct ggml_tensor * below = ggml_step(ctx, ggml_neg(ctx, sub));
++    ggml_set_name(below, "min_p_below");
++
++    struct ggml_tensor * mask = ggml_scale_bias(ctx, below, -1.0f, 1.0f);
+     ggml_set_name(mask, "min_p_mask");
+ 
+     // Apply -INFINITY bias for masked-out tokens
+@@ -2458,12 +2472,32 @@ struct llama_sampler_mirostat {
+     float mu;
+ 
+     std::mt19937    rng;
++    std::vector<std::pair<llama_token, float>> pending_probs;
+ };
+ 
+ static const char * llama_sampler_mirostat_name(const struct llama_sampler * /*smpl*/) {
+     return "mirostat";
+ }
+ 
++static void llama_sampler_mirostat_accept(struct llama_sampler * smpl, llama_token token) {
++    auto * ctx = (llama_sampler_mirostat *) smpl->ctx;
++
++    for (const auto & cand : ctx->pending_probs) {
++        if (cand.first == token) {
++            if (cand.second > 0.0f) {
++                const float observed_surprise = -log2f(cand.second);
++                const float e = observed_surprise - ctx->tau;
++
++                // Update mu using the learning rate and error
++                ctx->mu = ctx->mu - ctx->eta * e;
++            }
++            break;
++        }
++    }
++
++    ctx->pending_probs.clear();
++}
++
+ static void llama_sampler_mirostat_apply(struct llama_sampler * smpl, llama_token_data_array * cur_p) {
+     auto * ctx = (llama_sampler_mirostat *) smpl->ctx;
+ 
+@@ -2493,11 +2527,10 @@ static void llama_sampler_mirostat_apply(struct llama_sampler * smpl, llama_toke
+ 
+     cur_p->selected = idx;
+ 
+-    float observed_surprise = -log2f(cur_p->data[idx].p);
+-    float e = observed_surprise - ctx->tau;
+-
+-    // Update mu using the learning rate and error
+-    ctx->mu = ctx->mu - ctx->eta * e;
++    ctx->pending_probs.resize(cur_p->size);
++    for (size_t i = 0; i < cur_p->size; ++i) {
++        ctx->pending_probs[i] = { cur_p->data[i].id, cur_p->data[i].p };
++    }
+ }
+ 
+ static struct llama_sampler * llama_sampler_mirostat_clone(const struct llama_sampler * smpl) {
+@@ -2508,8 +2541,10 @@ static struct llama_sampler * llama_sampler_mirostat_clone(const struct llama_sa
+     {
+         auto * result_ctx = (llama_sampler_mirostat *) result->ctx;
+ 
+-        result_ctx->mu  = ctx->mu;
+-        result_ctx->rng = ctx->rng;
++        result_ctx->seed_cur      = ctx->seed_cur;
++        result_ctx->mu            = ctx->mu;
++        result_ctx->rng           = ctx->rng;
++        result_ctx->pending_probs = ctx->pending_probs;
+     }
+ 
+     return result;
+@@ -2520,6 +2555,7 @@ static void llama_sampler_mirostat_reset(struct llama_sampler * smpl) {
+     ctx->mu = 2.0f*ctx->tau;
+     ctx->seed_cur = get_rng_seed(ctx->seed);
+     ctx->rng.seed(ctx->seed_cur);
++    ctx->pending_probs.clear();
+ }
+ 
+ static void llama_sampler_mirostat_free(struct llama_sampler * smpl) {
+@@ -2528,7 +2564,7 @@ static void llama_sampler_mirostat_free(struct llama_sampler * smpl) {
+ 
+ static struct llama_sampler_i llama_sampler_mirostat_i = {
+     /* .name              = */ llama_sampler_mirostat_name,
+-    /* .accept            = */ nullptr,
++    /* .accept            = */ llama_sampler_mirostat_accept,
+     /* .apply             = */ llama_sampler_mirostat_apply,
+     /* .reset             = */ llama_sampler_mirostat_reset,
+     /* .clone             = */ llama_sampler_mirostat_clone,
+@@ -2553,8 +2589,9 @@ struct llama_sampler * llama_sampler_init_mirostat(int32_t n_vocab, uint32_t see
+             /* .tau      = */ tau,
+             /* .eta      = */ eta,
+             /* .m        = */ m,
+-            /* .mu       = */ 2.0f*tau,
+-            /* .rng      = */ std::mt19937(seed_cur),
++            /* .mu            = */ 2.0f*tau,
++            /* .rng           = */ std::mt19937(seed_cur),
++            /* .pending_probs = */ {},
+         }
+     );
+ }
+@@ -2571,12 +2608,32 @@ struct llama_sampler_mirostat_v2 {
+     float mu;
+ 
+     std::mt19937 rng;
++    std::vector<std::pair<llama_token, float>> pending_probs;
+ };
+ 
+ static const char * llama_sampler_mirostat_v2_name(const struct llama_sampler * /*smpl*/) {
+     return "mirostat-v2";
+ }
+ 
++static void llama_sampler_mirostat_v2_accept(struct llama_sampler * smpl, llama_token token) {
++    auto * ctx = (llama_sampler_mirostat_v2 *) smpl->ctx;
++
++    for (const auto & cand : ctx->pending_probs) {
++        if (cand.first == token) {
++            if (cand.second > 0.0f) {
++                const float observed_surprise = -log2f(cand.second);
++                const float e = observed_surprise - ctx->tau;
++
++                // Update mu using the learning rate and error
++                ctx->mu = ctx->mu - ctx->eta * e;
++            }
++            break;
++        }
++    }
++
++    ctx->pending_probs.clear();
++}
++
+ static void llama_sampler_mirostat_v2_apply(struct llama_sampler * smpl, llama_token_data_array * cur_p) {
+     auto * ctx = (llama_sampler_mirostat_v2 *) smpl->ctx;
+ 
+@@ -2598,11 +2655,10 @@ static void llama_sampler_mirostat_v2_apply(struct llama_sampler * smpl, llama_t
+ 
+     cur_p->selected = idx;
+ 
+-    float observed_surprise = -log2f(cur_p->data[idx].p);
+-    float e = observed_surprise - ctx->tau;
+-
+-    // Update mu using the learning rate and error
+-    ctx->mu = ctx->mu - ctx->eta * e;
++    ctx->pending_probs.resize(cur_p->size);
++    for (size_t i = 0; i < cur_p->size; ++i) {
++        ctx->pending_probs[i] = { cur_p->data[i].id, cur_p->data[i].p };
++    }
+ }
+ 
+ static void llama_sampler_mirostat_v2_reset(struct llama_sampler * smpl) {
+@@ -2610,6 +2666,7 @@ static void llama_sampler_mirostat_v2_reset(struct llama_sampler * smpl) {
+     ctx->mu = 2.0f*ctx->tau;
+     ctx->seed_cur = get_rng_seed(ctx->seed);
+     ctx->rng.seed(ctx->seed_cur);
++    ctx->pending_probs.clear();
+ }
+ 
+ static struct llama_sampler * llama_sampler_mirostat_v2_clone(const struct llama_sampler * smpl) {
+@@ -2621,8 +2678,10 @@ static struct llama_sampler * llama_sampler_mirostat_v2_clone(const struct llama
+     {
+         auto * result_ctx = (llama_sampler_mirostat_v2 *) result->ctx;
+ 
+-        result_ctx->mu  = ctx->mu;
+-        result_ctx->rng = ctx->rng;
++        result_ctx->seed_cur      = ctx->seed_cur;
++        result_ctx->mu            = ctx->mu;
++        result_ctx->rng           = ctx->rng;
++        result_ctx->pending_probs = ctx->pending_probs;
+     }
+ 
+     return result;
+@@ -2634,7 +2693,7 @@ static void llama_sampler_mirostat_v2_free(struct llama_sampler * smpl) {
+ 
+ static struct llama_sampler_i llama_sampler_mirostat_v2_i = {
+     /* .name              = */ llama_sampler_mirostat_v2_name,
+-    /* .accept            = */ nullptr,
++    /* .accept            = */ llama_sampler_mirostat_v2_accept,
+     /* .apply             = */ llama_sampler_mirostat_v2_apply,
+     /* .reset             = */ llama_sampler_mirostat_v2_reset,
+     /* .clone             = */ llama_sampler_mirostat_v2_clone,
+@@ -2656,8 +2715,9 @@ struct llama_sampler * llama_sampler_init_mirostat_v2(uint32_t seed, float tau,
+             /* .seed_cur = */ seed_cur,
+             /* .tau      = */ tau,
+             /* .eta      = */ eta,
+-            /* .mu       = */ 2.0f*tau,
+-            /* .rng      = */ std::mt19937(seed_cur),
++            /* .mu            = */ 2.0f*tau,
++            /* .rng           = */ std::mt19937(seed_cur),
++            /* .pending_probs = */ {},
+         }
+     );
+ }
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index bd67fd1d7..5c665fb7d 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -595,9 +595,11 @@ struct server_slot {
+         return !!spec;
+     }
+ 
+-    // at temp 0 both p and q are point masses, so rejection is the same as sample-and-match
++    // when the target is deterministic (temp <= 0 or a greedy-tail chain such as top_k=1),
++    // rejection sampling reduces to sample-and-match and greedy drafting maximizes acceptance
+     bool use_spec_rejection() const {
+-        return task && task->params.sampling.temp > 0.0f;
++        return task && task->params.sampling.temp > 0.0f &&
++            (!smpl || !common_sampler_has_greedy_tail(smpl.get()));
+     }
+ 
+     void add_token(const completion_token_output & token) {
+-- 
+2.56.1
+
