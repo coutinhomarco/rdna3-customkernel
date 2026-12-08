@@ -1,0 +1,1197 @@
+From 83cb7b8868f5eaad49b4d743bddf03ea80aa8aae Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Tue, 8 Dec 2026 14:30:37 -0300
+Subject: [PATCH] Fix Qwen4 sampler, speculative server, chat media order,
+ vision, and PLE bugs (#87, #88, #89, #90, #91, #92, #93)
+
+---
+ common/common.cpp               |   6 +-
+ common/common.h                 |   3 +-
+ common/sampling.cpp             |  37 +++++++++-
+ common/sampling.h               |   7 +-
+ conversion/qwen4exp.py          |  10 +++
+ include/llama.h                 |   7 ++
+ src/llama-batch.cpp             |  52 ++++++++++++++
+ src/llama-batch.h               |   5 ++
+ src/llama-kv-cache-dsv4.cpp     |   1 +
+ src/llama-kv-cache.cpp          |   6 +-
+ src/llama-sampler.cpp           |  46 +++++++++----
+ src/models/qwen4exp.cpp         |   6 +-
+ tools/mtmd/models/qwen3vl.cpp   |   4 +-
+ tools/mtmd/mtmd-helper-common.h |   6 ++
+ tools/mtmd/mtmd-helper.cpp      |   1 +
+ tools/mtmd/mtmd-helper.h        |   1 +
+ tools/mtmd/mtmd-model.cpp       |  12 +++-
+ tools/mtmd/mtmd.cpp             |  29 +++++++-
+ tools/mtmd/mtmd.h               |   2 +
+ tools/server/server-common.cpp  | 116 ++++++++++++++++++++++++++++++--
+ tools/server/server-context.cpp |  99 ++++++++++++++++++++++-----
+ 21 files changed, 403 insertions(+), 53 deletions(-)
+
+diff --git a/common/common.cpp b/common/common.cpp
+index 9ea6b51ee..dea2808d1 100644
+--- a/common/common.cpp
++++ b/common/common.cpp
+@@ -2270,8 +2270,9 @@ bool common_batch::set_embd_state_row(int32_t idx, int32_t row) {
+     return true;
+ }
+ 
+-int32_t common_batch::add_embd(llama_embd embd, const llama_pos * pos, llama_seq_id seq_id, bool output) {
++int32_t common_batch::add_embd(llama_embd embd, const llama_pos * pos, llama_seq_id seq_id, bool output, llama_token embd_token) {
+     token t = { LLAMA_TOKEN_NULL, { 0, 0, 0, 0 }, seq_id, output, embd, { nullptr, 0, 0 }, {} };
++    t.embd_token = embd_token;
+     for (int32_t j = 0; j < n_pos; ++j) {
+         t.pos[j] = pos[j];
+     }
+@@ -2321,6 +2322,9 @@ llama_batch_ext * common_batch::get_sub_batch(int32_t off, int32_t n) {
+                 GGML_ABORT("%s: failed to add embedding at index %d (error %d, n = %d)\n", __func__, i, idx, n);
+             }
+             llama_batch_ext_set_pos(res, idx, t.pos.data());
++            if (t.embd_token != LLAMA_TOKEN_NULL) {
++                llama_batch_ext_set_embd_token_id(res, idx, t.embd_token);
++            }
+         }
+         GGML_ASSERT(idx == i - off);
+ 
+diff --git a/common/common.h b/common/common.h
+index e5f4fb2af..6b5413581 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -1128,6 +1128,7 @@ struct common_batch {
+         int32_t      attn_scope = 0; // see llama_batch_ext_set_attn_scope()
+         int32_t      embd_row = -1; // see add_embd_row(), -1 if none
+         int32_t      state_row = -1; // see set_embd_state_row(), -1 if none
++        llama_token  embd_token = LLAMA_TOKEN_NULL;
+     };
+ 
+     std::vector<token> tokens; // mirror of the entries, tokens[i] describes batch index i
+@@ -1171,7 +1172,7 @@ struct common_batch {
+ 
+     // add an embedding-only entry (no token id)
+     // pos points to n_pos positions
+-    int32_t add_embd(llama_embd embd, const llama_pos * pos, llama_seq_id seq_id, bool output);
++    int32_t add_embd(llama_embd embd, const llama_pos * pos, llama_seq_id seq_id, bool output, llama_token embd_token = LLAMA_TOKEN_NULL);
+ 
+     // add an entry whose embedding is row `row` of the layer input device buffer of the context's ctx_other
+     // pos points to n_pos positions
+diff --git a/common/sampling.cpp b/common/sampling.cpp
+index ca42d7b5e..e7c23e383 100644
+--- a/common/sampling.cpp
++++ b/common/sampling.cpp
+@@ -751,7 +751,7 @@ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_co
+     return id;
+ }
+ 
+-std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, bool grammar_first) {
++std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, bool grammar_first, const common_sampler_accept_cb & on_accept) {
+     GGML_ASSERT(idxs.size() == draft.size() + 1 && "idxs.size() must be draft.size() + 1");
+ 
+     std::vector<llama_token> result;
+@@ -763,6 +763,9 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sample
+     for (; i < draft.size(); i++) {
+         const llama_token id = common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
+ 
++        if (on_accept) {
++            on_accept(id, common_sampler_get_candidates(gsmpl, true));
++        }
+         common_sampler_accept(gsmpl, id, true);
+ 
+         result.push_back(id);
+@@ -777,6 +780,9 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sample
+     if (i == draft.size()) {
+         const llama_token id = common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
+ 
++        if (on_accept) {
++            on_accept(id, common_sampler_get_candidates(gsmpl, true));
++        }
+         common_sampler_accept(gsmpl, id, true);
+ 
+         result.push_back(id);
+@@ -797,12 +803,12 @@ static float prob_of(const llama_token_data * data, size_t n, llama_token id) {
+ // Accept a drafted token with probability min(1, p/q), else draw from norm(max(0, p - q)).
+ // Preserves the target distribution exactly, and accepts more often than matching does when the
+ // draft samples instead of taking its argmax.
+-std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, const std::vector<std::vector<llama_token_data>> & draft_q, bool grammar_first) {
++std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, const std::vector<std::vector<llama_token_data>> & draft_q, bool grammar_first, const common_sampler_accept_cb & on_accept) {
+     GGML_ASSERT(idxs.size()    == draft.size() + 1 && "idxs.size() must be draft.size() + 1");
+     GGML_ASSERT(draft_q.size() == draft.size() && "draft_q must have one entry per draft token");
+ 
+     if (gsmpl->greedy_tail) {
+-        return common_sampler_sample_and_accept_n(gsmpl, ctx, idxs, draft, grammar_first);
++        return common_sampler_sample_and_accept_n(gsmpl, ctx, idxs, draft, grammar_first, on_accept);
+     }
+ 
+     const llama_vocab * vocab = llama_model_get_vocab(llama_get_model(ctx));
+@@ -862,7 +868,28 @@ std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct com
+             }
+         }
+ 
++        auto emit_probs = [&](llama_token emitted) {
++            if (!on_accept) {
++                return;
++            }
++            if (!masked || p_sum <= 0.0f) {
++                on_accept(emitted, cur_p);
++                return;
++            }
++            size_t n_valid = 0;
++            for (size_t k = 0; k < cur_p->size; ++k) {
++                if (cand[k].logit != -INFINITY) {
++                    cand[n_valid] = cur_p->data[k];
++                    cand[n_valid].p *= p_norm;
++                    ++n_valid;
++                }
++            }
++            llama_token_data_array masked_arr = { cand.data(), n_valid, -1, cur_p->sorted };
++            on_accept(emitted, &masked_arr);
++        };
++
+         if (q_x > 0.0f && (p_x >= q_x || uni(gsmpl->rng) < p_x / q_x)) {
++            emit_probs(draft[i]);
+             common_sampler_accept(gsmpl, draft[i], true);
+             result.push_back(draft[i]);
+             // do not accept draft tokens after an EOG - they are not output but would stay in the context
+@@ -897,6 +924,7 @@ std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct com
+             }
+         }
+ 
++        emit_probs(id);
+         common_sampler_accept(gsmpl, id, true);
+         result.push_back(id);
+ 
+@@ -906,6 +934,9 @@ std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct com
+     if (i == draft.size()) {
+         const llama_token id = common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
+ 
++        if (on_accept) {
++            on_accept(id, common_sampler_get_candidates(gsmpl, true));
++        }
+         common_sampler_accept(gsmpl, id, true);
+ 
+         result.push_back(id);
+diff --git a/common/sampling.h b/common/sampling.h
+index f2209481b..72969da54 100644
+--- a/common/sampling.h
++++ b/common/sampling.h
+@@ -4,6 +4,7 @@
+ 
+ #include "common.h"
+ 
++#include <functional>
+ #include <string>
+ #include <vector>
+ 
+@@ -89,10 +90,12 @@ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_co
+ //
+ // returns at least 1 token, up to idxs.size()
+ //
+-std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, bool grammar_first = false);
++using common_sampler_accept_cb = std::function<void(llama_token, const llama_token_data_array *)>;
++
++std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, bool grammar_first = false, const common_sampler_accept_cb & on_accept = nullptr);
+ 
+ // as above, but verifies by rejection sampling; draft_q holds the draft's candidates per token
+-std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, const std::vector<std::vector<llama_token_data>> & draft_q, bool grammar_first = false);
++std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, const std::vector<std::vector<llama_token_data>> & draft_q, bool grammar_first = false, const common_sampler_accept_cb & on_accept = nullptr);
+ 
+ // assume idxs == [ 0, 1, 2, ..., draft.size() ]
+ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const llama_tokens & draft, bool grammar_first = false);
+diff --git a/conversion/qwen4exp.py b/conversion/qwen4exp.py
+index 409fe405c..085c212f5 100644
+--- a/conversion/qwen4exp.py
++++ b/conversion/qwen4exp.py
+@@ -289,3 +289,13 @@ class Qwen4ExpTextModel(_Qwen35MRopeMixin, _LinearAttentionVReorderBase):
+ @ModelBase.example("Qwen/Qwen3.8-Flash-Next")
+ class Qwen4ExpVisionModel(Qwen3VLVisionModel):
+     """The vision tower is an unmodified Qwen3-VL ViT."""
++
++    def set_gguf_parameters(self):
++        super().set_gguf_parameters()
++        size = self.preprocessor_config.get("size") or {}
++        min_pixels = size.get("shortest_edge", self.preprocessor_config.get("min_pixels"))
++        max_pixels = size.get("longest_edge", self.preprocessor_config.get("max_pixels"))
++        if min_pixels is not None:
++            self.gguf_writer.add_vision_min_pixels(int(min_pixels))
++        if max_pixels is not None:
++            self.gguf_writer.add_vision_max_pixels(int(max_pixels))
+diff --git a/include/llama.h b/include/llama.h
+index 334995213..dcbaa6db2 100644
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -1061,6 +1061,13 @@ extern "C" {
+                                                int32_t   idx,
+                                      struct llama_embd   embd);
+ 
++    // Attach the original placeholder token id (e.g. <|image_pad|> / <|video_pad|>) to an embedding entry
++    // without switching the batch entry to a token-id lookup.
++    LLAMA_API bool llama_batch_ext_set_embd_token_id(
++                                struct llama_batch_ext * batch,
++                                               int32_t   idx,
++                                           llama_token   id);
++
+     // Set the "state" embedding for the token at index idx in the batch
+     // "state" here means extra hidden state carried over from a previous stage, e.g.:
+     //   - MTP: state from N layers of the target model
+diff --git a/src/llama-batch.cpp b/src/llama-batch.cpp
+index b13a81a97..f51b58611 100644
+--- a/src/llama-batch.cpp
++++ b/src/llama-batch.cpp
+@@ -196,6 +196,25 @@ bool llama_batch_allocr::init(
+         }
+     }
+ 
++    bool has_embd_token = false;
++    for (int32_t i = 0; i < n_tok; ++i) {
++        const llama_token etok = batch_inp.tokens[i].embd_token;
++        if (etok != LLAMA_TOKEN_NULL) {
++            if (!batch_inp.tokens[i].has_embd || etok < 0 || etok >= batch_inp.n_vocab) {
++                LLAMA_LOG_ERROR("%s: invalid embd_token[%d] = %d (has_embd=%d)\n",
++                        __func__, i, etok, (int) batch_inp.tokens[i].has_embd);
++                return false;
++            }
++            has_embd_token = true;
++        }
++    }
++    if (has_embd_token) {
++        embd_token_vec.resize(n_tok);
++        for (int32_t i = 0; i < n_tok; ++i) {
++            embd_token_vec[i] = batch_inp.tokens[i].embd_token;
++        }
++    }
++
+     //
+     // build flat pos array, section-major: pos[j*n_tok + i] = section j of entry i
+     // token entry: [p, p, p, 0] (M-RoPE text position)
+@@ -398,6 +417,7 @@ bool llama_batch_allocr::init(
+             /*.embd         =*/ batch.embd,
+             /*.embd_state   =*/ state_vec.empty() ? nullptr : state_vec.data(),
+             /*.embd_row     =*/ embd_row_vec.empty() ? nullptr : embd_row_vec.data(),
++            /*.embd_token   =*/ embd_token_vec.empty() ? nullptr : embd_token_vec.data(),
+             /*.pos          =*/ batch.pos,
+             /*.n_seq_id     =*/ batch.n_seq_id,
+             /*.seq_id       =*/ batch.seq_id,
+@@ -626,6 +646,7 @@ llama_ubatch llama_batch_allocr::ubatch_reserve(uint32_t n_seq_tokens, uint32_t
+         /*.embd         =*/ nullptr,
+         /*.embd_state   =*/ nullptr,
+         /*.embd_row     =*/ nullptr,
++        /*.embd_token   =*/ nullptr,
+         /*.pos          =*/ udata->pos.data(),
+         /*.n_seq_id     =*/ udata->n_seq_id.data(),
+         /*.seq_id       =*/ udata->seq_id.data(),
+@@ -944,6 +965,7 @@ void llama_batch_allocr::clear() {
+     is_embd_vec .clear();
+     state_vec   .clear();
+     embd_row_vec.clear();
++    embd_token_vec.clear();
+     state_row_vec.clear();
+     seq_id_data .clear();
+     pos         .clear();
+@@ -993,6 +1015,15 @@ llama_ubatch llama_batch_allocr::ubatch_add(const std::vector<int32_t> & idxs, u
+     const bool has_state = !state_vec.empty();
+     const bool has_row   = !embd_row_vec.empty();
+     const bool has_srow  = !state_row_vec.empty();
++    bool has_etok = false;
++    if (!embd_token_vec.empty()) {
++        for (int32_t idx : idxs) {
++            if (embd_token_vec[idx] != LLAMA_TOKEN_NULL) {
++                has_etok = true;
++                break;
++            }
++        }
++    }
+ 
+     const int64_t n_embd_all  = use_embd  ? (int64_t) n_tokens*n_embd       : 0;
+     const int64_t n_state_all = has_state ? (int64_t) n_tokens*n_embd_state : 0;
+@@ -1002,6 +1033,7 @@ llama_ubatch llama_batch_allocr::ubatch_add(const std::vector<int32_t> & idxs, u
+     udata->embd      .resize(n_embd_all);
+     udata->embd_state.resize(n_state_all);
+     udata->embd_row  .resize(has_row ? n_tokens : 0);
++    udata->embd_token.resize(has_etok ? n_tokens : 0);
+     udata->embd_state_row.resize(has_srow ? n_tokens : 0);
+     udata->pos       .resize(n_pos_all);
+     udata->n_seq_id  .resize(n_tokens);
+@@ -1040,6 +1072,10 @@ llama_ubatch llama_batch_allocr::ubatch_add(const std::vector<int32_t> & idxs, u
+             udata->embd_row[i] = embd_row_vec[idxs[i]];
+         }
+ 
++        if (has_etok) {
++            udata->embd_token[i] = embd_token_vec[idxs[i]];
++        }
++
+         if (has_srow) {
+             udata->embd_state_row[i] = state_row_vec[idxs[i]];
+         }
+@@ -1096,6 +1132,7 @@ llama_ubatch llama_batch_allocr::ubatch_add(const std::vector<int32_t> & idxs, u
+         /*.embd         =*/ use_embd  ? udata->embd.data()  : nullptr,
+         /*.embd_state   =*/ has_state ? udata->embd_state.data() : nullptr,
+         /*.embd_row     =*/ has_row   ? udata->embd_row.data()   : nullptr,
++        /*.embd_token   =*/ has_etok  ? udata->embd_token.data() : nullptr,
+         /*.pos          =*/ udata->pos.data(),
+         /*.n_seq_id     =*/ udata->n_seq_id.data(),
+         /*.seq_id       =*/ udata->seq_id.data(),
+@@ -1460,6 +1497,17 @@ bool llama_batch_ext::set_token_embd_row(int32_t idx, int32_t row) {
+     return true;
+ }
+ 
++bool llama_batch_ext::set_token_embd_id(int32_t idx, llama_token id) {
++    if (idx < 0 || idx >= (int32_t) tokens.size()) {
++        return false;
++    }
++    if (id != LLAMA_TOKEN_NULL && (id < 0 || id >= n_vocab)) {
++        return false;
++    }
++    tokens[idx].embd_token = id;
++    return true;
++}
++
+ bool llama_batch_ext::set_token_state_row(int32_t idx, int32_t row) {
+     if (idx < 0 || idx >= (int32_t) tokens.size() || row < 0) {
+         return false;
+@@ -1578,6 +1626,10 @@ int32_t llama_batch_ext_add_embd_row(llama_batch_ext * batch, llama_seq_id seq_i
+     return idx;
+ }
+ 
++bool llama_batch_ext_set_embd_token_id(llama_batch_ext * batch, int32_t idx, llama_token id) {
++    return batch->set_token_embd_id(idx, id);
++}
++
+ bool llama_batch_ext_add_seq(llama_batch_ext * batch, int32_t idx, llama_seq_id seq_id) {
+     return batch->add_seq(idx, seq_id);
+ }
+diff --git a/src/llama-batch.h b/src/llama-batch.h
+index f46bb65df..8a0768c84 100644
+--- a/src/llama-batch.h
++++ b/src/llama-batch.h
+@@ -53,6 +53,7 @@ struct llama_ubatch {
+     float        *  embd;       // [n_embd, n_tokens]       | i   | embd
+     float        *  embd_state; // [n_embd_state, n_tokens] | i   | hidden state carried over from a previous stage (e.g. MTP)
+     int32_t      *  embd_row;   // [n_tokens]               | i   | embd is this row of ctx_other's layer input device buffer
++    llama_token  *  embd_token; // [n_tokens], NULL if none | i   | placeholder token id for embd rows (e.g. PLE media id)
+     llama_pos    *  pos;        // [n_tokens*n_pos]         | i   | pos
+     int32_t      *  n_seq_id;   // [n_tokens]         | i   | -
+     llama_seq_id ** seq_id;     // [n_tokens]         | s   | s0, s1, seq_id
+@@ -69,6 +70,7 @@ struct llama_ubatch {
+         std::vector<float>          embd;
+         std::vector<float>          embd_state;
+         std::vector<int32_t>        embd_row;
++        std::vector<llama_token>    embd_token;
+         std::vector<int32_t>        embd_state_row; // the state is this row of ctx_state_src's h_nextn device buffer, empty if none
+         std::vector<llama_pos>      pos;
+         std::vector<int32_t>        n_seq_id;
+@@ -128,6 +130,7 @@ struct llama_batch_ext {
+ 
+     struct token {
+         llama_token  id = LLAMA_TOKEN_NULL;
++        llama_token  embd_token = LLAMA_TOKEN_NULL; // placeholder token id for embd entries (e.g. Qwen4 PLE video/image id)
+         bool         has_embd = false; // whether embd_off is set
+         size_t       embd_off = 0; // index offset in the embd array
+         bool         has_state = false; // whether state_off is set
+@@ -165,6 +168,7 @@ struct llama_batch_ext {
+ 
+     bool add_seq(int32_t idx, llama_seq_id seq_id);
+     bool set_token_id(int32_t idx, llama_token id);
++    bool set_token_embd_id(int32_t idx, llama_token id);
+     bool set_token_embd(int32_t idx, llama_embd embd_in);
+     bool set_token_state(int32_t idx, llama_embd state_in);
+     bool set_token_embd_row(int32_t idx, int32_t row);
+@@ -253,6 +257,7 @@ private:
+     std::vector<int8_t>         is_embd_vec;  // mixed batch only (= 1 if embd, 0 if text token)
+     std::vector<float>          state_vec;    // owned state embeddings built from llama_batch_ext, llama_batch has no slot for them
+     std::vector<int32_t>        embd_row_vec; // owned embd rows built from llama_batch_ext, llama_batch has no slot for them
++    std::vector<llama_token>    embd_token_vec; // optional placeholder token ids for embd rows, empty if none
+     std::vector<int32_t>        state_row_vec; // owned state rows built from llama_batch_ext, llama_batch has no slot for them
+     std::vector<llama_seq_id>   seq_id_data;  // flat storage for seq_id pointers below
+ 
+diff --git a/src/llama-kv-cache-dsv4.cpp b/src/llama-kv-cache-dsv4.cpp
+index 8a8e6a424..27e246a14 100644
+--- a/src/llama-kv-cache-dsv4.cpp
++++ b/src/llama-kv-cache-dsv4.cpp
+@@ -161,6 +161,7 @@ static llama_ubatch dsv4_build_raw_write_ubatch(const llama_ubatch & ubatch) {
+         /*.embd         =*/ nullptr,
+         /*.embd_state   =*/ nullptr,
+         /*.embd_row     =*/ nullptr,
++        /*.embd_token   =*/ nullptr,
+         /*.pos          =*/ data->pos.data(),
+         /*.n_seq_id     =*/ data->n_seq_id.data(),
+         /*.seq_id       =*/ data->seq_id.data(),
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+index 824cbc673..c73abbc84 100644
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -1204,8 +1204,10 @@ void llama_kv_cache::apply_ubatch(const slot_info & sinfo, const llama_ubatch &
+                     ext.tok = ubatch.token[i];
+                 } else if (hparams.ple_n_heads > 0) {
+                     // embd batch (multimodal input) has no token ids, need to pad it with the correct ID for PLE layers
+-                    // TODO @ngxson : check if we can do the same as gemma 3n / gemma 4
+-                    ext.tok = hparams.ple_embd_token;
++                    const llama_token embd_tok = (hparams.ple_embd_token != LLAMA_TOKEN_NULL && ubatch.embd_token)
++                        ? ubatch.embd_token[i]
++                        : LLAMA_TOKEN_NULL;
++                    ext.tok = embd_tok != LLAMA_TOKEN_NULL ? embd_tok : hparams.ple_embd_token;
+                 }
+ 
+                 cells.ext_set(idx, ext);
+diff --git a/src/llama-sampler.cpp b/src/llama-sampler.cpp
+index 3cd703019..652533e78 100644
+--- a/src/llama-sampler.cpp
++++ b/src/llama-sampler.cpp
+@@ -1301,17 +1301,20 @@ static void llama_sampler_dist_backend_apply(
+     struct ggml_tensor * cumsum = ggml_cumsum(ctx, probs);
+     ggml_set_name(cumsum, "dist_cumsum");
+ 
+-    // The uniform tensor has a random value and we subtract this tensor with
+-    // the cumsum tensor (the uniform tensor will be broadcasted by ggml_sub).
+-    // Recall that each entry in cumsum is the cumulative probability up to that
+-    // index so values stay negative while the cumulative total is below the
+-    // random value, and become zero/positive once the threshold is crossed.
+-    struct ggml_tensor * diff = ggml_sub(ctx, cumsum, inp_uniform);
+-    ggml_set_name(diff, "dist_cumsum");
++    // Scale the RNG draw by the actual upper CDF endpoint (matching host sum_cum * rnd)
++    // so FP32 normalization drift cannot put the threshold at or above cumsum[n - 1].
++    struct ggml_tensor * cumsum_last = ggml_view_1d(ctx, cumsum, 1, (cumsum->ne[0] - 1) * cumsum->nb[0]);
++    ggml_set_name(cumsum_last, "dist_cumsum_last");
++
++    struct ggml_tensor * threshold = ggml_mul(ctx, cumsum_last, inp_uniform);
++    ggml_set_name(threshold, "dist_threshold");
++
++    struct ggml_tensor * diff = ggml_sub(ctx, cumsum, threshold);
++    ggml_set_name(diff, "dist_diff");
+ 
+     // The ggml_step function produces a tensor where entries are 1 if the
+     // corresponding entry in diff is > 0, and 0 otherwise. So all values up to
+-    // the index where the cumulative probability exceeds the random value are 0,
++    // the index where the cumulative probability exceeds the threshold are 0,
+     // and all entries after that are 1.
+     struct ggml_tensor * mask = ggml_step(ctx, diff);
+     ggml_set_name(mask, "dist_mask");
+@@ -1321,12 +1324,25 @@ static void llama_sampler_dist_backend_apply(
+     struct ggml_tensor * idxf = ggml_sum(ctx, mask);
+     ggml_set_name(idxf, "dist_index_f32");
+ 
+-    // Clamp to prevent out-of-bounds access when computing the index.
+-    idxf = ggml_clamp(ctx, idxf, 1.0f, mask->ne[0]);
++    // Fall back to argmax(probs) (guaranteed positive mass) instead of blindly
++    // picking index n - 1 when idxf == 0 (no CDF crossing).
++    struct ggml_tensor * has_crossing = ggml_step(ctx, idxf);
++    ggml_set_name(has_crossing, "dist_has_crossing");
++
++    struct ggml_tensor * no_crossing = ggml_scale_bias(ctx, has_crossing, -1.0f, 1.0f);
++    ggml_set_name(no_crossing, "dist_no_crossing");
++
++    struct ggml_tensor * idxf_clamped = ggml_clamp(ctx, idxf, 1.0f, mask->ne[0]);
++    struct ggml_tensor * cdf_idx = ggml_scale_bias(ctx, idxf_clamped, -1.0f, mask->ne[0]);
++    ggml_set_name(cdf_idx, "dist_cdf_index_f32");
++
++    struct ggml_tensor * fallback_idx = ggml_cast(ctx, ggml_argmax(ctx, probs), GGML_TYPE_F32);
++    ggml_set_name(fallback_idx, "dist_fallback_index_f32");
+ 
+-    // Use ggml_scale_bias to scale the index value by -1 and then add the size
+-    // of the mask to that value so we get the correct index ((-1 * idxf) + n).
+-    struct ggml_tensor * idx = ggml_cast(ctx, ggml_scale_bias(ctx, idxf, -1.0f, mask->ne[0]), GGML_TYPE_I32);
++    struct ggml_tensor * selected_idx = ggml_add(ctx,
++            ggml_mul(ctx, has_crossing, cdf_idx),
++            ggml_mul(ctx, no_crossing, fallback_idx));
++    struct ggml_tensor * idx = ggml_cast(ctx, selected_idx, GGML_TYPE_I32);
+     ggml_set_name(idx, "dist_index_i32");
+ 
+     // Map back to original vocab ids if a candidates tensor is available.
+@@ -1353,13 +1369,15 @@ static void llama_sampler_dist_backend_set_input(struct llama_sampler * smpl) {
+     // std::uniform_real_distribution<float> with same rng will produce
+     // different sequences).
+     std::uniform_real_distribution<double> dist(0.0f, 1.0f);
++    const float rnd_max = std::nextafter(1.0f, 0.0f);
+ 
+     auto & rng = sctx->backend_transactional ? sctx->rng_backend : sctx->rng;
+ 
+     for (auto * inp_uniform : sctx->inp_uniforms) {
+         GGML_ASSERT(inp_uniform != nullptr);
+ 
+-        const float rnd = dist(rng);
++        // Keep narrowed FP32 draw strictly below 1.0f so it never reaches the upper CDF endpoint.
++        const float rnd = std::min(static_cast<float>(dist(rng)), rnd_max);
+         ggml_backend_tensor_set(inp_uniform, &rnd, 0, sizeof(float));
+ 
+         if (sctx->backend_transactional) {
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 3e7cdaaf3..9ab9b38f2 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -1348,7 +1348,11 @@ void llm_graph_input_qwen4exp_ple::set_input(const llama_ubatch * ubatch) {
+         : (llama_token) hparams.ple_eos_token_id;
+     auto tok_of = [&](int64_t k) -> llama_token {
+         const bool is_embd = !ubatch->token || (ubatch->is_mixed() && ubatch->type[k]);
+-        return is_embd ? img_tok : ubatch->token[k];
++        if (!is_embd) {
++            return ubatch->token[k];
++        }
++        const llama_token embd_tok = ubatch->embd_token ? ubatch->embd_token[k] : LLAMA_TOKEN_NULL;
++        return embd_tok != LLAMA_TOKEN_NULL ? embd_tok : img_tok;
+     };
+ 
+     const int64_t n_tokens = ubatch->n_tokens;
+diff --git a/tools/mtmd/models/qwen3vl.cpp b/tools/mtmd/models/qwen3vl.cpp
+index ada7a129d..411136734 100644
+--- a/tools/mtmd/models/qwen3vl.cpp
++++ b/tools/mtmd/models/qwen3vl.cpp
+@@ -147,7 +147,7 @@ ggml_cgraph * mtmd_graph_qwen3vl::build() {
+                 layer.deepstack_fc1_w, layer.deepstack_fc1_b,
+                 nullptr, nullptr,
+                 layer.deepstack_fc2_w, layer.deepstack_fc2_b,
+-                ffn_op_type::FFN_GELU, il);
++                ffn_op_type::FFN_GELU_ERF, il);
+ 
+             if(!deepstack_features) {
+                 deepstack_features = feat;
+@@ -173,7 +173,7 @@ ggml_cgraph * mtmd_graph_qwen3vl::build() {
+         model.mm_0_w, model.mm_0_b,
+         nullptr, nullptr,
+         model.mm_1_w, model.mm_1_b,
+-        ffn_op_type::FFN_GELU, -1);
++        ffn_op_type::FFN_GELU_ERF, -1);
+ 
+     if (deepstack_features) {
+         embeddings = ggml_concat(ctx0, embeddings, deepstack_features, 0);
+diff --git a/tools/mtmd/mtmd-helper-common.h b/tools/mtmd/mtmd-helper-common.h
+index 91b1df835..22f79d685 100644
+--- a/tools/mtmd/mtmd-helper-common.h
++++ b/tools/mtmd/mtmd-helper-common.h
+@@ -89,6 +89,7 @@ struct decode_embd_batch {
+     std::vector<llama_pos> pos_view; // sliced positions of the last get_view()
+     std::vector<int8_t>    logits;
+     llama_seq_id seq_id = 0;
++    llama_token  embd_token = LLAMA_TOKEN_NULL;
+ 
+     llama_batch_ext_ptr batch; // rendered sub-batch, see render()
+ 
+@@ -151,6 +152,7 @@ struct decode_embd_batch {
+             /*pos      =*/ pos_view.data(),
+             /*n_pos    =*/ n_pos_per_embd,
+             /*seq_id   =*/ seq_id,
++            /*embd_token =*/ embd_token,
+         };
+     }
+ 
+@@ -172,6 +174,10 @@ struct decode_embd_batch {
+             }
+             llama_batch_ext_set_pos(batch.get(), idx, p);
+ 
++            if (embd_token != LLAMA_TOKEN_NULL) {
++                llama_batch_ext_set_embd_token_id(batch.get(), idx, embd_token);
++            }
++
+             if (logits[i]) {
+                 llama_batch_ext_set_output_logits(batch.get(), idx, true);
+             }
+diff --git a/tools/mtmd/mtmd-helper.cpp b/tools/mtmd/mtmd-helper.cpp
+index 165936d80..be9d71f52 100644
+--- a/tools/mtmd/mtmd-helper.cpp
++++ b/tools/mtmd/mtmd-helper.cpp
+@@ -135,6 +135,7 @@ int32_t mtmd_helper_decode_image_chunk(
+     int32_t i_batch = 0;
+     int32_t n_img_batches = (n_tokens + n_batch - 1) / n_batch;
+     decode_embd_batch batch_embd(encoded_embd, n_tokens, n_pos_per_embd, n_mmproj_embd);
++    batch_embd.embd_token = mtmd_input_chunk_get_token_id(chunk);
+ 
+     if (mtmd_decode_use_mrope(ctx)) {
+         if (chunk_type == MTMD_INPUT_CHUNK_TYPE_IMAGE) {
+diff --git a/tools/mtmd/mtmd-helper.h b/tools/mtmd/mtmd-helper.h
+index c20cb0a20..04788ecdb 100644
+--- a/tools/mtmd/mtmd-helper.h
++++ b/tools/mtmd/mtmd-helper.h
+@@ -191,6 +191,7 @@ struct mtmd_helper_embd_batch {
+     const llama_pos * pos;    // [n_pos, n_tokens], section-major
+     int32_t           n_pos;  // 4 for M-RoPE models, 1 otherwise
+     llama_seq_id      seq_id;
++    llama_token       embd_token;
+ };
+ 
+ typedef int32_t (*mtmd_helper_post_decode_callback)(const struct mtmd_helper_embd_batch * batch, void * user_data);
+diff --git a/tools/mtmd/mtmd-model.cpp b/tools/mtmd/mtmd-model.cpp
+index 508dfbe94..5e9ddbce0 100644
+--- a/tools/mtmd/mtmd-model.cpp
++++ b/tools/mtmd/mtmd-model.cpp
+@@ -668,8 +668,12 @@ struct mtmd_model_loader {
+                             throw std::runtime_error(mtmd_format("%s: spatial_merge_size (%d) must be 2\n", __func__, hparams.n_merge));
+                         }
+                         get_u32(KEY_WIN_ATTN_PATTERN, hparams.n_wa_pattern, model.proj_type == PROJECTOR_TYPE_QWEN25VL); // only 2.5 requires it
+-                        // ref: https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct/blob/main/preprocessor_config.json
+-                        hparams.set_limit_image_tokens(8, 4096);
++                        // ref: Qwen2.5-VL defaults to 8..4096; Qwen3-VL / Qwen3.5 / Qwen4 processor config uses 65536..16777216 pixels (64..16384 tokens for patch=16, merge=2)
++                        if (model.proj_type == PROJECTOR_TYPE_QWEN3VL) {
++                            hparams.set_limit_image_tokens(64, 16384);
++                        } else {
++                            hparams.set_limit_image_tokens(8, 4096);
++                        }
+                         // optional limits of the model, the custom values take precedence
+                         if (hparams.custom_image_min_tokens <= 0) {
+                             get_u32(KEY_IMAGE_MIN_PIXELS, hparams.image_min_pixels, false);
+@@ -677,6 +681,10 @@ struct mtmd_model_loader {
+                         if (hparams.custom_image_max_tokens <= 0) {
+                             get_u32(KEY_IMAGE_MAX_PIXELS, hparams.image_max_pixels, false);
+                         }
++                        if (hparams.custom_image_min_tokens <= 0 && hparams.custom_image_max_tokens > 0) {
++                            // a small explicit --image-max-tokens should not fail the min <= max sanity check
++                            hparams.image_min_pixels = std::min(hparams.image_min_pixels, hparams.image_max_pixels);
++                        }
+                         hparams.set_warmup_n_tokens(46*46); // avoid OOM on warmup
+                         const int warn_min_pixels = 1024 * hparams.n_merge * hparams.n_merge * hparams.patch_size * hparams.patch_size;
+                         if (hparams.image_min_pixels < warn_min_pixels) {
+diff --git a/tools/mtmd/mtmd.cpp b/tools/mtmd/mtmd.cpp
+index 5c5c671d0..aed0a041a 100644
+--- a/tools/mtmd/mtmd.cpp
++++ b/tools/mtmd/mtmd.cpp
+@@ -49,7 +49,7 @@ std::string mtmd_format(const char * fmt, ...) {
+ }
+ 
+ // remember to bump this if the serialization format changes
+-#define MTMD_SERIALIZATION_VERSION 5
++#define MTMD_SERIALIZATION_VERSION 6
+ 
+ // oldest compat version that can be loaded
+ #define MTMD_SERIALIZATION_VERSION_MIN 2
+@@ -169,6 +169,7 @@ void mtmd_image_f32::deserialize(mtmd_serialization & ser) {
+ void mtmd_image_f32_batch::serialize(mtmd_serialization & ser) const {
+     // remember to bump MTMD_SERIALIZATION_VERSION if this is changed
+     ser.write(is_audio);
++    ser.write(is_video);
+     ser.write<uint64_t>(entries.size());
+     for (const auto & entry : entries) {
+         entry.serialize(ser);
+@@ -176,6 +177,9 @@ void mtmd_image_f32_batch::serialize(mtmd_serialization & ser) const {
+ }
+ void mtmd_image_f32_batch::deserialize(mtmd_serialization & ser) {
+     is_audio = ser.read<bool>();
++    if (ser.version >= 6) {
++        is_video = ser.read<bool>();
++    }
+     uint64_t n = ser.read<uint64_t>();
+     constexpr size_t min_entry_bytes = sizeof(uint8_t) * 2 + sizeof(int32_t) * 2;
+     if (n > (ser.data.size() - ser.read_pos) / min_entry_bytes) {
+@@ -312,6 +316,7 @@ struct mtmd_image_tokens {
+     }
+     mtmd_image_f32_batch batch_f32; // preprocessed image patches
+     std::string id; // optional user-defined ID, useful for KV cache tracking
++    llama_token token_id = LLAMA_TOKEN_NULL; // original placeholder token id (e.g. <|image_pad|> vs <|video_pad|>)
+ 
+     // true if one of entries in batch_f32 is a placeholder
+     bool is_placeholder() const {
+@@ -333,7 +338,8 @@ struct mtmd_image_tokens {
+ 
+     bool can_batch_with(const mtmd_image_tokens & other) {
+         // a canvas chunk holds a whole image group, its layout is not given by nx/ny alone
+-        return nx == other.nx && ny == other.ny && pos == other.pos && pos != MTMD_POS_TYPE_CANVAS;
++        return nx == other.nx && ny == other.ny && pos == other.pos && pos != MTMD_POS_TYPE_CANVAS &&
++               batch_f32.is_video == other.batch_f32.is_video && token_id == other.token_id;
+     }
+ 
+     mtmd_image_tokens clone() {
+@@ -344,7 +350,8 @@ struct mtmd_image_tokens {
+             image_idx,
+             n_temporal_merge,
+             batch_f32.clone(),
+-            id
++            id,
++            token_id
+         };
+     }
+ 
+@@ -356,6 +363,7 @@ struct mtmd_image_tokens {
+         ser.write(image_idx);
+         ser.write(n_temporal_merge);
+         ser.write(id);
++        ser.write((int32_t)token_id);
+         batch_f32.serialize(ser);
+     }
+     void deserialize(mtmd_serialization & ser) {
+@@ -369,6 +377,9 @@ struct mtmd_image_tokens {
+         image_idx = ser.read<uint32_t>();
+         n_temporal_merge = ser.read<uint32_t>();
+         id = ser.read<std::string>();
++        if (ser.version >= 6) {
++            token_id = (llama_token)ser.read<int32_t>();
++        }
+         batch_f32.deserialize(ser);
+     }
+ };
+@@ -862,6 +873,8 @@ struct mtmd_context {
+     std::string aud_end;
+     std::string vid_beg; // wraps a whole video (lazy bitmap with is_video)
+     std::string vid_end;
++    llama_token tok_img_pad = LLAMA_TOKEN_NULL;
++    llama_token tok_vid_pad = LLAMA_TOKEN_NULL;
+ 
+     // for llava-uhd style models, we need special tokens in-between slices
+     // minicpmv calls them "slices", llama 4 calls them "tiles"
+@@ -1122,6 +1135,8 @@ struct mtmd_context {
+                     // <|vision_start|> ... (image embeddings) ... <|vision_end|>
+                     img_beg = "<|vision_start|>";
+                     img_end = "<|vision_end|>";
++                    tok_img_pad = lookup_token("<|image_pad|>");
++                    tok_vid_pad = lookup_token("<|video_pad|>");
+                     image_preproc = std::make_unique<mtmd_image_preprocessor_qwen3vl>(models.v.get());
+                 } break;
+             case PROJECTOR_TYPE_QWEN2VL:
+@@ -2152,6 +2167,7 @@ struct mtmd_tokenizer {
+ 
+                 image_tokens->batch_f32 = std::move(batch_f32);
+                 image_tokens->id = bitmaps[0]->id; // optional
++                image_tokens->token_id = image_tokens->batch_f32.is_video ? ctx->tok_vid_pad : ctx->tok_img_pad;
+ 
+                 LOG_DBG("image_tokens->nx = %d\n", image_tokens->nx);
+                 LOG_DBG("image_tokens->ny = %d\n", image_tokens->ny);
+@@ -4948,6 +4964,13 @@ const char * mtmd_input_chunk_get_id(const mtmd_input_chunk * chunk) {
+     return nullptr;
+ }
+ 
++llama_token mtmd_input_chunk_get_token_id(const mtmd_input_chunk * chunk) {
++    if (chunk->type == MTMD_INPUT_CHUNK_TYPE_IMAGE && chunk->tokens_image) {
++        return chunk->tokens_image->token_id;
++    }
++    return LLAMA_TOKEN_NULL;
++}
++
+ mtmd_input_chunk * mtmd_input_chunk_copy(const mtmd_input_chunk * chunk) {
+     mtmd_input_chunk * copy = new mtmd_input_chunk{
+         chunk->type,
+diff --git a/tools/mtmd/mtmd.h b/tools/mtmd/mtmd.h
+index 09cae0ad8..4001c4376 100644
+--- a/tools/mtmd/mtmd.h
++++ b/tools/mtmd/mtmd.h
+@@ -269,6 +269,8 @@ MTMD_API const mtmd_image_tokens *  mtmd_input_chunk_get_tokens_image(const mtmd
+ MTMD_API size_t                     mtmd_input_chunk_get_n_tokens    (const mtmd_input_chunk * chunk);
+ // returns nullptr for ID on text chunk
+ MTMD_API const char *               mtmd_input_chunk_get_id          (const mtmd_input_chunk * chunk);
++// returns the original placeholder token id (e.g. <|image_pad|> / <|video_pad|>), or LLAMA_TOKEN_NULL if unset
++MTMD_API llama_token                mtmd_input_chunk_get_token_id    (const mtmd_input_chunk * chunk);
+ // number of temporal positions (equals to max(t,h,w) for M-RoPE; equals to n_tokens otherwise)
+ MTMD_API llama_pos                  mtmd_input_chunk_get_n_pos       (const mtmd_input_chunk * chunk);
+ 
+diff --git a/tools/server/server-common.cpp b/tools/server/server-common.cpp
+index af3ecd6cd..073ff9c8f 100644
+--- a/tools/server/server-common.cpp
++++ b/tools/server/server-common.cpp
+@@ -16,6 +16,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <filesystem>
++#include <functional>
+ #include <random>
+ #include <sstream>
+ #include <fstream>
+@@ -1413,7 +1414,11 @@ void handle_media(
+     }
+ }
+ // load media files from an OAI content array, then replace each media part with a media marker text part
+-static void oaicompat_content_load_media(json & content, const server_chat_params & opt, std::vector<raw_buffer> & out_files) {
++static void oaicompat_content_load_media(
++        json & content,
++        const server_chat_params & opt,
++        std::vector<raw_buffer> & out_files,
++        const std::function<std::string(size_t)> & make_marker = nullptr) {
+     for (auto & p : content) {
+         std::string type = json_value(p, "type", std::string());
+         if (type == "image_url") {
+@@ -1426,7 +1431,7 @@ static void oaicompat_content_load_media(json & content, const server_chat_param
+             handle_media(out_files, url, opt.media_path, opt.media_allow_private_urls);
+ 
+             p["type"] = "media_marker";
+-            p["text"] = get_media_marker();
++            p["text"] = make_marker ? make_marker(out_files.size() - 1) : std::string(get_media_marker());
+             p.erase("image_url");
+ 
+         } else if (type == "input_audio") {
+@@ -1441,7 +1446,7 @@ static void oaicompat_content_load_media(json & content, const server_chat_param
+             handle_media(out_files, url, opt.media_path, opt.media_allow_private_urls);
+ 
+             p["type"] = "media_marker";
+-            p["text"] = get_media_marker();
++            p["text"] = make_marker ? make_marker(out_files.size() - 1) : std::string(get_media_marker());
+             p.erase("input_audio");
+ 
+         } else if (type == "input_video" || type == "video_url") {
+@@ -1456,7 +1461,7 @@ static void oaicompat_content_load_media(json & content, const server_chat_param
+             handle_media(out_files, url, opt.media_path, opt.media_allow_private_urls);
+ 
+             p["type"] = "media_marker";
+-            p["text"] = get_media_marker();
++            p["text"] = make_marker ? make_marker(out_files.size() - 1) : std::string(get_media_marker());
+             p.erase("input_video");
+             p.erase("video_url");
+ 
+@@ -1562,6 +1567,18 @@ json oaicompat_chat_params_parse(
+     if (!messages.is_array()) {
+         throw std::invalid_argument("Expected 'messages' to be an array");
+     }
++    const size_t files_start = out_files.size();
++    std::string slot_prefix;
++    const std::string slot_suffix = "__>";
++    size_t n_indexed_media = 0;
++    auto make_slot_marker = [&](size_t file_idx) -> std::string {
++        if (slot_prefix.empty()) {
++            slot_prefix = std::string("<__media_") + random_string() + "_";
++        }
++        n_indexed_media++;
++        return slot_prefix + std::to_string(file_idx - files_start) + slot_suffix;
++    };
++
+     for (auto & msg : messages) {
+         std::string role = json_value(msg, "role", std::string());
+         if (role != "assistant" && !msg.contains("content")) {
+@@ -1584,7 +1601,7 @@ json oaicompat_chat_params_parse(
+             throw std::invalid_argument("Expected 'content' to be a string or an array");
+         }
+ 
+-        oaicompat_content_load_media(content, opt, out_files);
++        oaicompat_content_load_media(content, opt, out_files, make_slot_marker);
+     }
+ 
+     auto caps = common_chat_templates_get_caps(opt.tmpls.get());
+@@ -1678,7 +1695,94 @@ json oaicompat_chat_params_parse(
+     session_params.echo = json_value(body, "echo", false);
+     out_session = common_chat_session(opt.tmpls.get(), vocab, inputs, session_params);
+ 
+-    llama_params["prompt"] = out_session.prompt().str();
++    std::string prompt = out_session.prompt().str();
++    if (n_indexed_media > 0) {
++        const std::string canonical_marker = get_media_marker();
++        std::string resolved_prompt;
++        resolved_prompt.reserve(prompt.size());
++        std::vector<size_t> file_order;
++        file_order.reserve(out_files.size());
++        std::vector<size_t> counts(out_files.size(), 0);
++        size_t next_preexisting = 0;
++
++        size_t pos = 0;
++        while (pos < prompt.size()) {
++            const size_t p_slot = prompt.find(slot_prefix, pos);
++            const size_t p_can  = files_start > 0 ? prompt.find(canonical_marker, pos) : std::string::npos;
++            if (p_slot == std::string::npos && p_can == std::string::npos) {
++                resolved_prompt.append(prompt, pos, std::string::npos);
++                break;
++            }
++            if (p_can != std::string::npos && (p_slot == std::string::npos || p_can < p_slot)) {
++                resolved_prompt.append(prompt, pos, p_can - pos);
++                resolved_prompt.append(canonical_marker);
++                if (next_preexisting < files_start) {
++                    file_order.push_back(next_preexisting);
++                    counts[next_preexisting]++;
++                    next_preexisting++;
++                }
++                pos = p_can + canonical_marker.size();
++            } else {
++                resolved_prompt.append(prompt, pos, p_slot - pos);
++                const size_t num_beg = p_slot + slot_prefix.size();
++                const size_t num_end = prompt.find(slot_suffix, num_beg);
++                bool parsed = false;
++                if (num_end != std::string::npos && num_end > num_beg) {
++                    size_t slot_idx = 0;
++                    bool all_digits = true;
++                    for (size_t k = num_beg; k < num_end; ++k) {
++                        const unsigned char c = prompt[k];
++                        if (c < '0' || c > '9') {
++                            all_digits = false;
++                            break;
++                        }
++                        slot_idx = slot_idx * 10 + (c - '0');
++                        if (slot_idx >= n_indexed_media) {
++                            all_digits = false;
++                            break;
++                        }
++                    }
++                    if (all_digits) {
++                        const size_t orig_idx = files_start + slot_idx;
++                        resolved_prompt.append(canonical_marker);
++                        file_order.push_back(orig_idx);
++                        counts[orig_idx]++;
++                        pos = num_end + slot_suffix.size();
++                        parsed = true;
++                    }
++                }
++                if (!parsed) {
++                    resolved_prompt.append(prompt, p_slot, slot_prefix.size());
++                    pos = p_slot + slot_prefix.size();
++                }
++            }
++        }
++
++        std::vector<raw_buffer> orig_files = std::move(out_files);
++        out_files.clear();
++        out_files.reserve(file_order.size());
++        for (const size_t idx : file_order) {
++            if (--counts[idx] == 0) {
++                out_files.push_back(std::move(orig_files[idx]));
++            } else {
++                out_files.push_back(orig_files[idx]);
++            }
++        }
++        prompt = std::move(resolved_prompt);
++
++        for (auto & msg : messages) {
++            if (!msg.contains("content") || !msg.at("content").is_array()) {
++                continue;
++            }
++            for (auto & p : msg.at("content")) {
++                if (json_value(p, "type", std::string()) == "media_marker") {
++                    p["text"] = canonical_marker;
++                }
++            }
++        }
++    }
++
++    llama_params["prompt"] = std::move(prompt);
+ 
+     // Reasoning budget: pass parameters through to sampling layer
+     {
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 5c665fb7d..6ef7d48df 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -77,7 +77,8 @@ static std::vector<llama_token> server_accept_replay(
+         common_sampler * smpl,
+         llama_context * ctx,
+         const std::vector<int32_t> & idxs,
+-        const llama_tokens & draft) {
++        const llama_tokens & draft,
++        const common_sampler_accept_cb & on_accept = nullptr) {
+     GGML_ASSERT(idxs.size() == draft.size() + 1);
+ 
+     std::vector<llama_token> result;
+@@ -86,11 +87,17 @@ static std::vector<llama_token> server_accept_replay(
+     for (size_t i = 0; i < draft.size(); ++i) {
+         // the token is discarded - the call is what advances the sampler over this position
+         common_sampler_sample(smpl, ctx, idxs[i]);
++        if (on_accept) {
++            on_accept(draft[i], common_sampler_get_candidates(smpl, true));
++        }
+         common_sampler_accept(smpl, draft[i], true);
+         result.push_back(draft[i]);
+     }
+ 
+     const llama_token id = common_sampler_sample(smpl, ctx, idxs[draft.size()]);
++    if (on_accept) {
++        on_accept(id, common_sampler_get_candidates(smpl, true));
++    }
+     common_sampler_accept(smpl, id, true);
+     result.push_back(id);
+ 
+@@ -106,7 +113,8 @@ static std::vector<llama_token> server_sample_and_accept_synth(
+         const llama_tokens & draft,
+         const std::vector<double> & synth_probs,
+         std::mt19937 & rng,
+-        bool is_replay) {
++        bool is_replay,
++        const common_sampler_accept_cb & on_accept = nullptr) {
+     GGML_ASSERT(idxs.size() == draft.size() + 1);
+     GGML_ASSERT(synth_probs.size() >= draft.size());
+ 
+@@ -124,17 +132,26 @@ static std::vector<llama_token> server_sample_and_accept_synth(
+             // synthetic draft tokens do not advance grammar or reasoning state
+             // the last replay token is from the target and must advance both
+             const bool is_replay_target = is_replay && i + 1 == draft.size();
++            if (on_accept) {
++                on_accept(draft[i], common_sampler_get_candidates(smpl, true));
++            }
+             common_sampler_accept(smpl, draft[i], is_replay_target);
+             result.push_back(draft[i]);
+             continue;
+         }
+ 
++        if (on_accept) {
++            on_accept(id, common_sampler_get_candidates(smpl, true));
++        }
+         common_sampler_accept(smpl, id, true);
+         result.push_back(id);
+         return result;
+     }
+ 
+     const llama_token id = common_sampler_sample(smpl, ctx, idxs[draft.size()]);
++    if (on_accept) {
++        on_accept(id, common_sampler_get_candidates(smpl, true));
++    }
+     common_sampler_accept(smpl, id, true);
+     result.push_back(id);
+ 
+@@ -166,6 +183,7 @@ struct server_batch {
+         int32_t span_type = 0;
+         int32_t attn_scope = 0;
+         int32_t i_embd = -1; // row in embd, -1 if this is a token
++        llama_token embd_token = LLAMA_TOKEN_NULL;
+     };
+     std::vector<token> tokens;
+     int32_t n_tokens_alloc = 0;
+@@ -196,12 +214,13 @@ struct server_batch {
+     }
+ 
+     // embd_in has n_embd values, pos has GGML_MROPE_SECTIONS values
+-    bool add_embd(int32_t id_slot, const float * embd_in, const llama_pos * pos, bool output, bool is_prompt) {
++    bool add_embd(int32_t id_slot, const float * embd_in, const llama_pos * pos, bool output, bool is_prompt, llama_token embd_token = LLAMA_TOKEN_NULL) {
+         if ((int32_t)tokens.size() >= n_tokens_alloc) {
+             return false;
+         }
+         tokens.push_back({ id_slot, LLAMA_TOKEN_NULL, { pos[0], pos[1], pos[2], pos[3] }, output, is_prompt });
+         tokens.back().i_embd = (int32_t) (embd.size() / n_embd);
++        tokens.back().embd_token = embd_token;
+         embd.insert(embd.end(), embd_in, embd_in + n_embd);
+         return true;
+     }
+@@ -260,7 +279,7 @@ struct server_batch {
+         for (int32_t i = off; i < off + n_tokens; i++) {
+             const auto & t = tokens[i];
+             if (t.i_embd >= 0) {
+-                view.add_embd({ embd.data() + (size_t) t.i_embd * n_embd, 1, (size_t) n_embd }, t.pos.data(), t.id_slot, t.output);
++                view.add_embd({ embd.data() + (size_t) t.i_embd * n_embd, 1, (size_t) n_embd }, t.pos.data(), t.id_slot, t.output, t.embd_token);
+             } else {
+                 view.add(t.token, t.pos[0], t.id_slot, t.output);
+             }
+@@ -971,7 +990,7 @@ static int process_mtmd_chunk(const server_slot & slot, mtmd::batch_ptr & mbatch
+                         for (int32_t j = 0; j < b->n_pos; ++j) {
+                             pos[j] = b->pos[j * b->n_tokens + i];
+                         }
+-                        batch.add_embd({ b->embd + (size_t) i * b->n_embd, 1, (size_t) b->n_embd }, pos, b->seq_id, false);
++                        batch.add_embd({ b->embd + (size_t) i * b->n_embd, 1, (size_t) b->n_embd }, pos, b->seq_id, false, b->embd_token);
+                     }
+ 
+                     return common_speculative_process(data->spec, batch) ? 0 : 1;
+@@ -1030,6 +1049,7 @@ static bool add_mtmd_chunk(const server_slot & slot, const mtmd_input_chunk * ch
+     const size_t n_tokens = mtmd_input_chunk_get_n_tokens(chunk);
+     const size_t n_embd   = batch.n_embd;
+     const llama_pos pos_0 = slot.prompt.tokens.pos_next();
++    const llama_token embd_token = mtmd_input_chunk_get_token_id(chunk);
+ 
+     for (size_t i = 0; i < n_tokens; i++) {
+         const llama_pos p = pos_0 + (llama_pos) i;
+@@ -1041,7 +1061,7 @@ static bool add_mtmd_chunk(const server_slot & slot, const mtmd_input_chunk * ch
+             pos[2] = rel.x;
+             pos[3] = rel.z;
+         }
+-        if (!batch.add_embd(slot.id, embd + i * n_embd, pos, slot.need_embd(), /* is_prompt */ true)) {
++        if (!batch.add_embd(slot.id, embd + i * n_embd, pos, slot.need_embd(), /* is_prompt */ true, embd_token)) {
+             return false;
+         }
+     }
+@@ -2139,7 +2159,7 @@ private:
+         return true;
+     }
+ 
+-    bool process_token(completion_token_output & result, server_slot & slot) {
++    bool process_token(completion_token_output & result, server_slot & slot, int n_prompt_tokens = -1) {
+         // remember which tokens were sampled - used for repetition penalties during sampling
+         const std::string token_str = result.text_to_send;
+         slot.sampled = result.tok;
+@@ -2189,14 +2209,16 @@ private:
+             slot.has_next_token = true;
+         }
+ 
++        const int n_tokens_prefix = n_prompt_tokens >= 0 ? n_prompt_tokens : slot.prompt.n_tokens();
++
+         // if context shifting is disabled, make sure that we don't run out of context
+-        if (!params_base.ctx_shift && slot.prompt.n_tokens() + 1 >= slot.n_ctx) {
++        if (!params_base.ctx_shift && n_tokens_prefix + 1 >= slot.n_ctx) {
+             slot.truncated      = true;
+             slot.stop           = STOP_TYPE_LIMIT;
+             slot.has_next_token = false;
+ 
+             SLT_DBG(slot, "stopped due to running out of context capacity, prompt.n_tokens() = %d, task.n_tokens = %d, n_gen = %d, n_ctx = %d\n",
+-                    slot.prompt.n_tokens(), slot.task->n_tokens(), (int) slot.stats.n_gen, slot.n_ctx);
++                    n_tokens_prefix, slot.task->n_tokens(), (int) slot.stats.n_gen, slot.n_ctx);
+         }
+ 
+         // check the limits
+@@ -5009,6 +5031,38 @@ private:
+             // batch indices of the draft tokens, used to get the token probabilities below
+             auto spec_i_batch = std::move(slot.spec_i_batch);
+ 
++            struct spec_post_probs {
++                float prob = 0.0f;
++                std::vector<llama_token_data> top;
++            };
++            std::vector<spec_post_probs> post_probs;
++            const int n_probs_request = slot.task->params.sampling.n_probs;
++            const bool want_post_probs = n_probs_request > 0 && slot.task->params.post_sampling_probs;
++            common_sampler_accept_cb on_accept;
++            if (want_post_probs) {
++                post_probs.reserve(spec_i_batch.size());
++                on_accept = [&](llama_token tok, const llama_token_data_array * cur_p) {
++                    spec_post_probs snap;
++                    if (cur_p != nullptr) {
++                        for (size_t k = 0; k < cur_p->size; ++k) {
++                            if (cur_p->data[k].id == tok) {
++                                snap.prob = cur_p->data[k].p;
++                                break;
++                            }
++                        }
++                        const size_t n_top = std::min<size_t>(cur_p->size, n_probs_request);
++                        snap.top.reserve(n_top);
++                        for (size_t k = 0; k < n_top; ++k) {
++                            if (cur_p->data[k].p == 0.0f) {
++                                break;
++                            }
++                            snap.top.push_back(cur_p->data[k]);
++                        }
++                    }
++                    post_probs.push_back(std::move(snap));
++                };
++            }
++
+             // verify and try to accept the draft
+             {
+ #ifdef SPEC_TIMING_TRACE
+@@ -5030,13 +5084,13 @@ private:
+                     // synthetic acceptance replaces verification entirely, so it comes first
+                     accepted = server_sample_and_accept_synth(
+                             slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft,
+-                            synth_probs, slot.spec_synth_rng, slot.spec_is_replay);
++                            synth_probs, slot.spec_synth_rng, slot.spec_is_replay, on_accept);
+                 } else if (slot.spec_is_replay) {
+-                    accepted = server_accept_replay(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft);
++                    accepted = server_accept_replay(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, on_accept);
+                 } else if (use_rejection) {
+-                    accepted = common_sampler_sample_and_accept_n_rejection(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, slot.spec_draft_q);
++                    accepted = common_sampler_sample_and_accept_n_rejection(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, slot.spec_draft_q, false, on_accept);
+                 } else {
+-                    accepted = common_sampler_sample_and_accept_n(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft);
++                    accepted = common_sampler_sample_and_accept_n(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, false, on_accept);
+                 }
+ 
+                 GGML_ASSERT(accepted.size() >= 1);
+@@ -5119,6 +5173,8 @@ private:
+             slot.prompt.tokens.keep_first(slot.prompt.n_tokens() - n_draft);
+             slot.prompt.tokens.insert({ids.begin(), ids.end() - 1});
+ 
++            const int n_prompt_committed = slot.prompt.n_tokens();
++
+             slot.sampled = ids.back(); // last accepted token
+             SLT_DBG(slot, "add accepted tokens: sampled=%d, ids.size=%zu, n_draft=%zu\n", slot.sampled, ids.size(), n_draft);
+ 
+@@ -5131,14 +5187,25 @@ private:
+                 result.text_to_send = common_token_to_piece(slot.ctx_tgt, result.tok, accept_special_token(slot, result.tok));
+                 result.prob         = 1.0f; // set later
+ 
+-                // post_sampling_probs is not supported with speculative decoding
+-                if (slot.task->params.sampling.n_probs > 0 && !slot.task->params.post_sampling_probs) {
++                if (want_post_probs) {
++                    GGML_ASSERT(post_probs.size() == ids.size());
++                    result.prob = post_probs[i].prob;
++                    result.probs.reserve(post_probs[i].top.size());
++                    for (const auto & td : post_probs[i].top) {
++                        result.probs.push_back({
++                            td.id,
++                            common_token_to_piece(slot.ctx_tgt, td.id, params_base.special),
++                            td.p
++                        });
++                    }
++                } else if (slot.task->params.sampling.n_probs > 0) {
+                     populate_token_probs(slot, result, false, params_base.special, spec_i_batch[i]);
+                 }
+ 
+                 slot.stats.n_gen += 1;
+ 
+-                if (!process_token(result, slot)) {
++                const int n_prompt_cur = n_prompt_committed - (int) (ids.size() - 1 - i);
++                if (!process_token(result, slot, n_prompt_cur)) {
+                     slot.print_timings();
+                     send_final_response(slot);
+                     slot.release();
+-- 
+2.56.1
+
