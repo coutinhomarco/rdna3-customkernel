@@ -1,0 +1,772 @@
+From 62bd2db97ab07e36d2660e167b10f2818ae3a50e Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Tue, 8 Dec 2026 10:42:52 -0300
+Subject: [PATCH] fix(rdna3): Batch 4 P0 fixes (#40, #51, #50, #54, #41, #55)
+
+- #40: Key tuned rocBLAS table by f32_out and match dt_cd/dt_cp to destination type
+- #51: Use widened arithmetic round-up instead of GGML_PAD for KV/QSA pool strides
+- #50: Reject duplicate token IDs in DFlash2 VocabTrim LUT validation
+- #54: Persist validated DFlash2 LUT in model-owned WEIGHTS buffer and bind via MUL_MAT src[4]
+- #41: Respect effective draft minimum in adaptive K and probabilistic p_min cutoff
+- #55: Preserve M-RoPE image PLE predecessor history across microbatch boundaries via cell ord
+---
+ common/speculative.cpp          |  13 ++-
+ ggml/src/ggml-cuda/ggml-cuda.cu |  98 +++++++++++------------
+ ggml/src/ggml-cuda/mmvq.cu      |   4 +-
+ src/llama-kv-cache.cpp          | 138 +++++++++++++++++++++++---------
+ src/llama-kv-cache.h            |   2 +-
+ src/llama-kv-cells.h            |  27 +++++++
+ src/llama-memory-hybrid-idx.cpp |   3 +-
+ src/models/dflash.cpp           |  95 +++++++++++++++-------
+ src/models/models.h             |  19 +++++
+ 9 files changed, 271 insertions(+), 128 deletions(-)
+
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index f353c654f..6a6498c75 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -1746,11 +1746,16 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                 const char * s = std::getenv("GGML_RDNA3_ADAPTIVE_K_SLOPE");
+                 return s ? std::strtof(s, nullptr) : 0.076f;
+             }();
+-            const bool use_adaptive_k = (adaptive_k_mode > 0) && (n_block_tokens - 1 > adaptive_k_min);
++            const int32_t eff_k_min = std::max(adaptive_k_min, std::max(1, params.n_min));
++            const bool use_adaptive_k = (adaptive_k_mode > 0) && (n_block_tokens - 1 > eff_k_min);
+             if (use_adaptive_k) {
+                 pos_conf.reserve(n_block_tokens - 1);
+             }
+ 
++            if (n_block_tokens - 1 < params.n_min) {
++                continue;
++            }
++
+             int32_t predecessor = 0;
+             for (int32_t i = 1; i < n_block_tokens; ++i) {
+                 const float * row = lattice + (size_t) (beg + i) * n_embd_dec;
+@@ -1767,7 +1772,7 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                         probs[k] = std::exp((scores[k] - scores[predecessor]) / temp);
+                         sum += probs[k];
+                     }
+-                    if (1.0f / sum < params.p_min) {
++                    if (1.0f / sum < params.p_min && (!sample || result.empty() || result.size() >= (size_t) params.n_min)) {
+                         break;
+                     }
+                     for (int32_t k = 0; k < top_k; ++k) {
+@@ -1810,10 +1815,10 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                 result.push_back((llama_token) row[predecessor]);
+             }
+ 
+-            if (use_adaptive_k && (int32_t) result.size() > adaptive_k_min) {
++            if (use_adaptive_k && (int32_t) result.size() > eff_k_min) {
+                 // WS-20C: Pick k* in [k_min, m] maximizing expected throughput E[L_k] / cost_rel(k)
+                 const int32_t m = (int32_t) result.size();
+-                const int32_t k_lo = std::min(adaptive_k_min, m);
++                const int32_t k_lo = std::min(eff_k_min, m);
+                 float cum_p = 1.0f;
+                 float exp_l = 1.0f;
+                 int32_t best_k = k_lo;
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 4647d2b41..3ea7269e9 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -1995,6 +1995,7 @@ struct batched_mul_mat_traits<GGML_TYPE_F16> {
+ struct ggml_hip_tuned_gemm_entry {
+     int m, n, k;
+     bool is_bf16;
++    bool f32_out;
+     int32_t sol_id;
+ };
+ 
+@@ -2002,9 +2003,6 @@ static int32_t ggml_hip_lookup_rocblas_sol(int m, int n, int k, ggml_type comp_t
+     if (comp_type != GGML_TYPE_F16 && comp_type != GGML_TYPE_BF16) {
+         return 0;
+     }
+-    if (comp_type == GGML_TYPE_F16 && f32_out) {
+-        return 0;
+-    }
+     const bool is_bf16 = (comp_type == GGML_TYPE_BF16);
+     static const bool enabled = []() {
+         const char * env = std::getenv("GGML_RDNA3_ROCBLAS_TUNE");
+@@ -2020,56 +2018,56 @@ static int32_t ggml_hip_lookup_rocblas_sol(int m, int n, int k, ggml_type comp_t
+     }
+     static const ggml_hip_tuned_gemm_entry k_table[] = {
+         // N=512
+-        {8192, 512, 2048, false, -1140856061},
+-        {8192, 512,  256, false, -1140856095},
+-        {2048, 512, 4096, false, -1140856092},
+-        {2048, 512,  512, false, -1140856097},
+-        { 512, 512, 2048, false, -1140856097},
+-        { 260, 512, 8192, false, -1140856079},
+-        { 128, 512, 2048, false, -1140856045},
+-        {  64, 512, 2048, false, -1140856045},
+-        {2048, 512, 2048, true,         -610},
+-        { 512, 512, 2048, true,         -610},
+-        { 128, 512, 2048, true,         -610},
++        {8192, 512, 2048, false, false, -1140856061},
++        {8192, 512,  256, false, false, -1140856095},
++        {2048, 512, 4096, false, false, -1140856092},
++        {2048, 512,  512, false, false, -1140856097},
++        { 512, 512, 2048, false, false, -1140856097},
++        { 260, 512, 8192, false, false, -1140856079},
++        { 128, 512, 2048, false, false, -1140856045},
++        {  64, 512, 2048, false, false, -1140856045},
++        {2048, 512, 2048, true,  true,         -610},
++        { 512, 512, 2048, true,  true,         -610},
++        { 128, 512, 2048, true,  true,         -610},
+         // N=256
+-        {8192, 256, 2048, false, -1140856069},
+-        {8192, 256,  256, false, -1140856096},
+-        {2048, 256, 4096, false, -1140856069},
+-        {2048, 256,  512, false, -1140856074},
+-        { 512, 256, 2048, false, -1140856093},
+-        { 260, 256, 8192, false, -1140856053},
+-        { 128, 256, 2048, false, -1140856045},
+-        {  64, 256, 2048, false, -1140856057},
+-        {2048, 256, 2048, true,         -610},
+-        { 512, 256, 2048, true,         -610},
+-        { 128, 256, 2048, true,         -610},
++        {8192, 256, 2048, false, false, -1140856069},
++        {8192, 256,  256, false, false, -1140856096},
++        {2048, 256, 4096, false, false, -1140856069},
++        {2048, 256,  512, false, false, -1140856074},
++        { 512, 256, 2048, false, false, -1140856093},
++        { 260, 256, 8192, false, false, -1140856053},
++        { 128, 256, 2048, false, false, -1140856045},
++        {  64, 256, 2048, false, false, -1140856057},
++        {2048, 256, 2048, true,  true,         -610},
++        { 512, 256, 2048, true,  true,         -610},
++        { 128, 256, 2048, true,  true,         -610},
+         // N=128
+-        {8192, 128, 2048, false, -1140856071},
+-        {8192, 128,  256, false, -1140856092},
+-        {2048, 128, 4096, false, -1140856097},
+-        {2048, 128,  512, false, -1140856094},
+-        { 512, 128, 2048, false, -1140856045},
+-        { 260, 128, 8192, false, -1140856046},
+-        { 128, 128, 2048, false, -1140856057},
+-        {  64, 128, 2048, false, -1140856045},
+-        {2048, 128, 2048, true,         -610},
+-        { 512, 128, 2048, true,         -610},
+-        { 128, 128, 2048, true,         -610},
++        {8192, 128, 2048, false, false, -1140856071},
++        {8192, 128,  256, false, false, -1140856092},
++        {2048, 128, 4096, false, false, -1140856097},
++        {2048, 128,  512, false, false, -1140856094},
++        { 512, 128, 2048, false, false, -1140856045},
++        { 260, 128, 8192, false, false, -1140856046},
++        { 128, 128, 2048, false, false, -1140856057},
++        {  64, 128, 2048, false, false, -1140856045},
++        {2048, 128, 2048, true,  true,         -610},
++        { 512, 128, 2048, true,  true,         -610},
++        { 128, 128, 2048, true,  true,         -610},
+         // N=64
+-        {8192,  64, 2048, false, -1140856069},
+-        {8192,  64,  256, false, -1140856079},
+-        {2048,  64, 4096, false, -1140856092},
+-        {2048,  64,  512, false, -1140856089},
+-        { 512,  64, 2048, false, -1140856040},
+-        { 260,  64, 8192, false, -1140856036},
+-        { 128,  64, 2048, false, -1140856046},
+-        {  64,  64, 2048, false, -1140856050},
+-        {2048,  64, 2048, true,         -610},
+-        { 512,  64, 2048, true,         -610},
+-        { 128,  64, 2048, true,         -610},
++        {8192,  64, 2048, false, false, -1140856069},
++        {8192,  64,  256, false, false, -1140856079},
++        {2048,  64, 4096, false, false, -1140856092},
++        {2048,  64,  512, false, false, -1140856089},
++        { 512,  64, 2048, false, false, -1140856040},
++        { 260,  64, 8192, false, false, -1140856036},
++        { 128,  64, 2048, false, false, -1140856046},
++        {  64,  64, 2048, false, false, -1140856050},
++        {2048,  64, 2048, true,  true,         -610},
++        { 512,  64, 2048, true,  true,         -610},
++        { 128,  64, 2048, true,  true,         -610},
+     };
+     for (const auto & e : k_table) {
+-        if (e.m == m && e.n == n && e.k == k && e.is_bf16 == is_bf16) {
++        if (e.m == m && e.n == n && e.k == k && e.is_bf16 == is_bf16 && e.f32_out == f32_out) {
+             return e.sol_id;
+         }
+     }
+@@ -2093,8 +2091,8 @@ static bool ggml_hip_try_rocblas_tuned(
+     rocblas_handle rb_h = rb_handles[device];
+     rocblas_set_stream(rb_h, stream);
+     const rocblas_datatype dt_ab = (comp_type == GGML_TYPE_BF16) ? rocblas_datatype_bf16_r : rocblas_datatype_f16_r;
+-    const rocblas_datatype dt_cd = (comp_type == GGML_TYPE_BF16) ? rocblas_datatype_f32_r  : rocblas_datatype_f16_r;
+-    const rocblas_datatype dt_cp = (comp_type == GGML_TYPE_BF16) ? rocblas_datatype_f32_r  : rocblas_datatype_f16_r;
++    const rocblas_datatype dt_cd = f32_out ? rocblas_datatype_f32_r : dt_ab;
++    const rocblas_datatype dt_cp = (comp_type == GGML_TYPE_BF16 || f32_out) ? rocblas_datatype_f32_r : rocblas_datatype_f16_r;
+     const rocblas_status st = rocblas_gemm_ex(
+         rb_h, rocblas_operation_transpose, rocblas_operation_none,
+         m, n, k, alpha, a, dt_ab, lda, b, dt_ab, ldb, beta, c, dt_cd, ldc, c, dt_cd, ldc,
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index c506e962e..e90ab6666 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -2419,8 +2419,8 @@ void ggml_cuda_mul_mat_vec_q(
+         ne02 == 1 && ne03 == 1 && ne12 == 1 && ne13 == 1 &&
+         ncols_dst >= 1 && ncols_dst <= 6 &&
+         strcmp(src0->name, "dflash2_vocab_trim_w_lut") == 0) {
+-        const ggml_tensor * lut_t = ctx.rdna3_dflash2_vocab_lut;
+-        GGML_ASSERT(lut_t != nullptr && lut_t->type == GGML_TYPE_I32 &&
++        const ggml_tensor * lut_t = (dst->src[4] != nullptr) ? dst->src[4] : ctx.rdna3_dflash2_vocab_lut;
++        GGML_ASSERT(lut_t != nullptr && lut_t->data != nullptr && lut_t->type == GGML_TYPE_I32 &&
+             lut_t->ne[0] == 1 && lut_t->ne[1] == ne01 && lut_t->ne[2] == 1 && lut_t->ne[3] == 1 &&
+             ggml_is_contiguous(lut_t));
+         const int32_t * vocab_lut = reinterpret_cast<const int32_t *>(lut_t->data);
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+index 0ad889eaf..824cbc673 100644
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -18,6 +18,10 @@ static bool ggml_is_power_of_2(int n) {
+     return (n & (n - 1)) == 0;
+ }
+ 
++static inline uint32_t pad_up_u32(uint32_t x, uint32_t align) {
++    return (uint32_t) ((((uint64_t) x + align - 1) / align) * align);
++}
++
+ // orthonormal Walsh-Hadamard rotation matrix
+ // note: res^2 == I
+ static void ggml_gen_hadamard(ggml_tensor * tensor) {
+@@ -1330,7 +1334,7 @@ uint32_t llama_kv_cache::get_n_kv(const slot_info & sinfo) const {
+     for (uint32_t s = 0; s < sinfo.n_stream(); ++s) {
+         const auto & cells = v_cells[sinfo.strm[s]];
+ 
+-        result = std::max(std::min(cells.size(), std::max(n_pad, GGML_PAD(cells.used_max_p1(), n_pad))), result);
++        result = std::max(std::min(cells.size(), std::max(n_pad, pad_up_u32(cells.used_max_p1(), n_pad))), result);
+     }
+ 
+     return result;
+@@ -1433,7 +1437,7 @@ uint32_t llama_kv_cache::get_n_kv_rows(const llama_ubatch & ubatch) const {
+ 
+     // pad like n_kv so that the graph can be reused
+     // never 0, it means that kv_rows are not used (f.ex. the sequences have no cells yet in a cache that shares the cells of another one)
+-    return std::min(std::max(n_pad_cur, GGML_PAD(n_max, n_pad_cur)), get_size());
++    return std::min(std::max(n_pad_cur, pad_up_u32(n_max, n_pad_cur)), get_size());
+ }
+ 
+ ggml_tensor * llama_kv_cache::get_k(ggml_context * ctx, int32_t il, uint32_t n_kv, const slot_info & sinfo) const {
+@@ -2170,61 +2174,115 @@ void llama_kv_cache::set_input_relative_pos(ggml_tensor * dst, const llama_ubatc
+     ggml_backend_tensor_set(dst, data.data(), 0, ggml_nbytes(dst));
+ }
+ 
+-void llama_kv_cache::get_prev_tokens(const llama_ubatch & ubatch, uint32_t n, std::vector<llama_token> & res) const {
++void llama_kv_cache::get_prev_tokens(const llama_ubatch & ubatch, uint32_t n, std::vector<llama_token> & res, const slot_info * sinfo) const {
+     const uint32_t n_tokens = ubatch.n_tokens;
+ 
+     res.clear();
+     res.resize(n_tokens*n, LLAMA_TOKEN_NULL);
+ 
+-    if (n == 0) {
++    if (n == 0 || n_tokens == 0) {
+         return;
+     }
+ 
+     // note: apply_ubatch() has already stored the current ubatch, so the cells cover the tokens
+-    //       of this very ubatch as well, which is what we want
+-    // the nearest cell at or before a position also resolves M-RoPE gaps, where multiple tokens
+-    // share the same temporal pos
+-
+-    // an embd (multimodal) ubatch can repeat one position for a whole image, so positions
+-    // do not encode the token order; resolve its predecessors by ubatch order instead
+-    // same for a mixed ubatch
+-    const bool by_order = !ubatch.token || ubatch.is_mixed();
+-
+-    std::vector<uint32_t> ord; // index among the ubatch tokens of the same seq
+-    std::unordered_map<llama_seq_id, std::vector<uint32_t>> seq_idx;
+-
+-    if (by_order) {
+-        ord.resize(n_tokens);
++    //       of this very ubatch as well, which is what we want.
++    // Walk predecessors in chronological (pos, ord) cell order within each sequence's seq_pos set,
++    // which preserves order across microbatch boundaries even when M-RoPE image tokens share pos.
++
++    const bool has_sinfo = sinfo != nullptr && sinfo->size() > 0 && sinfo->n_stream()*sinfo->size() == n_tokens;
++
++    // fallback ordering when caller didn't pass sinfo: apply_ubatch() appends current ubatch tokens
++    // at each (seq_id, pos) with strictly highest ord in ubatch order
++    std::vector<uint32_t> occ_in_pos;
++    std::unordered_map<uint64_t, uint32_t> pos_counts;
++    if (!has_sinfo) {
++        occ_in_pos.resize(n_tokens);
+         for (uint32_t i = 0; i < n_tokens; ++i) {
+-            auto & v = seq_idx[ubatch.seq_id[i][0]];
+-            ord[i] = v.size();
+-            v.push_back(i);
+-        }
+-    }
++            const llama_seq_id seq_id = ubatch.seq_id[i][0];
++            const uint64_t key = ((uint64_t) (uint32_t) seq_id << 32) | (uint32_t) ubatch.pos[i];
++            occ_in_pos[i] = pos_counts[key]++;
++        }
++    }
++
++    // lazy cache of cells sorted by (ord, cell_idx) only for (seq_id, pos) groups with > 1 cell
++    std::unordered_map<uint64_t, std::vector<uint32_t>> pos_cells_cache;
++    auto get_sorted_pos_cells = [&](const llama_kv_cells & cells, llama_seq_id seq_id, llama_pos p,
++            std::set<std::pair<llama_pos, uint32_t>>::const_iterator it_lo) -> const std::vector<uint32_t> & {
++        const auto & sp = cells.seq_pos_get(seq_id);
++        const uint64_t key = ((uint64_t) (uint32_t) seq_id << 32) | (uint32_t) p;
++        auto it_c = pos_cells_cache.find(key);
++        if (it_c != pos_cells_cache.end()) {
++            return it_c->second;
++        }
++        std::vector<uint32_t> vec;
++        for (auto it = it_lo; it != sp.end() && it->first == p; ++it) {
++            vec.push_back(it->second);
++        }
++        std::sort(vec.begin(), vec.end(), [&](uint32_t a, uint32_t b) {
++            const uint64_t oa = cells.ord_get(a);
++            const uint64_t ob = cells.ord_get(b);
++            return oa != ob ? oa < ob : a < b;
++        });
++        return pos_cells_cache.emplace(key, std::move(vec)).first->second;
++    };
+ 
+     for (uint32_t i = 0; i < n_tokens; ++i) {
+         // TODO: a token that belongs to more than one sequence has an ambiguous history.
+         //       the n-gram architectures have to reject such batches
+         const llama_seq_id seq_id = ubatch.seq_id[i][0];
+-
+-        for (uint32_t j = 0; j < n; ++j) {
+-            const llama_pos d = (llama_pos) (n - j);
+-
+-            llama_pos p;
+-            if (by_order) {
+-                const auto & v = seq_idx[seq_id];
+-                const int64_t k = (int64_t) ord[i] - d;
+-                // k >= 0: an earlier token of this very ubatch; k < 0: before the chunk
+-                p = k >= 0 ? ubatch.pos[v[k]] : ubatch.pos[v[0]] + (llama_pos) k;
+-            } else {
+-                p = ubatch.pos[i] - d;
++        const llama_pos p_i = ubatch.pos[i];
++        const auto & cells = v_cells[seq_to_stream[seq_id]];
++        const auto & sp = cells.seq_pos_get(seq_id);
++
++        uint32_t rem = n;
++        auto it_lo = sp.lower_bound({ p_i, 0 });
++        auto it_group_lo = it_lo;
++
++        if (it_lo != sp.end() && it_lo->first == p_i) {
++            auto it_next = std::next(it_lo);
++            if (it_next != sp.end() && it_next->first == p_i) {
++                const auto & pos_vec = get_sorted_pos_cells(cells, seq_id, p_i, it_lo);
++                size_t rank = 0;
++                if (has_sinfo) {
++                    const uint32_t s_stream = i / sinfo->size();
++                    const uint32_t ii       = i % sinfo->size();
++                    const uint32_t cell_i   = sinfo->idxs[s_stream][ii];
++                    const uint64_t ord_i    = cells.ord_get(cell_i);
++                    auto it_r = std::lower_bound(pos_vec.begin(), pos_vec.end(), cell_i, [&](uint32_t c, uint32_t target) {
++                        const uint64_t oc = cells.ord_get(c);
++                        return oc != ord_i ? oc < ord_i : c < target;
++                    });
++                    rank = (size_t) (it_r - pos_vec.begin());
++                } else {
++                    const uint64_t key = ((uint64_t) (uint32_t) seq_id << 32) | (uint32_t) p_i;
++                    const uint32_t total_cnt = pos_counts[key];
++                    if (pos_vec.size() >= total_cnt) {
++                        rank = pos_vec.size() - total_cnt + occ_in_pos[i];
++                    }
++                }
++                for (size_t r = rank; r > 0 && rem > 0; --r) {
++                    res[i*n + (rem - 1)] = cells.ext_get(pos_vec[r - 1]).tok;
++                    --rem;
++                }
+             }
++        }
+ 
+-            if (p < 0) {
+-                continue;
++        while (rem > 0 && it_group_lo != sp.begin()) {
++            auto it_prev_last = std::prev(it_group_lo);
++            const llama_pos p_prev = it_prev_last->first;
++            if (it_prev_last == sp.begin() || std::prev(it_prev_last)->first != p_prev) {
++                res[i*n + (rem - 1)] = cells.ext_get(it_prev_last->second).tok;
++                --rem;
++                it_group_lo = it_prev_last;
++            } else {
++                auto it_prev_lo = sp.lower_bound({ p_prev, 0 });
++                const auto & prev_vec = get_sorted_pos_cells(cells, seq_id, p_prev, it_prev_lo);
++                for (size_t idx = prev_vec.size(); idx > 0 && rem > 0; --idx) {
++                    res[i*n + (rem - 1)] = cells.ext_get(prev_vec[idx - 1]).tok;
++                    --rem;
++                }
++                it_group_lo = it_prev_lo;
+             }
+-
+-            res[i*n + j] = v_cells[seq_to_stream[seq_id]].seq_pos_tok_le(seq_id, p);
+         }
+     }
+ }
+@@ -3283,5 +3341,5 @@ void llama_kv_cache_context::set_input_relative_pos(ggml_tensor * dst, const lla
+ }
+ 
+ void llama_kv_cache_context::get_prev_tokens(const llama_ubatch & ubatch, uint32_t n, std::vector<llama_token> & res) const {
+-    kv->get_prev_tokens(ubatch, n, res);
++    kv->get_prev_tokens(ubatch, n, res, i_cur < sinfos.size() ? &sinfos[i_cur] : nullptr);
+ }
+diff --git a/src/llama-kv-cache.h b/src/llama-kv-cache.h
+index acff46e19..77f72c271 100644
+--- a/src/llama-kv-cache.h
++++ b/src/llama-kv-cache.h
+@@ -269,7 +269,7 @@ public:
+     //   pos: 0 1 2 2 2 5
+     //   prev, n=2: A -> [NULL, NULL], B -> [NULL, A], 3rd X -> [X, X], C -> [X, X]
+     // note: used by n-gram input embeddings
+-    void get_prev_tokens(const llama_ubatch & ubatch, uint32_t n, std::vector<llama_token> & res) const;
++    void get_prev_tokens(const llama_ubatch & ubatch, uint32_t n, std::vector<llama_token> & res, const slot_info * sinfo = nullptr) const;
+ 
+ private:
+     const llama_model & model;
+diff --git a/src/llama-kv-cells.h b/src/llama-kv-cells.h
+index 1187cc736..260cbb6e1 100644
+--- a/src/llama-kv-cells.h
++++ b/src/llama-kv-cells.h
+@@ -80,11 +80,13 @@ public:
+     void reset() {
+         for (uint32_t i = 0; i < pos.size(); ++i) {
+             pos[i]   = -1;
++            ord[i]   =  0;
+             ext[i].reset();
+             shift[i] =  0;
+             seq[i].reset();
+         }
+ 
++        next_ord  = 0;
+         has_shift = false;
+ 
+         used.clear();
+@@ -109,6 +111,7 @@ public:
+ 
+     void resize(uint32_t n) {
+         pos.resize(n);
++        ord.resize(n);
+         ext.resize(n);
+         shift.resize(n);
+         seq.resize(n);
+@@ -179,6 +182,7 @@ public:
+             const auto idx = i + j;
+ 
+             res.pos[j] = pos[idx];
++            res.ord[j] = ord[idx];
+             res.ext[j] = ext[idx];
+             res.seq[j] = seq[idx];
+ 
+@@ -198,6 +202,7 @@ public:
+             const auto idx = idxs[j];
+ 
+             res.pos[j] = pos[idx];
++            res.ord[j] = ord[idx];
+             res.ext[j] = ext[idx];
+             res.seq[j] = seq[idx];
+ 
+@@ -227,8 +232,12 @@ public:
+             }
+ 
+             pos[idx] = other.pos[j];
++            ord[idx] = other.ord[j];
+             ext[idx] = other.ext[j];
+             seq[idx] = other.seq[j];
++            if (other.ord[j] > next_ord) {
++                next_ord = other.ord[j];
++            }
+ 
+             if (pos[idx] != -1) {
+                 seq_pos_add(i + j);
+@@ -258,8 +267,12 @@ public:
+             }
+ 
+             pos[idx] = other.pos[j];
++            ord[idx] = other.ord[j];
+             ext[idx] = other.ext[j];
+             seq[idx] = other.seq[j];
++            if (other.ord[j] > next_ord) {
++                next_ord = other.ord[j];
++            }
+ 
+             if (pos[idx] != -1) {
+                 seq_pos_add(idx);
+@@ -278,6 +291,7 @@ public:
+         seq[i].reset();
+ 
+         pos[i] = -1;
++        ord[i] =  0;
+         ext[i].reset();
+         shift[i] = 0;
+ 
+@@ -297,6 +311,7 @@ public:
+ 
+         if (seq[i].none()) {
+             pos[i] = -1;
++            ord[i] =  0;
+             ext[i].reset();
+             shift[i] = 0;
+ 
+@@ -348,6 +363,7 @@ public:
+             seq[i].reset();
+ 
+             pos[i] = -1;
++            ord[i] =  0;
+             ext[i].reset();
+             shift[i] = 0;
+ 
+@@ -532,6 +548,13 @@ public:
+         return ext[i];
+     }
+ 
++    uint64_t ord_get(uint32_t i) const {
++        assert(i < ord.size());
++        assert(pos[i] != -1);
++
++        return ord[i];
++    }
++
+     // note: call only if the cell is not empty
+     llama_pos get_shift(uint32_t i) const {
+         assert(i < pos.size());
+@@ -556,6 +579,7 @@ public:
+         assert(seq[i].none());
+ 
+         pos[i] = p;
++        ord[i] = ++next_ord;
+ 
+         used.insert(i);
+     }
+@@ -582,6 +606,7 @@ public:
+         if (pos[i] < 0) {
+             seq[i].reset();
+             pos[i] = -1;
++            ord[i] =  0;
+             shift[i] = 0;
+ 
+             used.erase(i);
+@@ -615,11 +640,13 @@ public:
+ 
+ private:
+     bool has_shift = false;
++    uint64_t next_ord = 0;
+ 
+     // set of indices of used cells (i.e. pos[i] != -1, allowed to not have any seq_id)
+     std::set<uint32_t> used;
+ 
+     std::vector<llama_pos> pos;
++    std::vector<uint64_t>  ord;
+ 
+     // stores extra info per cell
+     std::vector<llama_kv_cell_ext> ext;
+diff --git a/src/llama-memory-hybrid-idx.cpp b/src/llama-memory-hybrid-idx.cpp
+index b61cf6b21..354336a2c 100644
+--- a/src/llama-memory-hybrid-idx.cpp
++++ b/src/llama-memory-hybrid-idx.cpp
+@@ -399,7 +399,8 @@ uint32_t kpool_pad(uint32_t n_pool) {
+         uint32_t pad = (v >= 256 && (v % 256) == 0) ? (uint32_t) v : 512u;
+         return std::max<uint32_t>(64u, pad / 4u);
+     }();
+-    return std::max<uint32_t>(quantum, GGML_PAD(n_pool + 1, quantum));
++    const uint64_t padded = (((uint64_t) n_pool + 1 + quantum - 1) / quantum) * quantum;
++    return std::max<uint32_t>(quantum, (uint32_t) padded);
+ }
+ 
+ // Rank of (pos, cell) in a sequence's cells sorted by position then cell, or -1 when absent.
+diff --git a/src/models/dflash.cpp b/src/models/dflash.cpp
+index f4e9ab3b3..9f4709de3 100644
+--- a/src/models/dflash.cpp
++++ b/src/models/dflash.cpp
+@@ -556,30 +556,10 @@ ggml_tensor * llama_model_dflash::graph_base::build_layers(ggml_tensor * inp_tok
+     return cur;
+ }
+ 
+-class llm_graph_input_dflash2_vocab_lut : public llm_graph_input_i {
+-public:
+-    std::shared_ptr<const std::vector<int32_t>> h_lut;
+-    ggml_tensor * t_lut              = nullptr;
+-    const void  * last_uploaded_data = nullptr;
+-
+-    llm_graph_input_dflash2_vocab_lut(std::shared_ptr<const std::vector<int32_t>> lut)
+-        : h_lut(std::move(lut)) {}
+-
+-    void set_input(const llama_ubatch * /*ubatch*/) override {
+-        if (t_lut && t_lut->data && t_lut->data != last_uploaded_data && h_lut && !h_lut->empty()) {
+-            ggml_backend_tensor_set(t_lut, h_lut->data(), 0, h_lut->size() * sizeof(int32_t));
+-            last_uploaded_data = t_lut->data;
+-        }
+-    }
+-
+-    bool can_reuse(const llm_graph_params & /*params*/) override {
+-        return true;
+-    }
+-};
+-
+ static std::shared_ptr<const std::vector<int32_t>> load_dflash2_vocab_lut_validated(
+         const char * path, int64_t expected_len, int64_t n_vocab_bound) {
+     struct cache_t {
++        std::mutex  mtx;
+         std::string path;
+         int64_t     expected_len  = 0;
+         int64_t     n_vocab_bound = 0;
+@@ -587,6 +567,7 @@ static std::shared_ptr<const std::vector<int32_t>> load_dflash2_vocab_lut_valida
+         bool        init = false;
+     };
+     static cache_t cache;
++    std::lock_guard<std::mutex> lock(cache.mtx);
+     if (!cache.init || cache.path != path || cache.expected_len != expected_len ||
+         cache.n_vocab_bound != n_vocab_bound) {
+         cache.init          = true;
+@@ -617,6 +598,7 @@ static std::shared_ptr<const std::vector<int32_t>> load_dflash2_vocab_lut_valida
+             return nullptr;
+         }
+         std::fclose(f);
++        std::vector<uint8_t> seen((size_t) n_vocab_bound, 0);
+         for (int64_t i = 0; i < expected_len; ++i) {
+             const int32_t v = (*vec)[(size_t) i];
+             if (v < 0 || v >= n_vocab_bound) {
+@@ -624,6 +606,12 @@ static std::shared_ptr<const std::vector<int32_t>> load_dflash2_vocab_lut_valida
+                         path, (long long) i, v, (long long) n_vocab_bound);
+                 return nullptr;
+             }
++            if (seen[(size_t) v]) {
++                LLAMA_LOG_WARN("[WS-20D] DFlash2 VocabTrim LUT '%s' duplicate token id %d at entry[%lld]; disabling VocabTrim LUT\n",
++                        path, v, (long long) i);
++                return nullptr;
++            }
++            seen[(size_t) v] = 1;
+         }
+         cache.data = std::move(vec);
+         LLAMA_LOG_INFO("[WS-20D] Loaded frequency-remapped DFlash2 VocabTrim LUT: %s (%lld ids, bound=%lld, %.2f KiB)\n",
+@@ -632,6 +620,53 @@ static std::shared_ptr<const std::vector<int32_t>> load_dflash2_vocab_lut_valida
+     return cache.data;
+ }
+ 
++ggml_tensor * llama_model_dflash::get_dflash2_vocab_lut(
++        ggml_backend_buffer_type_t buft,
++        const char * path,
++        int64_t expected_len,
++        int64_t n_vocab_bound) const {
++    if (!buft || !path || path[0] == '\0' || expected_len <= 0 || n_vocab_bound <= 0) {
++        return nullptr;
++    }
++
++    std::lock_guard<std::mutex> lock(dflash2_lut_mutex);
++    for (const auto & e : dflash2_luts) {
++        if (e.buft == buft && e.len == expected_len && e.bound == n_vocab_bound && e.path == path) {
++            return e.tensor;
++        }
++    }
++
++    auto h_lut = load_dflash2_vocab_lut_validated(path, expected_len, n_vocab_bound);
++    if (!h_lut) {
++        dflash2_luts.push_back(dflash2_lut_entry{ buft, path, expected_len, n_vocab_bound, nullptr, nullptr, nullptr });
++        return nullptr;
++    }
++
++    struct ggml_init_params params = {
++        /*.mem_size   =*/ ggml_tensor_overhead() * 4,
++        /*.mem_buffer =*/ nullptr,
++        /*.no_alloc   =*/ true,
++    };
++    ggml_context_ptr ctx(ggml_init(params));
++    if (!ctx) {
++        return nullptr;
++    }
++
++    ggml_tensor * t = ggml_new_tensor_2d(ctx.get(), GGML_TYPE_I32, 1, expected_len);
++    ggml_set_name(t, "dflash2_vocab_lut");
++
++    ggml_backend_buffer_ptr buf(ggml_backend_alloc_ctx_tensors_from_buft(ctx.get(), buft));
++    if (!buf) {
++        LLAMA_LOG_WARN("[WS-20D] Failed to allocate device buffer for DFlash2 VocabTrim LUT; disabling VocabTrim LUT\n");
++        return nullptr;
++    }
++    ggml_backend_buffer_set_usage(buf.get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++    ggml_backend_tensor_set(t, h_lut->data(), 0, ggml_nbytes(t));
++
++    dflash2_luts.push_back(dflash2_lut_entry{ buft, path, expected_len, n_vocab_bound, std::move(ctx), std::move(buf), t });
++    return t;
++}
++
+ ggml_tensor * llama_model_dflash::graph_base::build_logits(ggml_tensor * cur) {
+     auto * output = get_lm_head(*this, model);
+     static const int64_t vocab_trim = []() -> int64_t {
+@@ -642,23 +677,19 @@ ggml_tensor * llama_model_dflash::graph_base::build_logits(ggml_tensor * cur) {
+     dflash2_vocab_lut = nullptr;
+     if (vocab_trim > 0 && vocab_trim < output->ne[1] && n_outputs == 0 && !model.d2t && model.dflash_selector_hidden) {
+         if (lut_path && lut_path[0] != '\0') {
+-            ggml_backend_dev_t dev = output->buffer ? ggml_backend_buft_get_device(ggml_backend_buffer_get_type(output->buffer)) : nullptr;
++            ggml_backend_buffer_type_t buft = output->buffer ? ggml_backend_buffer_get_type(output->buffer) : nullptr;
++            ggml_backend_dev_t dev = buft ? ggml_backend_buft_get_device(buft) : nullptr;
+             const bool is_rocm = dev && strncmp(ggml_backend_dev_name(dev), "ROCm", 4) == 0;
+             if (is_rocm && output->type == GGML_TYPE_Q6_K && cur->ne[1] >= 1 && cur->ne[1] <= 6 &&
+-                model.dflash_selector_next && model.dflash_selector_prev) {
++                model.dflash_selector_next && model.dflash_selector_prev && (!loras || loras->empty())) {
+                 const int64_t n_vocab_bound = std::min({
+                     output->ne[1],
+                     model.dflash_selector_next->ne[1],
+                     model.dflash_selector_prev->ne[1],
+                     (int64_t) model.vocab.n_tokens()
+                 });
+-                if (auto h_lut = load_dflash2_vocab_lut_validated(lut_path, vocab_trim, n_vocab_bound)) {
+-                    ggml_tensor * t_lut = ggml_new_tensor_2d(ctx0, GGML_TYPE_I32, 1, vocab_trim);
+-                    ggml_set_name(t_lut, "dflash2_vocab_lut");
+-                    ggml_set_input(t_lut);
+-                    auto inp_lut = std::make_unique<llm_graph_input_dflash2_vocab_lut>(h_lut);
+-                    inp_lut->t_lut = t_lut;
+-                    res->add_input(std::move(inp_lut));
++                const auto & dflash_model = static_cast<const llama_model_dflash &>(model);
++                if (ggml_tensor * t_lut = dflash_model.get_dflash2_vocab_lut(buft, lut_path, vocab_trim, n_vocab_bound)) {
+                     dflash2_vocab_lut = t_lut;
+ 
+                     output = ggml_view_2d(ctx0, output, output->ne[0], vocab_trim, output->nb[1], 0);
+@@ -671,6 +702,10 @@ ggml_tensor * llama_model_dflash::graph_base::build_logits(ggml_tensor * cur) {
+         }
+     }
+     cur = build_lora_mm(output, cur);
++    if (dflash2_vocab_lut != nullptr) {
++        GGML_ASSERT(cur->op == GGML_OP_MUL_MAT && cur->src[4] == nullptr);
++        cur->src[4] = dflash2_vocab_lut;
++    }
+ 
+     // a padded lm head (e.g. shared from the target): drop the rows past the vocabulary
+     if (!model.d2t && cur->ne[0] > (int64_t) model.vocab.n_tokens()) {
+diff --git a/src/models/models.h b/src/models/models.h
+index 6f330374e..bba908628 100644
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -7,6 +7,7 @@
+ // note: almost all graphs require at least sqrtf, so include cmath globally
+ #include <cmath>
+ #include <map>
++#include <mutex>
+ 
+ class llama_memory_hybrid_idx_context;
+ 
+@@ -1654,6 +1655,24 @@ struct llama_model_dflash : public llama_model_base {
+     variant_type  variant  = VARIANT_DFLASH;
+     backbone_type backbone = BACKBONE_BASE;
+ 
++    struct dflash2_lut_entry {
++        ggml_backend_buffer_type_t buft   = nullptr;
++        std::string                path;
++        int64_t                    len    = 0;
++        int64_t                    bound  = 0;
++        ggml_context_ptr           ctx;
++        ggml_backend_buffer_ptr    buf;
++        ggml_tensor *              tensor = nullptr;
++    };
++    mutable std::mutex                     dflash2_lut_mutex;
++    mutable std::vector<dflash2_lut_entry> dflash2_luts;
++
++    ggml_tensor * get_dflash2_vocab_lut(
++            ggml_backend_buffer_type_t buft,
++            const char * path,
++            int64_t expected_len,
++            int64_t n_vocab_bound) const;
++
+     void load_hparams_lilicorr(llama_model_loader & ml);
+     void load_hparams_dsv4(llama_model_loader & ml);
+     void load_hparams_mistral_large4(llama_model_loader & ml);
+-- 
+2.56.1
+
