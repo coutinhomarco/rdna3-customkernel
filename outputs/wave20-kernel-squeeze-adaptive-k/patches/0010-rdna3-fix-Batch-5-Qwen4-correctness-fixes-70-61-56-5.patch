@@ -1,0 +1,450 @@
+From a425be1d8b39d592c4b57c41044e702efb6a1e4a Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Tue, 8 Dec 2026 11:04:34 -0300
+Subject: [PATCH] fix(rdna3): Batch 5 Qwen4 correctness fixes (#70, #61, #56,
+ #57, #58, #59, #24)
+
+- #70: Repopulate prompt and track reset_gen across slots on ngram-mod resets
+- #61: Preserve FP32 key precision in lightning_indexer_kernel_tile for non-F16 keys
+- #56: Guard GDN cache-copy fusion against live state tail views and outputs
+- #57: Verify single-consumer exclusivity across QSA mask reshape/view chains
+- #58: Require explicit disjointness op_param on TOP_K_MASK compact fast path (set in Qwen4)
+- #59: Guard fused MoE router against ascending sort, non-prefix views, binding clamp max, and scale bias
+- #24: Tie-break equal finite logits by smallest token ID in CPU top-k partial sort
+---
+ common/speculative.cpp                  |  17 +++-
+ ggml/src/ggml-cuda/fusion.cu            | 120 ++++++++++++++++++++++--
+ ggml/src/ggml-cuda/lightning-indexer.cu |  62 +++++++-----
+ src/llama-sampler.cpp                   |   4 +-
+ src/models/qwen4exp.cpp                 |   5 +
+ 5 files changed, 172 insertions(+), 36 deletions(-)
+
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index 6a6498c75..444223a00 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -2623,6 +2623,7 @@ struct common_speculative_impl_ngram_mod : public common_speculative_impl {
+ 
+     // shared across all sequences
+     common_ngram_mod mod;
++    uint64_t reset_gen = 0;
+ 
+     // enable trace logging if LLAMA_TRACE is set
+     const bool verbose;
+@@ -2631,6 +2632,9 @@ struct common_speculative_impl_ngram_mod : public common_speculative_impl {
+         // the last position in the prompt that was added to the ngram container
+         size_t i_last = 0;
+ 
++        // table reset generation when this slot's cursor was synced
++        uint64_t gen = 0;
++
+         // length of the last drafted n-gram (number of tokens returned by draft)
+         size_t n_draft_last = 0;
+ 
+@@ -2679,6 +2683,7 @@ struct common_speculative_impl_ngram_mod : public common_speculative_impl {
+         }
+ 
+         sinfo.i_last = prompt.size() - n;
++        sinfo.gen    = reset_gen;
+ 
+         const double f = (double)mod.get_used() / (double)mod.size();
+         SPC_TRC("ngram_mod occupancy = %zu/%zu (%.2f)\n", mod.get_used(), mod.size(), f);
+@@ -2688,6 +2693,12 @@ struct common_speculative_impl_ngram_mod : public common_speculative_impl {
+             SPC_WRN("ngram_mod occupancy %.2f exceeds threshold (%.2f) - resetting\n", f, f_thold);
+ 
+             mod.reset();
++            ++reset_gen;
++            for (size_t i = 0; i < prompt.size() - n; ++i) {
++                mod.add(prompt.data() + i);
++            }
++            sinfo.i_last = prompt.size() - n;
++            sinfo.gen    = reset_gen;
+         }
+     }
+ 
+@@ -2707,13 +2718,15 @@ struct common_speculative_impl_ngram_mod : public common_speculative_impl {
+         }
+ 
+         const size_t n = mod.get_n();
++        const bool need_reindex = (sinfo.gen != reset_gen);
+ 
+-        if (sinfo.i_last > cur_len) {
++        if (need_reindex || sinfo.i_last > cur_len) {
+             sinfo.i_last = 0;
++            sinfo.gen    = reset_gen;
+         }
+ 
+         // add new ngrams in chunks
+-        if (sinfo.i_last + 32 < cur_len) {
++        if (need_reindex || sinfo.i_last + 32 < cur_len) {
+             for (size_t i = sinfo.i_last; i < cur_len - n; ++i) {
+                 mod.add(prompt.data() + i);
+             }
+diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
+index 162f2ac16..82f97401c 100644
+--- a/ggml/src/ggml-cuda/fusion.cu
++++ b/ggml/src/ggml-cuda/fusion.cu
+@@ -482,6 +482,53 @@ static int ggml_cuda_try_gdn_cache_fusion(
+         return 0;
+     }
+ 
++    // the kernel skips writing the state tail into gdn's own output buffer, so abort if
++    // any other node or graph output reads bytes from [tail_off, ...)
++    if ((src->flags & GGML_TENSOR_FLAG_OUTPUT) != 0) {
++        return 0;
++    }
++    auto overlaps_gdn_tail = [&](const ggml_tensor * t) -> bool {
++        size_t off = 0;
++        const ggml_tensor * cur = t;
++        while (cur->view_src != nullptr) {
++            off += cur->view_offs;
++            cur = cur->view_src;
++        }
++        if (cur != gdn) {
++            return false;
++        }
++        if (t == gdn) {
++            return true;
++        }
++        size_t span = 0;
++        if (ggml_is_contiguous(t)) {
++            span = ggml_nbytes(t);
++        } else {
++            span = (size_t) (t->ne[0] - 1) * t->nb[0]
++                 + (size_t) (t->ne[1] - 1) * t->nb[1]
++                 + (size_t) (t->ne[2] - 1) * t->nb[2]
++                 + (size_t) (t->ne[3] - 1) * t->nb[3]
++                 + ggml_element_size(t);
++        }
++        return (off + span) > tail_off;
++    };
++    for (int k = node_idx + 1; k < cgraph->n_nodes; ++k) {
++        const ggml_tensor * kn = cgraph->nodes[k];
++        if (kn == cpy) {
++            continue;
++        }
++        if ((kn->flags & GGML_TENSOR_FLAG_OUTPUT) != 0 && overlaps_gdn_tail(kn)) {
++            return 0;
++        }
++        if (!ggml_cuda_is_view_or_noop(kn)) {
++            for (int s = 0; s < GGML_MAX_SRC; ++s) {
++                if (kn->src[s] && overlaps_gdn_tail(kn->src[s])) {
++                    return 0;
++                }
++            }
++        }
++    }
++
+     fused_state_cpy.data        = (float *) dst->data; // rollback group 0 (newest)
+     fused_state_cpy.slot_stride = K > 1 ? (int64_t) (dst->nb[2] / sizeof(float)) : 0;
+ 
+@@ -666,8 +713,9 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+     args.n_groups        = 0;
+     args.n_group_used    = 0;
+ 
+-    const int      n_nodes = cgraph->n_nodes;
+-    ggml_tensor ** nodes   = cgraph->nodes;
++    const int      n_nodes       = cgraph->n_nodes;
++    ggml_tensor ** nodes         = cgraph->nodes;
++    int64_t        n_expert_used = 0;
+ 
+     if (nodes[node_idx]->op == GGML_OP_SOFT_MAX) {
+         args.softmax = true;
+@@ -688,6 +736,9 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+     }
+ 
+     if (nodes[node_idx]->op == GGML_OP_ARGSORT) {
++        if (ggml_get_op_params_i32(nodes[node_idx], 0) != GGML_SORT_ORDER_DESC) {
++            return false;
++        }
+         args.delayed_softmax = true;
+     }
+ 
+@@ -719,18 +770,29 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+             selection = nodes[node_idx - 1];
+         }
+ 
+-        // RESHAPE/ADD/group mask -> ARGSORT
+-        if (node_idx >= n_nodes || nodes[node_idx]->op != GGML_OP_ARGSORT || nodes[node_idx]->src[0] != selection) {
++        // RESHAPE/ADD/group mask -> ARGSORT (descending order)
++        if (node_idx >= n_nodes || nodes[node_idx]->op != GGML_OP_ARGSORT || nodes[node_idx]->src[0] != selection ||
++                ggml_get_op_params_i32(nodes[node_idx], 0) != GGML_SORT_ORDER_DESC) {
+             return false;
+         }
+ 
+         node_idx++;
+ 
+-        // ARGSORT-> VIEW
++        // ARGSORT -> prefix VIEW (offset 0, contiguous row of top-k experts)
+         if (node_idx >= n_nodes || nodes[node_idx]->op != GGML_OP_VIEW ||
+                 nodes[node_idx]->src[0] != nodes[node_idx - 1]) {
+             return false;
+         }
++        {
++            const ggml_tensor * argsort_n = nodes[node_idx - 1];
++            const ggml_tensor * view_n    = nodes[node_idx];
++            if (view_n->view_offs != 0 || view_n->nb[0] != sizeof(int32_t) ||
++                    view_n->nb[1] != argsort_n->nb[1] || view_n->ne[1] != argsort_n->ne[1] ||
++                    view_n->ne[2] != 1 || view_n->ne[3] != 1) {
++                return false;
++            }
++            n_expert_used = view_n->ne[0];
++        }
+ 
+         // kept groups must hold all used experts
+         if (args.n_groups > 0 && nodes[node_idx]->ne[0] > args.n_group_used * (probs_reshaped->ne[1] / args.n_groups)) {
+@@ -753,11 +815,21 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+         }
+         ggml_tensor * probs_reshaped = nodes[node_idx - 2];
+ 
+-        // VIEW->ARGSORT
++        // VIEW -> ARGSORT (prefix VIEW: offset 0, contiguous row of top-k experts)
+         if (node_idx >= n_nodes || nodes[node_idx]->op != GGML_OP_VIEW ||
+             nodes[node_idx]->src[0] != nodes[node_idx - 1]) {
+             return false;
+         }
++        {
++            const ggml_tensor * argsort_n = nodes[node_idx - 1];
++            const ggml_tensor * view_n    = nodes[node_idx];
++            if (view_n->view_offs != 0 || view_n->nb[0] != sizeof(int32_t) ||
++                    view_n->nb[1] != argsort_n->nb[1] || view_n->ne[1] != argsort_n->ne[1] ||
++                    view_n->ne[2] != 1 || view_n->ne[3] != 1) {
++                return false;
++            }
++            n_expert_used = view_n->ne[0];
++        }
+         node_idx++;
+ 
+         // GET_ROWS
+@@ -796,7 +868,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+             }
+         }
+ 
+-        // the sum is clamped from below, or a SCALE with scale 1 adds a bias (DeepSeek-V4.1, Inkling 2)
++        // the sum is clamped from below with a nonbinding ceiling, or a SCALE with scale 1 adds a bias (DeepSeek-V4.1, Inkling 2)
+         const ggml_tensor * denom = node_idx < n_nodes ? nodes[node_idx] : nullptr;
+         const bool is_clamp = denom && denom->op == GGML_OP_CLAMP;
+         const bool is_bias  = denom && denom->op == GGML_OP_SCALE && ggml_get_op_params_f32(denom, 0) == 1.0f;
+@@ -804,18 +876,30 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+             args.norm = false;
+             return true;
+         }
++        if (is_clamp) {
++            const float clamp_min = ggml_get_op_params_f32(denom, 0);
++            const float clamp_max = ggml_get_op_params_f32(denom, 1);
++            const bool clamp_max_ok = (clamp_min <= clamp_max) && (
++                (args.softmax || args.delayed_softmax) ? (clamp_max >= 1.0f) :
++                args.sigmoid ? (clamp_max >= (float) n_expert_used) :
++                (std::isinf(clamp_max) && clamp_max > 0.0f));
++            if (!clamp_max_ok) {
++                args.norm = false;
++                return true;
++            }
++        }
+         args.norm_bias = is_bias;
+         node_idx++;
+ 
+         // DIV <- CLAMP|SCALE, RESHAPE
+-        if (nodes[node_idx]->op != GGML_OP_DIV || nodes[node_idx]->src[1] != nodes[node_idx - 1] ||
++        if (node_idx >= n_nodes || nodes[node_idx]->op != GGML_OP_DIV || nodes[node_idx]->src[1] != nodes[node_idx - 1] ||
+             nodes[node_idx]->src[0] != nodes[node_idx - 3]) {
+             args.norm = false;
+             return true;
+         }
+         node_idx++;
+ 
+-        if (nodes[node_idx]->op != GGML_OP_RESHAPE || nodes[node_idx]->src[0] != nodes[node_idx - 1]) {
++        if (node_idx >= n_nodes || nodes[node_idx]->op != GGML_OP_RESHAPE || nodes[node_idx]->src[0] != nodes[node_idx - 1]) {
+             args.norm = false;
+             return true;
+         }
+@@ -823,7 +907,9 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+         node_idx++;
+     }
+ 
+-    if (nodes[node_idx]->op == GGML_OP_SCALE && nodes[node_idx]->src[0] == nodes[node_idx - 1]) {
++    if (node_idx < n_nodes && nodes[node_idx]->op == GGML_OP_SCALE &&
++            nodes[node_idx]->src[0] == nodes[node_idx - 1] &&
++            ggml_get_op_params_f32(nodes[node_idx], 1) == 0.0f) {
+         args.scale = true;
+     }
+ 
+@@ -5518,7 +5604,9 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+                         const char * s = std::getenv("GGML_RDNA3_SPARSE_FA_GQA8");
+                         return !s || s[0] != '0';
+                     }();
++                    const bool disjoint_ok = (!tkm_n->src[3] && !tkm_n->src[4]) || ggml_get_op_params_i32(tkm_n, 0) == 1;
+                     if (en_sparse_topk && en_sparse_fa && use_const_m && const_m_val == 0.0f &&
++                        disjoint_ok &&
+                         cuda_ctx->rdna3_qsa_sparse.base != nullptr &&
+                         ggml_node_get_use_count(cgraph, j2) == 1 &&
+                         (tkm_n->flags & GGML_TENSOR_FLAG_OUTPUT) == 0 &&
+@@ -5540,6 +5628,18 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+                                         chain_ok = false;
+                                         break;
+                                     }
++                                    int uses = 0;
++                                    for (int u = j2 + 1; u < cgraph->n_nodes; ++u) {
++                                        for (int s = 0; s < GGML_MAX_SRC; ++s) {
++                                            if (cgraph->nodes[u]->src[s] == m) {
++                                                ++uses;
++                                            }
++                                        }
++                                    }
++                                    if (uses != 1) {
++                                        chain_ok = false;
++                                        break;
++                                    }
+                                     m = m->src[0];
+                                 }
+                                 if (chain_ok && m == tkm_n) {
+diff --git a/ggml/src/ggml-cuda/lightning-indexer.cu b/ggml/src/ggml-cuda/lightning-indexer.cu
+index ebbcbfacd..481628d70 100644
+--- a/ggml/src/ggml-cuda/lightning-indexer.cu
++++ b/ggml/src/ggml-cuda/lightning-indexer.cu
+@@ -3,6 +3,7 @@
+ #include "fattn-common.cuh"
+ #include "convert.cuh"
+ #include "mma.cuh"
++#include <type_traits>
+ 
+ // tokens scored per block by the tile kernel
+ #define LIGHTNING_INDEXER_TILE_TOKENS 8
+@@ -604,7 +605,8 @@ static __global__ void lightning_indexer_kernel_tile(
+     const int i_stream    = blockIdx.z;
+ 
+     // the row padding keeps the keys of consecutive threads in distinct banks
+-    __shared__ half2 k_shared[K_VECS_PER_BLOCK][N_EMBD_H2 + 1];
++    using k_shared_t = std::conditional_t<TYPE_K == GGML_TYPE_F16, half2, float2>;
++    __shared__ k_shared_t k_shared[K_VECS_PER_BLOCK][N_EMBD_H2 + 1];
+     __shared__ float2 q_shared[HEADS_PER_PASS][TOKENS_PER_BLOCK][N_EMBD_H2];
+     __shared__ float w_shared[N_HEAD][TOKENS_PER_BLOCK];
+ 
+@@ -615,8 +617,8 @@ static __global__ void lightning_indexer_kernel_tile(
+         const int r  = i / (N_EMBD / 4);
+         const int c4 = i % (N_EMBD / 4);
+ 
+-        half2 lo = make_half2(0.0f, 0.0f);
+-        half2 hi = lo;
++        k_shared_t lo{};
++        k_shared_t hi{};
+         if (start_kv + r < n_kv) {
+             const char * k_row = K + (start_kv + r)*nbk2 + i_stream*nbk3;
+             if constexpr (TYPE_K == GGML_TYPE_F16) {
+@@ -630,8 +632,8 @@ static __global__ void lightning_indexer_kernel_tile(
+                     constexpr dequantize_V_t dequantize_k = get_dequantize_V<TYPE_K, float, 4>();
+                     dequantize_k(k_row, &v, c4 * 4);
+                 }
+-                lo = make_half2(v.x, v.y);
+-                hi = make_half2(v.z, v.w);
++                lo = make_float2(v.x, v.y);
++                hi = make_float2(v.z, v.w);
+             }
+         }
+ 
+@@ -686,7 +688,11 @@ static __global__ void lightning_indexer_kernel_tile(
+             float2 k_val[KEYS_PER_THREAD];
+ #pragma unroll
+             for (int j = 0; j < KEYS_PER_THREAD; ++j) {
+-                k_val[j] = __half22float2(k_shared[kl + j*KEY_LANES][c]);
++                if constexpr (TYPE_K == GGML_TYPE_F16) {
++                    k_val[j] = __half22float2(k_shared[kl + j*KEY_LANES][c]);
++                } else {
++                    k_val[j] = k_shared[kl + j*KEY_LANES][c];
++                }
+             }
+ #pragma unroll
+             for (int h = 0; h < HEADS_PER_PASS; ++h) {
+@@ -909,23 +915,35 @@ void ggml_cuda_lightning_indexer(ggml_backend_cuda_context & ctx, ggml_tensor *
+                !(m->type == GGML_TYPE_I32 && m->ne[0] == 2)) {
+         GGML_ASSERT(m->type == GGML_TYPE_F16);
+         // too few heads for a wmma tile, the tile kernel shares the keys across the tokens
+-        constexpr int WARPS_PER_BLOCK = 8;
+-        constexpr int K_VECS_PER_BLOCK = 64;
++        if (k->type == GGML_TYPE_F16) {
++            constexpr int WARPS_PER_BLOCK = 8;
++            constexpr int K_VECS_PER_BLOCK = 64;
+ 
+-        dim3 block(32, WARPS_PER_BLOCK);
+-        int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);
+-        int num_batch_blocks = (n_batch + LIGHTNING_INDEXER_TILE_TOKENS - 1) / LIGHTNING_INDEXER_TILE_TOKENS;
+-        dim3 grid(num_kv_blocks, num_batch_blocks, n_stream);
+-
+-        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F16)
+-        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q4_0)
+-        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q4_1)
+-        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q5_0)
+-        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q5_1)
+-        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q8_0)
+-        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_BF16)
+-        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F32)
+-        GGML_ABORT("fatal error");
++            dim3 block(32, WARPS_PER_BLOCK);
++            int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);
++            int num_batch_blocks = (n_batch + LIGHTNING_INDEXER_TILE_TOKENS - 1) / LIGHTNING_INDEXER_TILE_TOKENS;
++            dim3 grid(num_kv_blocks, num_batch_blocks, n_stream);
++
++            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F16)
++            GGML_ABORT("fatal error");
++        } else {
++            constexpr int WARPS_PER_BLOCK = 8;
++            constexpr int K_VECS_PER_BLOCK = 32;
++
++            dim3 block(32, WARPS_PER_BLOCK);
++            int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);
++            int num_batch_blocks = (n_batch + LIGHTNING_INDEXER_TILE_TOKENS - 1) / LIGHTNING_INDEXER_TILE_TOKENS;
++            dim3 grid(num_kv_blocks, num_batch_blocks, n_stream);
++
++            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q4_0)
++            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q4_1)
++            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q5_0)
++            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q5_1)
++            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q8_0)
++            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_BF16)
++            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F32)
++            GGML_ABORT("fatal error");
++        }
+     } else if (n_embd == 128 && n_head == 4) {
+ #ifdef GGML_USE_HIP
+         static const bool use_qsa_rows = []() {
+diff --git a/src/llama-sampler.cpp b/src/llama-sampler.cpp
+index d8cd441a5..be674bd75 100644
+--- a/src/llama-sampler.cpp
++++ b/src/llama-sampler.cpp
+@@ -135,7 +135,7 @@ struct ring_buffer {
+ // writes result in res, does not mutate cur
+ static void llama_token_data_array_partial_sort(const llama_token_data_array & cur, int npartial, std::vector<llama_token_data> & res) {
+     static const auto comp = [](const llama_token_data & a, const llama_token_data & b) {
+-        return a.logit > b.logit;
++        return a.logit != b.logit ? a.logit > b.logit : a.id < b.id;
+     };
+ 
+     constexpr int   nbuckets     = 128;
+@@ -193,7 +193,7 @@ static void llama_token_data_array_partial_sort(const llama_token_data_array & c
+ // reduces the size of cur_p to npartial, keeping only the top npartial elements
+ static void llama_token_data_array_partial_sort_inplace(llama_token_data_array * cur_p, int npartial) {
+     static const auto comp = [](const llama_token_data & a, const llama_token_data & b) {
+-        return a.logit > b.logit;
++        return a.logit != b.logit ? a.logit > b.logit : a.id < b.id;
+     };
+ 
+     if (npartial <= 128) {
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 42f25bcaf..3e7cdaaf3 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -920,6 +920,11 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+ 
+         ggml_tensor * keep = ggml_fill(ctx0, ggml_new_tensor_1d(ctx0, type_mask, inp_kpool->n_kv), 0.0f);
+         ggml_tensor * sel  = ggml_top_k_mask(ctx0, keep, top_k, score, inp_kpool->pool_idxs, inp_kpool->tail_idxs); // [n_kv, n_tokens]
++        // llama_memory_hybrid_idx guarantees pairwise disjoint live pool & tail cells
++        {
++            const int32_t disjoint = 1;
++            memcpy(sel->op_params, &disjoint, sizeof(disjoint));
++        }
+         res->add_fused_node({LLM_FUSED_OP_TOP_K_MASK, sel, il});
+         cb(sel, "indexer_sel", il);
+ 
+-- 
+2.56.1
+
