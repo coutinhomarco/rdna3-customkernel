@@ -3,7 +3,7 @@
 **Hardware:** AMD Radeon RX 7900 XT (20 GiB GDDR6, 84 CUs / 42 WGPs, 80 MiB IC, Wave32, `756.9 GB/s` practical roof, ROCm/HIP 7.x)  
 **Target Model:** `Qwen4-35B-A3B-UD-IQ3_S` (30 GDN + 10 QSA MoE, `K=q5_0 / V=q4_0`)  
 **Draft Models:** `Qwen4-35B-A3B-DFlash2-Q6_K-v3` & `Qwen4-35B-A3B-DFlash2-Q6_K-v4` (`309.46 MiB`, `causal=true`, `SWA=2048`, `VocabTrim=98304`)  
-**`llama.cpp` Branch:** `rdna3-opt` (`1bbcc9b5b` WS-20A → `32b8d7a50` WS-20B → `1c3110255` WS-20C → `df38d9810` WS-20D → `c29934278` correctness fixes → `fa4889e19` P0 fixes → `b5d4266fe` P1 fixes → `99fcfbd87` P0 fixes (Batch 3) → `62bd2db97` P0 fixes (Batch 4) → `a425be1d8` Qwen4 correctness fixes (Batch 5) → `df6d3f405` P0 fixes (Batch 6) → `83cb7b886` Qwen4 bug fixes (Batch 7))
+**`llama.cpp` Branch:** `rdna3-opt` (`1bbcc9b5b` WS-20A → `32b8d7a50` WS-20B → `1c3110255` WS-20C → `df38d9810` WS-20D → `c29934278` correctness fixes → `fa4889e19` P0 fixes → `b5d4266fe` P1 fixes → `99fcfbd87` P0 fixes (Batch 3) → `62bd2db97` P0 fixes (Batch 4) → `a425be1d8` Qwen4 correctness fixes (Batch 5) → `df6d3f405` P0 fixes (Batch 6) → `83cb7b886` Qwen4 bug fixes (Batch 7) → `6a80508bb` runtime speedups (Batch 8))
 
 ---
 

@@ -1,0 +1,1652 @@
+From 6a80508bbea5e679b9e87fbd926e815d100d92c4 Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Tue, 8 Dec 2026 15:26:18 -0300
+Subject: [PATCH] Optimize Qwen4 & DFlash2 runtime sync, cloning, borrowing,
+ QSA, and selector readback (#47, #25, #29, #38, #39, #46, #48)
+
+---
+ common/sampling.cpp             |   4 +-
+ common/speculative.cpp          |  30 ++-
+ ggml/src/ggml-cuda/fusion.cu    | 377 +++++++++++++++++++++-----------
+ ggml/src/ggml-cuda/rope.cu      | 269 +++++++++++++++++++++++
+ ggml/src/ggml-cuda/rope.cuh     |  12 +
+ include/llama.h                 |   4 +
+ src/llama-context.cpp           | 101 ++++++++-
+ src/llama-context.h             |   8 +
+ src/llama-cparams.h             |   1 +
+ src/llama-graph.cpp             |   4 +
+ src/llama-graph.h               |   4 +
+ src/llama-memory-hybrid-idx.cpp |  59 +++--
+ src/llama-memory-hybrid-idx.h   |  11 +
+ src/models/dflash2.cpp          |  33 ++-
+ src/models/qwen4exp.cpp         |  71 ++++--
+ tools/server/server-common.h    |   4 +-
+ tools/server/server-context.cpp |  18 +-
+ 17 files changed, 827 insertions(+), 183 deletions(-)
+
+diff --git a/common/sampling.cpp b/common/sampling.cpp
+index e7c23e383..29e3463be 100644
+--- a/common/sampling.cpp
++++ b/common/sampling.cpp
+@@ -566,8 +566,8 @@ struct common_sampler * common_sampler_clone(common_sampler * gsmpl) {
+         /* .rbudget = */ llama_sampler_clone(gsmpl->rbudget),
+         /* .chain   = */ llama_sampler_clone(gsmpl->chain),
+         /* .prev    = */ gsmpl->prev,
+-        /* .cur     = */ gsmpl->cur,
+-        /* .cur_p          = */ gsmpl->cur_p,
++        /* .cur     = */ {},
++        /* .cur_p          = */ {},
+         /* .rng            = */ gsmpl->rng,
+         /* .is_pure_greedy = */ gsmpl->is_pure_greedy,
+         /* .greedy_tail    = */ gsmpl->greedy_tail,
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index 444223a00..1e617cb90 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -1029,6 +1029,7 @@ protected:
+         bool    backend_sampling; // the block logits can be sampled on the backend
+         bool    dev_features;     // the target features can come from the target's device buffer
+         bool    nextn_masked;     // h_nextn is only read at the output rows
++        bool    nextn_enable = true; // enable h_nextn extraction
+     };
+ 
+     common_speculative_impl_draft_dflash(const common_params_speculative & params, uint32_t n_seq,
+@@ -1136,7 +1137,7 @@ protected:
+             LOG_INF("%s: DFlash target features via %s\n", __func__, use_dev_features ? "device buffer" : "host copies");
+         }
+ 
+-        llama_set_embeddings_nextn(ctx_dft, true, opt.nextn_masked);
++        llama_set_embeddings_nextn(ctx_dft, opt.nextn_enable, opt.nextn_masked);
+         llama_set_causal_attn(ctx_dft, causal_attn); // DFlash needs non-causal attention unless the model says otherwise
+     }
+ 
+@@ -1630,6 +1631,7 @@ public:
+ // DFlash2: walks the lattice of the selector over the top-k candidates of the block
+ struct common_speculative_impl_draft_dflash2 final : public common_speculative_impl_draft_dflash {
+     int32_t selector_top_k = 0;
++    bool use_compact_selector = true;
+ 
+     // probabilistic drafting: one generator per sequence and the seed it was last seeded with (-1: reseed)
+     std::vector<std::mt19937> dflash2_rng;
+@@ -1642,13 +1644,21 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         dflash2_rng.resize(n_seq);
+         dflash2_seed.assign(n_seq, -1);
+ 
+-        // DFlash2 reads its selector lattice from h_nextn and never consumes raw logits
++        static const bool en_compact_sel = []() {
++            const char * s = std::getenv("GGML_RDNA3_DFLASH2_COMPACT_SELECTOR");
++            return !s || s[0] != '0';
++        }();
++        use_compact_selector = en_compact_sel;
++
++        // DFlash2 reads its compact selector output (or legacy h_nextn when disabled) and never consumes raw logits
+         init({
+             /* .n_draft_max      = */ block_size - 1,
+             /* .backend_sampling = */ false,
+             /* .dev_features     = */ true,
+             /* .nextn_masked     = */ false,
++            /* .nextn_enable     = */ !use_compact_selector,
+         });
++        llama_set_dflash2_compact_selector(this->params.ctx_dft, use_compact_selector);
+     }
+ 
+     void begin(llama_seq_id seq_id, const llama_tokens & prompt) override {
+@@ -1700,6 +1710,12 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+             return;
+         }
+ 
++        const float * lattice = nullptr;
++        if (!use_compact_selector) {
++            lattice = llama_get_embeddings_nextn(ctx_dft);
++            GGML_ASSERT(lattice && "DFlash2 selector produced no lattice");
++        }
++
+         for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
+             if (i_block_beg[seq_id] < 0) {
+                 continue;
+@@ -1711,9 +1727,6 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+ 
+             auto & result = *dp.result;
+ 
+-            const float * lattice = llama_get_embeddings_nextn(ctx_dft);
+-            GGML_ASSERT(lattice && "DFlash2 selector produced no lattice");
+-
+             // DFlash2 can instead sample each step and hand q to the verifier for rejection sampling
+             const bool sample = params.probabilistic && dp.result_q;
+ 
+@@ -1758,7 +1771,12 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+ 
+             int32_t predecessor = 0;
+             for (int32_t i = 1; i < n_block_tokens; ++i) {
+-                const float * row = lattice + (size_t) (beg + i) * n_embd_dec;
++                int32_t n_pred = selector_top_k;
++                const float * row = use_compact_selector
++                    ? llama_get_dflash2_selector_ith(ctx_dft, beg + i, &n_pred)
++                    : (lattice + (size_t) (beg + i) * n_embd_dec);
++                GGML_ASSERT(row && "DFlash2 selector produced no row");
++                GGML_ASSERT(predecessor >= 0 && predecessor < n_pred);
+                 const int32_t top_k = selector_top_k;
+                 const float * scores = row + top_k + (size_t) predecessor * top_k;
+ 
+diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
+index 82f97401c..3a261d226 100644
+--- a/ggml/src/ggml-cuda/fusion.cu
++++ b/ggml/src/ggml-cuda/fusion.cu
+@@ -1494,6 +1494,29 @@ static bool ggml_cuda_tensors_overlap(const ggml_tensor * a, const ggml_tensor *
+     return a0 < b1 && b0 < a1;
+ }
+ 
++static bool rdna3_tensors_column_disjoint(const ggml_tensor * a, const ggml_tensor * b) {
++    if (!ggml_cuda_tensors_overlap(a, b)) {
++        return true;
++    }
++    if (a->nb[1] == 0 || a->nb[1] != b->nb[1] || a->type != b->type) {
++        return false;
++    }
++    const char * a0 = (const char *) a->data;
++    const char * b0 = (const char *) b->data;
++    const size_t a_row = ggml_row_size(a->type, a->ne[0]);
++    const size_t b_row = ggml_row_size(b->type, b->ne[0]);
++    const ptrdiff_t diff = b0 - a0;
++    const ptrdiff_t stride = (ptrdiff_t) a->nb[1];
++    // Both views share the same row stride and are strictly within a single row's disjoint columns
++    if (diff >= (ptrdiff_t) a_row && diff + (ptrdiff_t) b_row <= stride) {
++        return true;
++    }
++    if (-diff >= (ptrdiff_t) b_row && -diff + (ptrdiff_t) a_row <= stride) {
++        return true;
++    }
++    return false;
++}
++
+ // a dimension of src broadcasts to dst if it is 1 or equal
+ static bool ggml_cuda_can_bcast_to(const ggml_tensor * src, const ggml_tensor * dst, int first_dim) {
+     for (int d = first_dim; d < GGML_MAX_DIMS; ++d) {
+@@ -3728,6 +3751,11 @@ static __device__ __forceinline__ void rdna3_dequant_q6k_lane64(
+ 
+ // Phase 4A: Fused DFlash2 post-TopK selector lattice packer (replaces ~32 tail kernels with 1)
+ 
++static bool rdna3_is_dflash2_lattice_name(const char * name) {
++    return name && (strcmp(name, "dflash2_lattice") == 0 || strcmp(name, "dflash2_lattice_compact") == 0);
++}
++
++template <bool compact = false>
+ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+         const int32_t    * __restrict__ candidates,   // [16, n_scored]
+         const float      * __restrict__ logits,       // [vocab, n_scored], stride vocab_stride
+@@ -3736,25 +3764,29 @@ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+         const block_q6_K * __restrict__ next_w,       // [vocab] (1 block_q6_K per 256-dim row)
+         const block_q6_K * __restrict__ prev_w,       // [vocab] (1 block_q6_K per 256-dim row)
+         const int32_t    * __restrict__ vocab_lut,    // optional [vocab_trim] -> target vocab id
+-        float            * __restrict__ out,          // [n_embd, block_size]
++        float            * __restrict__ out,          // [n_embd, block_size] or compact [32 + 272*(K-1)]
+         const int64_t vocab_stride,
+         const int64_t gate_stride,
+         const int32_t n_embd,
+         const int32_t pos_offset) {
+     const int j   = blockIdx.x; // 0..15 (successor candidate)
+-    const int p   = blockIdx.y; // 0..block_size-1
++    const int p   = compact ? (int) blockIdx.y + 1 : (int) blockIdx.y; // 1..K or 0..block_size-1
+     const int tid = threadIdx.x; // 0..63
+     const int lane = tid & 31;
+     const int wave = tid >> 5;
+ 
+-    float * row_out = out + (int64_t) p * n_embd;
++    float * row_out = compact
++        ? (p == 1 ? out : out + 32 + (int64_t) (p - 2) * 272)
++        : (out + (int64_t) p * n_embd);
+ 
+-    if (p == 0) {
+-        // Anchor row: all zeros (16 blocks * 64 threads = 1024 threads)
+-        for (int idx = j * 64 + tid; idx < n_embd; idx += 1024) {
+-            row_out[idx] = 0.0f;
++    if constexpr (!compact) {
++        if (p == 0) {
++            // Anchor row: all zeros (16 blocks * 64 threads = 1024 threads)
++            for (int idx = j * 64 + tid; idx < n_embd; idx += 1024) {
++                row_out[idx] = 0.0f;
++            }
++            return;
+         }
+-        return;
+     }
+ 
+     const int scored_idx = p - pos_offset;
+@@ -3787,8 +3819,14 @@ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+         }
+         __syncthreads();
+         const float score = (s_wave[0] + s_wave[1]) + unary;
+-        if (tid < 16) {
+-            row_out[16 + tid * 16 + j] = score;
++        if constexpr (compact) {
++            if (tid == 0) {
++                row_out[16 + j] = score;
++            }
++        } else {
++            if (tid < 16) {
++                row_out[16 + tid * 16 + j] = score;
++            }
+         }
+     } else {
+         const int prev_scored = (p - 1) - pos_offset;
+@@ -3813,8 +3851,10 @@ static __global__ __launch_bounds__(64) void rdna3_dflash2_post_topk_pack_q6k(
+     if (tid == 0) {
+         row_out[j] = (float) succ_id;
+     }
+-    for (int idx = 272 + j * 64 + tid; idx < n_embd; idx += 1024) {
+-        row_out[idx] = 0.0f;
++    if constexpr (!compact) {
++        for (int idx = 272 + j * 64 + tid; idx < n_embd; idx += 1024) {
++            row_out[idx] = 0.0f;
++        }
+     }
+ }
+ 
+@@ -3879,7 +3919,7 @@ static int ggml_cuda_try_fuse_dflash2_selector_tail(ggml_backend_cuda_context *
+         return s && s[0] != '0';
+     }();
+     const int last = cgraph->n_nodes - 1;
+-    if (!en || last <= i + 4 || strcmp(cgraph->nodes[last]->name, "dflash2_lattice") != 0) {
++    if (!en || last <= i + 4 || !rdna3_is_dflash2_lattice_name(cgraph->nodes[last]->name)) {
+         return 0;
+     }
+     const int cc = ggml_cuda_info().devices[ggml_cuda_get_device()].cc;
+@@ -3893,13 +3933,17 @@ static int ggml_cuda_try_fuse_dflash2_selector_tail(ggml_backend_cuda_context *
+         return 0;
+     }
+     ggml_tensor * lattice = cgraph->nodes[last];
+-    const int64_t top_k      = cand_n->ne[0];
+-    const int64_t n_scored   = cand_n->ne[1];
+-    const int64_t n_embd     = lattice->ne[0];
+-    const int64_t block_size = lattice->ne[1];
++    const bool is_compact  = strcmp(lattice->name, "dflash2_lattice_compact") == 0;
++    const int64_t top_k    = cand_n->ne[0];
++    const int64_t n_scored = cand_n->ne[1];
++    const int64_t n_embd   = lattice->ne[0];
++    const int64_t block_size = is_compact
++        ? ((lattice->ne[0] >= 32 && (lattice->ne[0] - 32) % 272 == 0) ? (2 + (lattice->ne[0] - 32) / 272) : -1)
++        : lattice->ne[1];
+     const int64_t pos_offset = block_size - n_scored;
+     if (top_k != 16 || gate_n->ne[0] != 256 || gate_n->ne[1] != n_scored ||
+-        n_embd < 272 || block_size < 2 || block_size > 16 ||
++        (!is_compact && n_embd < 272) || (is_compact && lattice->ne[1] != 1) ||
++        block_size < 2 || block_size > 16 ||
+         (pos_offset != 0 && pos_offset != 1) ||
+         lattice->ne[2] != 1 || lattice->ne[3] != 1 ||
+         cand_n->type != GGML_TYPE_I32 || logits_n->type != GGML_TYPE_F32 ||
+@@ -3950,19 +3994,35 @@ static int ggml_cuda_try_fuse_dflash2_selector_tail(ggml_backend_cuda_context *
+     }
+ 
+     const int32_t * vocab_lut = vocab_lut_t ? static_cast<const int32_t *>(vocab_lut_t->data) : nullptr;
+-    rdna3_dflash2_post_topk_pack_q6k<<<dim3(16, (uint32_t) block_size), 64, 0, cuda_ctx->stream()>>>(
+-        static_cast<const int32_t *>(cand_n->data),
+-        static_cast<const float *>(logits_n->data),
+-        static_cast<const float *>(gate_n->data),
+-        static_cast<const int32_t *>(anchor_src->data),
+-        static_cast<const block_q6_K *>(next_w->data),
+-        static_cast<const block_q6_K *>(prev_w->data),
+-        vocab_lut,
+-        static_cast<float *>(lattice->data),
+-        logits_n->nb[1] / sizeof(float),
+-        gate_n->nb[1] / sizeof(float),
+-        (int32_t) n_embd,
+-        (int32_t) pos_offset);
++    if (is_compact) {
++        rdna3_dflash2_post_topk_pack_q6k<true><<<dim3(16, (uint32_t) (block_size - 1)), 64, 0, cuda_ctx->stream()>>>(
++            static_cast<const int32_t *>(cand_n->data),
++            static_cast<const float *>(logits_n->data),
++            static_cast<const float *>(gate_n->data),
++            static_cast<const int32_t *>(anchor_src->data),
++            static_cast<const block_q6_K *>(next_w->data),
++            static_cast<const block_q6_K *>(prev_w->data),
++            vocab_lut,
++            static_cast<float *>(lattice->data),
++            logits_n->nb[1] / sizeof(float),
++            gate_n->nb[1] / sizeof(float),
++            (int32_t) n_embd,
++            (int32_t) pos_offset);
++    } else {
++        rdna3_dflash2_post_topk_pack_q6k<false><<<dim3(16, (uint32_t) block_size), 64, 0, cuda_ctx->stream()>>>(
++            static_cast<const int32_t *>(cand_n->data),
++            static_cast<const float *>(logits_n->data),
++            static_cast<const float *>(gate_n->data),
++            static_cast<const int32_t *>(anchor_src->data),
++            static_cast<const block_q6_K *>(next_w->data),
++            static_cast<const block_q6_K *>(prev_w->data),
++            vocab_lut,
++            static_cast<float *>(lattice->data),
++            logits_n->nb[1] / sizeof(float),
++            gate_n->nb[1] / sizeof(float),
++            (int32_t) n_embd,
++            (int32_t) pos_offset);
++    }
+     rdna3_fusion_hit("4A_dflash2_post_topk_pack");
+     return last - i;
+ }
+@@ -4422,7 +4482,7 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+             return n;
+         }
+     }
+-    if (cgraph->n_nodes > i + 4 && strcmp(cgraph->nodes[cgraph->n_nodes - 1]->name, "dflash2_lattice") == 0) {
++    if (cgraph->n_nodes > i + 4 && rdna3_is_dflash2_lattice_name(cgraph->nodes[cgraph->n_nodes - 1]->name)) {
+         if (int n = ggml_cuda_try_fuse_dflash2_selector_tail(cuda_ctx, cgraph, i)) {
+             return n;
+         }
+@@ -5451,105 +5511,154 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+                 return -1;
+             }
+ 
+-            // 4E-1b: CONT(slice0) + (kpool-1)*[VIEW+ADD] + SCALE + RMS_NORM [+ MUL] + RESHAPE + ROPE + RESHAPE + [VIEW] + SET_ROWS (-70 launches/step)
+-            if (node->op == GGML_OP_CONT && node->src[0] && node->src[0]->op == GGML_OP_VIEW &&
+-                node->src[0]->view_offs == 0 && node->src[0]->src[0]) {
+-                const ggml_tensor * rows_3d = node->src[0]->src[0];
+-                if (rows_3d->type == GGML_TYPE_F32 && rows_3d->ne[0] == 128 &&
+-                    rows_3d->ne[1] >= 2 && rows_3d->ne[1] <= 16 && rows_3d->ne[3] == 1 &&
+-                    node->ne[0] == 128 && node->ne[1] == rows_3d->ne[2] && node->ne[2] == 1) {
+-                    const int64_t kpool = rows_3d->ne[1];
+-                    int k = i + 1;
+-                    const ggml_tensor * acc = node;
+-                    bool ok = (ggml_node_get_use_count(cgraph, i) == 1) && ((node->flags & GGML_TENSOR_FLAG_OUTPUT) == 0);
+-                    for (int64_t m = 1; m < kpool && ok; ++m) {
+-                        if (k >= cgraph->n_nodes) { ok = false; break; }
+-                        const ggml_tensor * sv = nullptr;
+-                        if (cgraph->nodes[k]->op == GGML_OP_VIEW) {
+-                            sv = cgraph->nodes[k];
+-                            if (sv->src[0] != rows_3d || sv->view_offs != (size_t) m * rows_3d->nb[1] ||
+-                                ggml_node_get_use_count(cgraph, k) != 1 || (sv->flags & GGML_TENSOR_FLAG_OUTPUT) != 0) {
+-                                ok = false; break;
+-                            }
+-                            ++k;
+-                        }
+-                        if (k >= cgraph->n_nodes || cgraph->nodes[k]->op != GGML_OP_ADD) { ok = false; break; }
+-                        ggml_tensor * add_n = cgraph->nodes[k];
+-                        const ggml_tensor * other = (add_n->src[0] == acc) ? add_n->src[1]
+-                                                  : (add_n->src[1] == acc) ? add_n->src[0] : nullptr;
+-                        if (!other || (sv && other != sv) ||
+-                            other->op != GGML_OP_VIEW || other->src[0] != rows_3d ||
+-                            other->view_offs != (size_t) m * rows_3d->nb[1] ||
+-                            ggml_node_get_use_count(cgraph, k) != 1 || (add_n->flags & GGML_TENSOR_FLAG_OUTPUT) != 0) {
++            // 4E-1b: [GET_ROWS + RESHAPE] + CONT(slice0) + (kpool-1)*[VIEW+ADD] + SCALE + RMS_NORM [+ MUL] + RESHAPE + ROPE + RESHAPE + [VIEW] + SET_ROWS
++            auto match_4e1b_tail = [&](int cont_idx, const ggml_tensor * rows_3d,
++                    float & scale_val, const ggml_tensor * & rms_n, const ggml_tensor * & mul_w,
++                    const ggml_tensor * & rope_n, ggml_tensor * & sr_n, int & end_idx) -> bool {
++                const int64_t kpool = rows_3d->ne[1];
++                int k = cont_idx + 1;
++                const ggml_tensor * acc = cgraph->nodes[cont_idx];
++                bool ok = (ggml_node_get_use_count(cgraph, cont_idx) == 1) && ((acc->flags & GGML_TENSOR_FLAG_OUTPUT) == 0);
++                for (int64_t m = 1; m < kpool && ok; ++m) {
++                    if (k >= cgraph->n_nodes) { ok = false; break; }
++                    const ggml_tensor * sv = nullptr;
++                    if (cgraph->nodes[k]->op == GGML_OP_VIEW) {
++                        sv = cgraph->nodes[k];
++                        if (sv->src[0] != rows_3d || sv->view_offs != (size_t) m * rows_3d->nb[1] ||
++                            ggml_node_get_use_count(cgraph, k) != 1 || (sv->flags & GGML_TENSOR_FLAG_OUTPUT) != 0) {
+                             ok = false; break;
+                         }
+-                        acc = add_n;
+                         ++k;
+                     }
+-                    // SCALE
+-                    float scale_val = 1.0f, bias_val = 0.0f;
+-                    if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_SCALE &&
+-                        cgraph->nodes[k]->src[0] == acc &&
+-                        ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
+-                        memcpy(&scale_val, (const float *) cgraph->nodes[k]->op_params + 0, sizeof(float));
+-                        memcpy(&bias_val,  (const float *) cgraph->nodes[k]->op_params + 1, sizeof(float));
+-                        if (bias_val != 0.0f) ok = false;
+-                        acc = cgraph->nodes[k++];
+-                    } else {
+-                        ok = false;
+-                    }
+-                    // RMS_NORM
+-                    const ggml_tensor * rms_n = nullptr;
+-                    if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_RMS_NORM &&
+-                        cgraph->nodes[k]->src[0] == acc &&
+-                        ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
+-                        rms_n = cgraph->nodes[k];
+-                        acc = cgraph->nodes[k++];
+-                    } else {
+-                        ok = false;
+-                    }
+-                    // Optional MUL(w_norm)
+-                    const ggml_tensor * mul_w = nullptr;
+-                    if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_MUL &&
+-                        (cgraph->nodes[k]->src[0] == acc || cgraph->nodes[k]->src[1] == acc) &&
+-                        ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
+-                        mul_w = (cgraph->nodes[k]->src[0] == acc) ? cgraph->nodes[k]->src[1] : cgraph->nodes[k]->src[0];
+-                        acc = cgraph->nodes[k++];
++                    if (k >= cgraph->n_nodes || cgraph->nodes[k]->op != GGML_OP_ADD) { ok = false; break; }
++                    ggml_tensor * add_n = cgraph->nodes[k];
++                    const ggml_tensor * other = (add_n->src[0] == acc) ? add_n->src[1]
++                                              : (add_n->src[1] == acc) ? add_n->src[0] : nullptr;
++                    if (!other || (sv && other != sv) ||
++                        other->op != GGML_OP_VIEW || other->src[0] != rows_3d ||
++                        other->view_offs != (size_t) m * rows_3d->nb[1] ||
++                        ggml_node_get_use_count(cgraph, k) != 1 || (add_n->flags & GGML_TENSOR_FLAG_OUTPUT) != 0) {
++                        ok = false; break;
+                     }
+-                    // Optional RESHAPE -> ROPE -> optional RESHAPE -> optional VIEW(dst) -> SET_ROWS
+-                    if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_RESHAPE &&
+-                        cgraph->nodes[k]->src[0] == acc &&
+-                        ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
+-                        acc = cgraph->nodes[k++];
+-                    }
+-                    const ggml_tensor * rope_n = nullptr;
+-                    if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_ROPE &&
+-                        cgraph->nodes[k]->src[0] == acc &&
+-                        ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
+-                        rope_n = cgraph->nodes[k];
+-                        acc = cgraph->nodes[k++];
+-                    } else {
+-                        ok = false;
+-                    }
+-                    if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_RESHAPE &&
+-                        cgraph->nodes[k]->src[0] == acc &&
+-                        ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
+-                        acc = cgraph->nodes[k++];
+-                    }
+-                    while (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_VIEW) {
+-                        ++k;
++                    acc = add_n;
++                    ++k;
++                }
++                scale_val = 1.0f;
++                float bias_val = 0.0f;
++                if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_SCALE &&
++                    cgraph->nodes[k]->src[0] == acc &&
++                    ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
++                    memcpy(&scale_val, (const float *) cgraph->nodes[k]->op_params + 0, sizeof(float));
++                    memcpy(&bias_val,  (const float *) cgraph->nodes[k]->op_params + 1, sizeof(float));
++                    if (bias_val != 0.0f) ok = false;
++                    acc = cgraph->nodes[k++];
++                } else {
++                    ok = false;
++                }
++                rms_n = nullptr;
++                if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_RMS_NORM &&
++                    cgraph->nodes[k]->src[0] == acc &&
++                    ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
++                    rms_n = cgraph->nodes[k];
++                    acc = cgraph->nodes[k++];
++                } else {
++                    ok = false;
++                }
++                mul_w = nullptr;
++                if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_MUL &&
++                    (cgraph->nodes[k]->src[0] == acc || cgraph->nodes[k]->src[1] == acc) &&
++                    ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
++                    mul_w = (cgraph->nodes[k]->src[0] == acc) ? cgraph->nodes[k]->src[1] : cgraph->nodes[k]->src[0];
++                    acc = cgraph->nodes[k++];
++                }
++                if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_RESHAPE &&
++                    cgraph->nodes[k]->src[0] == acc &&
++                    ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
++                    acc = cgraph->nodes[k++];
++                }
++                rope_n = nullptr;
++                if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_ROPE &&
++                    cgraph->nodes[k]->src[0] == acc &&
++                    ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
++                    rope_n = cgraph->nodes[k];
++                    acc = cgraph->nodes[k++];
++                } else {
++                    ok = false;
++                }
++                if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_RESHAPE &&
++                    cgraph->nodes[k]->src[0] == acc &&
++                    ggml_node_get_use_count(cgraph, k) == 1 && (cgraph->nodes[k]->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
++                    acc = cgraph->nodes[k++];
++                }
++                while (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_VIEW) {
++                    ++k;
++                }
++                if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_SET_ROWS &&
++                    cgraph->nodes[k]->src[0] == acc) {
++                    sr_n = cgraph->nodes[k];
++                    end_idx = k;
++                    return true;
++                }
++                return false;
++            };
++
++            static const bool en_qsa_gather = []() {
++                const char * s = std::getenv("GGML_RDNA3_QSA_KPOOL_FUSE_GATHER");
++                return !s || s[0] != '0';
++            }();
++            if (en_qsa_gather && node->op == GGML_OP_GET_ROWS && i + 3 < cgraph->n_nodes &&
++                node->src[0] && node->src[1] && node->src[0]->ne[0] == 128 &&
++                ggml_node_get_use_count(cgraph, i) == 1 && (node->flags & GGML_TENSOR_FLAG_OUTPUT) == 0) {
++                const ggml_tensor * rows_3d = cgraph->nodes[i + 1];
++                const ggml_tensor * sv0     = cgraph->nodes[i + 2];
++                const ggml_tensor * cont_n  = cgraph->nodes[i + 3];
++                if (rows_3d->op == GGML_OP_RESHAPE && rows_3d->src[0] == node &&
++                    rows_3d->type == GGML_TYPE_F32 && rows_3d->ne[0] == 128 &&
++                    rows_3d->ne[1] >= 2 && rows_3d->ne[1] <= 16 && rows_3d->ne[3] == 1 &&
++                    ggml_node_get_use_count(cgraph, i + 1) == (int) rows_3d->ne[1] &&
++                    (rows_3d->flags & GGML_TENSOR_FLAG_OUTPUT) == 0 &&
++                    sv0->op == GGML_OP_VIEW && sv0->src[0] == rows_3d && sv0->view_offs == 0 &&
++                    ggml_node_get_use_count(cgraph, i + 2) == 1 && (sv0->flags & GGML_TENSOR_FLAG_OUTPUT) == 0 &&
++                    cont_n->op == GGML_OP_CONT && cont_n->src[0] == sv0 &&
++                    cont_n->ne[0] == 128 && cont_n->ne[1] == rows_3d->ne[2] && cont_n->ne[2] == 1) {
++                    float scale_val = 1.0f;
++                    const ggml_tensor * rms_n = nullptr, * mul_w = nullptr, * rope_n = nullptr;
++                    ggml_tensor * sr_n = nullptr;
++                    int end_idx = -1;
++                    if (match_4e1b_tail(i + 3, rows_3d, scale_val, rms_n, mul_w, rope_n, sr_n, end_idx) &&
++                        rdna3_tensors_column_disjoint(sr_n, node->src[0]) &&
++                        !ggml_cuda_tensors_overlap(sr_n, node->src[1]) &&
++                        !ggml_cuda_tensors_overlap(sr_n, rope_n->src[1]) &&
++                        !ggml_cuda_tensors_overlap(sr_n, sr_n->src[1])) {
++                        if (ggml_cuda_op_rdna3_qsa_kpool_gather_mean_norm_rope_set_rows(
++                                *cuda_ctx, node->src[0], node->src[1],
++                                (int) rows_3d->ne[1], (int) rows_3d->ne[2],
++                                scale_val, rms_n, mul_w, rope_n, sr_n)) {
++                            rdna3_fusion_hit("4E1b_qsa_kpool_gather_mean_norm_rope_set_rows");
++                            return end_idx - i;
++                        }
+                     }
+-                    if (ok && k < cgraph->n_nodes && cgraph->nodes[k]->op == GGML_OP_SET_ROWS &&
+-                        cgraph->nodes[k]->src[0] == acc) {
+-                        ggml_tensor * sr_n = cgraph->nodes[k];
+-                        if (!ggml_cuda_tensors_overlap(sr_n, rows_3d) &&
+-                            !ggml_cuda_tensors_overlap(sr_n, rope_n->src[1]) &&
+-                            !ggml_cuda_tensors_overlap(sr_n, sr_n->src[1])) {
+-                            if (ggml_cuda_op_rdna3_qsa_kpool_mean_norm_rope_set_rows(
+-                                    *cuda_ctx, rows_3d, scale_val, rms_n, mul_w, rope_n, sr_n)) {
+-                                rdna3_fusion_hit("4E1b_qsa_kpool_mean_norm_rope_set_rows");
+-                                return k - i;
+-                            }
++                }
++            }
++
++            if (node->op == GGML_OP_CONT && node->src[0] && node->src[0]->op == GGML_OP_VIEW &&
++                node->src[0]->view_offs == 0 && node->src[0]->src[0]) {
++                const ggml_tensor * rows_3d = node->src[0]->src[0];
++                if (rows_3d->type == GGML_TYPE_F32 && rows_3d->ne[0] == 128 &&
++                    rows_3d->ne[1] >= 2 && rows_3d->ne[1] <= 16 && rows_3d->ne[3] == 1 &&
++                    node->ne[0] == 128 && node->ne[1] == rows_3d->ne[2] && node->ne[2] == 1) {
++                    float scale_val = 1.0f;
++                    const ggml_tensor * rms_n = nullptr, * mul_w = nullptr, * rope_n = nullptr;
++                    ggml_tensor * sr_n = nullptr;
++                    int end_idx = -1;
++                    if (match_4e1b_tail(i, rows_3d, scale_val, rms_n, mul_w, rope_n, sr_n, end_idx) &&
++                        !ggml_cuda_tensors_overlap(sr_n, rows_3d) &&
++                        !ggml_cuda_tensors_overlap(sr_n, rope_n->src[1]) &&
++                        !ggml_cuda_tensors_overlap(sr_n, sr_n->src[1])) {
++                        if (ggml_cuda_op_rdna3_qsa_kpool_mean_norm_rope_set_rows(
++                                *cuda_ctx, rows_3d, scale_val, rms_n, mul_w, rope_n, sr_n)) {
++                            rdna3_fusion_hit("4E1b_qsa_kpool_mean_norm_rope_set_rows");
++                            return end_idx - i;
+                         }
+                     }
+                 }
+@@ -6569,6 +6678,22 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+                         }
+                     }
+                 }
++                if (cgraph->nodes[i]->op == GGML_OP_GET_ROWS && i + 3 < cgraph->n_nodes &&
++                    cgraph->nodes[i]->src[0] && cgraph->nodes[i]->src[1] &&
++                    cgraph->nodes[i]->src[0]->ne[0] == 128 &&
++                    cgraph->nodes[i + 1]->op == GGML_OP_RESHAPE && cgraph->nodes[i + 1]->src[0] == cgraph->nodes[i] &&
++                    cgraph->nodes[i + 1]->ne[0] == 128 &&
++                    cgraph->nodes[i + 1]->ne[1] >= 2 && cgraph->nodes[i + 1]->ne[1] <= 16) {
++                    ggml_tensor * kg_root   = cgraph->nodes[i]->src[0]->view_src ? cgraph->nodes[i]->src[0]->view_src : cgraph->nodes[i]->src[0];
++                    ggml_tensor * midx_root = cgraph->nodes[i]->src[1]->view_src ? cgraph->nodes[i]->src[1]->view_src : cgraph->nodes[i]->src[1];
++                    for (int k = i + 4; k < cgraph->n_nodes && k <= i + 28; ++k) {
++                        if (cgraph->nodes[k]->op == GGML_OP_SET_ROWS) {
++                            params->add_alloc_dep(params->user_data, kg_root,   cgraph->nodes[k]);
++                            params->add_alloc_dep(params->user_data, midx_root, cgraph->nodes[k]);
++                            break;
++                        }
++                    }
++                }
+                 if (cgraph->nodes[i]->op == GGML_OP_CONT && cgraph->nodes[i]->src[0] &&
+                     cgraph->nodes[i]->src[0]->op == GGML_OP_VIEW && cgraph->nodes[i]->src[0]->view_offs == 0 &&
+                     cgraph->nodes[i]->src[0]->src[0] && cgraph->nodes[i]->src[0]->src[0]->ne[0] == 128 &&
+@@ -6585,7 +6710,7 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+             }
+         }
+         // Package 4A: keep DFlash2 selector tail inputs alive until dflash2_lattice finishes
+-        if (i == cgraph->n_nodes - 1 && strcmp(cgraph->nodes[i]->name, "dflash2_lattice") == 0) {
++        if (i == cgraph->n_nodes - 1 && rdna3_is_dflash2_lattice_name(cgraph->nodes[i]->name)) {
+             int start = i > 80 ? i - 80 : 0;
+             for (int k = i - 1; k >= start; --k) {
+                 const ggml_tensor * nd = cgraph->nodes[k];
+diff --git a/ggml/src/ggml-cuda/rope.cu b/ggml/src/ggml-cuda/rope.cu
+index 9eb08fc10..aef5ca3c4 100644
+--- a/ggml/src/ggml-cuda/rope.cu
++++ b/ggml/src/ggml-cuda/rope.cu
+@@ -1,5 +1,6 @@
+ #include "convert.cuh"
+ #include "cpy-utils.cuh"
++#include "dequantize.cuh"
+ #include "ggml-cuda/common.cuh"
+ #include "ggml.h"
+ #include "rope.cuh"
+@@ -1514,4 +1515,272 @@ bool ggml_cuda_op_rdna3_qsa_kpool_mean_norm_rope_set_rows(
+     }
+     return (row_idxs->type == GGML_TYPE_I64) ? dispatch_ff(std::true_type{}, int64_t(0)) : dispatch_ff(std::true_type{}, int32_t(0));
+ }
++
++template <int kind>
++static __device__ __forceinline__ void rdna3_dequant_pair_128(
++        const char * row_ptr, int tid, float & v0, float & v1, int & el0, int & el1) {
++    if constexpr (kind == 0) { // Q5_0
++        const int ib  = tid >> 4;
++        const int iqs = tid & 15;
++        float2 v;
++        dequantize_q5_0(row_ptr, ib, iqs, v);
++        v0 = v.x;
++        v1 = v.y;
++        el0 = ib * 32 + iqs;
++        el1 = el0 + 16;
++    } else if constexpr (kind == 1) { // Q4_0
++        const int ib  = tid >> 4;
++        const int iqs = tid & 15;
++        float2 v;
++        dequantize_q4_0(row_ptr, ib, iqs, v);
++        v0 = v.x;
++        v1 = v.y;
++        el0 = ib * 32 + iqs;
++        el1 = el0 + 16;
++    } else if constexpr (kind == 2) { // Q8_0
++        const int ib  = tid >> 4;
++        const int iqs = (tid & 15) * 2;
++        float2 v;
++        dequantize_q8_0(row_ptr, ib, iqs, v);
++        v0 = v.x;
++        v1 = v.y;
++        el0 = ib * 32 + iqs;
++        el1 = el0 + 1;
++    } else if constexpr (kind == 3) { // F16
++        const half * p = reinterpret_cast<const half *>(row_ptr);
++        v0 = __half2float(p[tid]);
++        v1 = __half2float(p[tid + 64]);
++        el0 = tid;
++        el1 = tid + 64;
++    } else { // F32
++        const float * p = reinterpret_cast<const float *>(row_ptr);
++        v0 = p[tid];
++        v1 = p[tid + 64];
++        el0 = tid;
++        el1 = tid + 64;
++    }
++}
++
++// Fused GET_ROWS + mean + norm + rope + set_rows with early exit on dummy padded blocks (#48)
++template <int kind, bool has_ff, typename idx_t, typename dst_t, bool is_quant, int qk, void (*quantize_func)(const float *, dst_t *)>
++static __global__ __launch_bounds__(64) void rdna3_qsa_kpool_gather_mean_norm_rope_set_rows_128(
++        const char    * __restrict__ key_gate,
++        const int32_t * __restrict__ member_idxs,
++        const float   * __restrict__ mul_w,
++        const int32_t * __restrict__ pos,
++        const float   * __restrict__ freq_factors,
++        const idx_t   * __restrict__ row_indices,
++        dst_t         * __restrict__ dst,
++        const int     kpool,
++        const int     n_new,
++        const int64_t src_s1_bytes,
++        const int64_t idx_s0,
++        const int64_t dst_s1_bytes,
++        const float   scale_val,
++        const float   eps,
++        const int     n_dims,
++        const int     n_offs,
++        const float   freq_scale,
++        const float   ext_factor,
++        const float   attn_factor,
++        const rope_corr_dims corr_dims,
++        const float   theta_scale,
++        const mrope_sections sections,
++        const bool    is_neox,
++        const bool    is_mrope,
++        const bool    is_imrope) {
++    const int j       = blockIdx.x;
++    const int tid     = threadIdx.x; // 0..63
++    const int32_t c0  = member_idxs[(int64_t) j * kpool + 0];
++    const int32_t c1  = member_idxs[(int64_t) j * kpool + 1];
++    const int64_t dst_row = (int64_t) row_indices[(int64_t) j * idx_s0];
++    if (c0 == c1 && (int64_t) c0 == dst_row) {
++        return;
++    }
++
++    const int warp = tid >> 5;
++    const int lane = tid & 31;
++
++    float v0 = 0.0f, v1 = 0.0f;
++    int el0 = 0, el1 = 0;
++    rdna3_dequant_pair_128<kind>(key_gate + (int64_t) c0 * src_s1_bytes, tid, v0, v1, el0, el1);
++    float acc0 = v0;
++    float acc1 = v1;
++    for (int k = 1; k < kpool; ++k) {
++        const int32_t ck = member_idxs[(int64_t) j * kpool + k];
++        rdna3_dequant_pair_128<kind>(key_gate + (int64_t) ck * src_s1_bytes, tid, v0, v1, el0, el1);
++        acc0 += v0;
++        acc1 += v1;
++    }
++    acc0 *= scale_val;
++    acc1 *= scale_val;
++
++    __shared__ float s_warp[2];
++    __shared__ float s_v[128];
++    __shared__ float s_out[128];
++
++    // Canonicalize lane layout into [tid, tid+64] so RMSNorm reduction order matches non-gather path bit-for-bit
++    s_v[el0] = acc0;
++    s_v[el1] = acc1;
++    __syncthreads();
++
++    float a = s_v[tid];
++    float b = s_v[tid + 64];
++    float ss = a * a + b * b;
++    ss = warp_reduce_sum<32>(ss);
++    if (lane == 0) {
++        s_warp[warp] = ss;
++    }
++    __syncthreads();
++
++    const float inv_rms = rsqrtf((s_warp[0] + s_warp[1]) / 128.0f + eps);
++    a *= inv_rms;
++    b *= inv_rms;
++    if (mul_w != nullptr) {
++        a *= mul_w[tid];
++        b *= mul_w[tid + 64];
++    }
++    s_v[tid]      = a;
++    s_v[tid + 64] = b;
++    __syncthreads();
++
++    const int i0 = 2 * tid;
++    if (i0 < n_offs || i0 >= n_offs + n_dims) {
++        s_out[i0 + 0] = s_v[i0 + 0];
++        s_out[i0 + 1] = s_v[i0 + 1];
++    } else {
++        const int iw = i0 - n_offs;
++        const int pos_idx = is_mrope ? rope_mrope_pos_idx(iw, j, n_new, sections, is_imrope) : j;
++        const float theta_base  = pos[pos_idx] * powf(theta_scale, iw / 2.0f);
++        const float freq_factor = has_ff ? freq_factors[iw / 2] : 1.0f;
++        float cos_theta, sin_theta;
++        rope_yarn<true>(theta_base / freq_factor, freq_scale, corr_dims, iw, ext_factor, attn_factor, cos_theta, sin_theta);
++
++        int ix0, ix1;
++        if (is_neox || is_mrope) {
++            ix0 = n_offs + iw / 2;
++            ix1 = n_offs + iw / 2 + n_dims / 2;
++        } else {
++            ix0 = i0 + 0;
++            ix1 = i0 + 1;
++        }
++        const float x0 = s_v[ix0];
++        const float x1 = s_v[ix1];
++        s_out[ix0] = x0 * cos_theta - x1 * sin_theta;
++        s_out[ix1] = x0 * sin_theta + x1 * cos_theta;
++    }
++    __syncthreads();
++
++    if constexpr (is_quant) {
++        if (tid < (128 / qk)) {
++            dst_t * dst_blk = dst + (dst_row * dst_s1_bytes) / sizeof(dst_t) + tid;
++            quantize_func(s_out + tid * qk, dst_blk);
++        }
++    } else {
++        dst_t * dst_row_p = dst + (dst_row * dst_s1_bytes) / sizeof(dst_t);
++        dst_row_p[tid]      = ggml_cuda_cast<dst_t>(s_out[tid]);
++        dst_row_p[tid + 64] = ggml_cuda_cast<dst_t>(s_out[tid + 64]);
++    }
++}
++
++bool ggml_cuda_op_rdna3_qsa_kpool_gather_mean_norm_rope_set_rows(
++        ggml_backend_cuda_context & ctx,
++        const ggml_tensor * key_gate,
++        const ggml_tensor * member_idxs,
++        int kpool,
++        int n_new,
++        float scale_val,
++        const ggml_tensor * rms_norm,
++        const ggml_tensor * mul_w,
++        const ggml_tensor * rope,
++        ggml_tensor * set_rows) {
++    const ggml_tensor * row_idxs = set_rows->src[1];
++    if (!key_gate || !member_idxs || !rms_norm || !rope || !row_idxs ||
++        key_gate->type != set_rows->type || key_gate->ne[0] != 128 ||
++        kpool < 2 || kpool > 16 || n_new <= 0 ||
++        member_idxs->type != GGML_TYPE_I32 || !ggml_is_contiguous(member_idxs) ||
++        ggml_nelements(member_idxs) != (int64_t) kpool * n_new ||
++        (mul_w && (mul_w->type != GGML_TYPE_F32 || mul_w->ne[0] != 128 || mul_w->ne[1] != 1 || !ggml_is_contiguous(mul_w))) ||
++        (row_idxs->type != GGML_TYPE_I64 && row_idxs->type != GGML_TYPE_I32) ||
++        row_idxs->ne[0] != n_new || row_idxs->ne[1] != 1 ||
++        set_rows->ne[0] != 128 || set_rows->ne[2] != 1 || set_rows->ne[3] != 1) {
++        return false;
++    }
++
++    const int n_dims     = ((const int32_t *) rope->op_params)[1];
++    const int mode       = ((const int32_t *) rope->op_params)[2];
++    const int n_ctx_orig = ((const int32_t *) rope->op_params)[4];
++    if (mode == GGML_ROPE_TYPE_VISION) {
++        return false;
++    }
++    const bool is_neox   = (mode & GGML_ROPE_TYPE_NEOX) != 0;
++    const bool is_mrope  = (mode & GGML_ROPE_TYPE_MROPE) != 0;
++    const bool is_imrope = mode == GGML_ROPE_TYPE_IMROPE;
++    const int  n_offs    = 0;
++
++    float freq_base, freq_scale, ext_factor, attn_factor, beta_fast, beta_slow;
++    mrope_sections sections;
++    memcpy(&freq_base,   (const int32_t *) rope->op_params +  5, sizeof(float));
++    memcpy(&freq_scale,  (const int32_t *) rope->op_params +  6, sizeof(float));
++    memcpy(&ext_factor,  (const int32_t *) rope->op_params +  7, sizeof(float));
++    memcpy(&attn_factor, (const int32_t *) rope->op_params +  8, sizeof(float));
++    memcpy(&beta_fast,   (const int32_t *) rope->op_params +  9, sizeof(float));
++    memcpy(&beta_slow,   (const int32_t *) rope->op_params + 10, sizeof(float));
++    memcpy(&sections.v,  (const int32_t *) rope->op_params + 11, sizeof(int) * 4);
++
++    float eps = 0.0f;
++    memcpy(&eps, rms_norm->op_params, sizeof(float));
++    rope_corr_dims corr_dims;
++    ggml_rope_yarn_corr_dims(n_dims, n_ctx_orig, freq_base, beta_fast, beta_slow, ggml_rope_get_truncate(rope), corr_dims.v);
++    const float theta_scale = powf(freq_base, -2.0f / n_dims);
++
++    const int32_t * pos = (const int32_t *) rope->src[1]->data;
++    const float   * ff  = rope->src[2] ? (const float *) rope->src[2]->data : nullptr;
++    const dim3 grid((uint32_t) n_new, 1, 1);
++    const dim3 block(64, 1, 1);
++    cudaStream_t stream = ctx.stream();
++
++    auto dispatch_ff = [&](auto ff_tag, auto idx_tag) -> bool {
++        constexpr bool HAS_FF = decltype(ff_tag)::value;
++        using idx_t = decltype(idx_tag);
++        const int64_t idx_s0 = row_idxs->nb[0] / sizeof(idx_t);
++        const auto * idx_p   = static_cast<const idx_t *>(row_idxs->data);
++        const auto * kg_p    = static_cast<const char *>(key_gate->data);
++        const auto * midx_p  = static_cast<const int32_t *>(member_idxs->data);
++        const auto * mw_p    = mul_w ? static_cast<const float *>(mul_w->data) : nullptr;
++        switch (set_rows->type) {
++            case GGML_TYPE_Q5_0:
++                rdna3_qsa_kpool_gather_mean_norm_rope_set_rows_128<0, HAS_FF, idx_t, block_q5_0, true, QK5_0, quantize_f32_q5_0_block><<<grid, block, 0, stream>>>(
++                    kg_p, midx_p, mw_p, pos, ff, idx_p, (block_q5_0 *)set_rows->data, kpool, n_new, key_gate->nb[1], idx_s0, set_rows->nb[1],
++                    scale_val, eps, n_dims, n_offs, freq_scale, ext_factor, attn_factor, corr_dims, theta_scale, sections, is_neox, is_mrope, is_imrope);
++                return true;
++            case GGML_TYPE_Q4_0:
++                rdna3_qsa_kpool_gather_mean_norm_rope_set_rows_128<1, HAS_FF, idx_t, block_q4_0, true, QK4_0, quantize_f32_q4_0_block><<<grid, block, 0, stream>>>(
++                    kg_p, midx_p, mw_p, pos, ff, idx_p, (block_q4_0 *)set_rows->data, kpool, n_new, key_gate->nb[1], idx_s0, set_rows->nb[1],
++                    scale_val, eps, n_dims, n_offs, freq_scale, ext_factor, attn_factor, corr_dims, theta_scale, sections, is_neox, is_mrope, is_imrope);
++                return true;
++            case GGML_TYPE_Q8_0:
++                rdna3_qsa_kpool_gather_mean_norm_rope_set_rows_128<2, HAS_FF, idx_t, block_q8_0, true, QK8_0, quantize_f32_q8_0_block><<<grid, block, 0, stream>>>(
++                    kg_p, midx_p, mw_p, pos, ff, idx_p, (block_q8_0 *)set_rows->data, kpool, n_new, key_gate->nb[1], idx_s0, set_rows->nb[1],
++                    scale_val, eps, n_dims, n_offs, freq_scale, ext_factor, attn_factor, corr_dims, theta_scale, sections, is_neox, is_mrope, is_imrope);
++                return true;
++            case GGML_TYPE_F16:
++                rdna3_qsa_kpool_gather_mean_norm_rope_set_rows_128<3, HAS_FF, idx_t, half, false, 1, nullptr><<<grid, block, 0, stream>>>(
++                    kg_p, midx_p, mw_p, pos, ff, idx_p, (half *)set_rows->data, kpool, n_new, key_gate->nb[1], idx_s0, set_rows->nb[1],
++                    scale_val, eps, n_dims, n_offs, freq_scale, ext_factor, attn_factor, corr_dims, theta_scale, sections, is_neox, is_mrope, is_imrope);
++                return true;
++            case GGML_TYPE_F32:
++                rdna3_qsa_kpool_gather_mean_norm_rope_set_rows_128<4, HAS_FF, idx_t, float, false, 1, nullptr><<<grid, block, 0, stream>>>(
++                    kg_p, midx_p, mw_p, pos, ff, idx_p, (float *)set_rows->data, kpool, n_new, key_gate->nb[1], idx_s0, set_rows->nb[1],
++                    scale_val, eps, n_dims, n_offs, freq_scale, ext_factor, attn_factor, corr_dims, theta_scale, sections, is_neox, is_mrope, is_imrope);
++                return true;
++            default:
++                return false;
++        }
++    };
++    if (ff == nullptr) {
++        return (row_idxs->type == GGML_TYPE_I64) ? dispatch_ff(std::false_type{}, int64_t(0)) : dispatch_ff(std::false_type{}, int32_t(0));
++    }
++    return (row_idxs->type == GGML_TYPE_I64) ? dispatch_ff(std::true_type{}, int64_t(0)) : dispatch_ff(std::true_type{}, int32_t(0));
++}
+ #endif
+diff --git a/ggml/src/ggml-cuda/rope.cuh b/ggml/src/ggml-cuda/rope.cuh
+index 86890a41a..c837c12bf 100644
+--- a/ggml/src/ggml-cuda/rope.cuh
++++ b/ggml/src/ggml-cuda/rope.cuh
+@@ -23,4 +23,16 @@ bool ggml_cuda_op_rdna3_qsa_kpool_mean_norm_rope_set_rows(
+     const ggml_tensor * mul_w,
+     const ggml_tensor * rope,
+     ggml_tensor * set_rows);
++
++bool ggml_cuda_op_rdna3_qsa_kpool_gather_mean_norm_rope_set_rows(
++    ggml_backend_cuda_context & ctx,
++    const ggml_tensor * key_gate,
++    const ggml_tensor * member_idxs,
++    int kpool,
++    int n_new,
++    float scale_val,
++    const ggml_tensor * rms_norm,
++    const ggml_tensor * mul_w,
++    const ggml_tensor * rope,
++    ggml_tensor * set_rows);
+ #endif
+diff --git a/include/llama.h b/include/llama.h
+index dcbaa6db2..0ef60b02d 100644
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -1486,6 +1486,10 @@ extern "C" {
+     LLAMA_API void        llama_set_greedy_argmax    (struct llama_context * ctx, bool enable);
+     LLAMA_API llama_token llama_get_greedy_argmax_ith(struct llama_context * ctx, int32_t i);
+ 
++    // Compact DFlash2 selector readback (#46): transfers only active candidate IDs + scores per block.
++    LLAMA_API void          llama_set_dflash2_compact_selector(struct llama_context * ctx, bool value);
++    LLAMA_API const float * llama_get_dflash2_selector_ith    (struct llama_context * ctx, int32_t i, int32_t * out_n_pred);
++
+     // mirror of llama_sampler_i:
+     LLAMA_API struct llama_sampler * llama_sampler_init  (      struct llama_sampler_i * iface, llama_sampler_context_t ctx);
+     LLAMA_API const char *           llama_sampler_name  (const struct llama_sampler * smpl);
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 50806c726..7c2722adc 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -976,11 +976,12 @@ void llama_context::sched_reserve() {
+ }
+ 
+ void llama_context::synchronize() {
+-    if (!sched) {
++    if (!sched || sched_synced) {
+         return;
+     }
+ 
+     ggml_backend_sched_synchronize(sched.get());
++    sched_synced = true;
+ 
+     // FIXME: if multiple single tokens are evaluated without a synchronization,
+     // the stats will be added to the prompt evaluation stats
+@@ -1281,6 +1282,27 @@ float * llama_context::get_embeddings_nextn_ith(int32_t i) {
+     }
+ }
+ 
++void llama_context::set_dflash2_compact_selector(bool value) {
++    if (cparams.dflash2_compact_selector != value) {
++        cparams.dflash2_compact_selector = value;
++        sched_need_reserve = true;
++    }
++}
++
++const float * llama_context::get_dflash2_selector_ith(int32_t i, int32_t * out_n_pred) {
++    if (dflash2_selector.data == nullptr || i < 0 || (size_t) i >= dflash2_selector_off.size()) {
++        return nullptr;
++    }
++    const int32_t off = dflash2_selector_off[i];
++    if (off < 0) {
++        return nullptr;
++    }
++    if (out_n_pred != nullptr) {
++        *out_n_pred = dflash2_selector_n_pred[i];
++    }
++    return dflash2_selector.data + off;
++}
++
+ float * llama_context::get_embeddings_layer_inp(uint32_t lid) {
+     output_reorder();
+ 
+@@ -2022,6 +2044,7 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+         //const auto t_start_us = ggml_time_us();
+ 
+         // FIXME this call causes a crash if any model inputs were not used in the graph and were therefore not allocated
++        sched_synced = false;
+         res->set_inputs(&ubatch);
+ 
+         //LLAMA_LOG_INFO("graph set inputs time: %.3f ms\n", (ggml_time_us() - t_start_us)/1000.0);
+@@ -2495,6 +2518,12 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+         return -2;
+     };
+ 
++    int64_t n_sel_floats_prev = 0;
++    if (dflash2_selector.has_data()) {
++        dflash2_selector_off.assign(n_tokens_all, -1);
++        dflash2_selector_n_pred.assign(n_tokens_all, 0);
++    }
++
+     // start a new sampling transaction for this logical batch
+     for (const auto & entry : sampling.samplers) {
+         llama_sampler_backend_begin(entry.second);
+@@ -2745,6 +2774,51 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+             }
+         }
+ 
++        // extract compact DFlash2 selector output (#46)
++        {
++            auto * t_sel = (cparams.dflash2_compact_selector && !cparams.embeddings_nextn) ? res->get_dflash2_selector() : nullptr;
++            if (dflash2_selector.data && t_sel) {
++                ggml_backend_t backend_sel = ggml_backend_sched_get_tensor_backend(cur_sched, t_sel);
++                GGML_ASSERT(backend_sel != nullptr && t_sel->type == GGML_TYPE_F32 && ggml_is_contiguous(t_sel));
++
++                const int64_t top_k            = model.hparams.dflash_selector_top_k;
++                const int64_t row_used         = top_k + top_k * top_k;
++                const int64_t n_blocks         = ubatch.n_seqs_unq;
++                const int64_t tokens_per_block = ubatch.n_tokens / n_blocks;
++                const int64_t block_size       = std::min<int64_t>(tokens_per_block, model.hparams.dflash_block_size);
++                const int64_t block_floats     = 2 * top_k + (block_size - 2) * row_used;
++                const int64_t n_floats         = block_floats * n_blocks;
++                GGML_ASSERT(block_size >= 2 && ggml_nelements(t_sel) == n_floats);
++                GGML_ASSERT(n_sel_floats_prev + n_floats <= (int64_t) dflash2_selector.size);
++
++                sched_synced = false;
++                const size_t nbytes = (size_t) n_floats * sizeof(float);
++#ifdef SPEC_TIMING_TRACE
++                const int64_t t_ds0 = ggml_spec_trace_enabled() ? ggml_spec_trace_now_ns() : 0;
++#endif
++                ggml_backend_tensor_get_async(backend_sel, t_sel, dflash2_selector.data + n_sel_floats_prev, 0, nbytes);
++#ifdef SPEC_TIMING_TRACE
++                if (ggml_spec_trace_enabled()) {
++                    const int64_t t_ds1 = ggml_spec_trace_now_ns();
++                    ggml_spec_trace_logf("D2H_DFLASH2_SEL bytes=%zu us=%.1f\n",
++                        nbytes, (t_ds1 - t_ds0) * 1e-3);
++                }
++#endif
++
++                GGML_ASSERT(ubatch.data && ubatch.data->batch_idxs.size() == ubatch.n_tokens);
++                const auto & batch_idxs = ubatch.data->batch_idxs;
++                for (int64_t b = 0; b < n_blocks; ++b) {
++                    const int64_t blk_off = n_sel_floats_prev + b * block_floats;
++                    for (int64_t p = 1; p < block_size; ++p) {
++                        const int32_t bi = batch_idxs[b * tokens_per_block + p];
++                        dflash2_selector_off[bi]    = (int32_t) (blk_off + (p == 1 ? 0 : 2 * top_k + (p - 2) * row_used));
++                        dflash2_selector_n_pred[bi] = (int32_t) (p == 1 ? 1 : top_k);
++                    }
++                }
++                n_sel_floats_prev += n_floats;
++            }
++        }
++
+         if (extract_all_idxs) {
+             GGML_ASSERT(ubatch.data && ubatch.data->batch_idxs.size() == ubatch.n_tokens);
+             GGML_ASSERT(embd_batch_idxs.size() == (size_t) n_tokens_prev);
+@@ -2864,6 +2938,7 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
+     bool has_logits     = !cparams.embeddings || graph_has_logits;
+     bool has_embd       = cparams.embeddings;
+     bool has_embd_nextn = cparams.embeddings_nextn;
++    const bool has_dflash2_sel = cparams.dflash2_compact_selector && !cparams.embeddings_nextn && hparams.dflash_selector_top_k > 0;
+ 
+     // TODO: hacky enc-dec support
+     if (model.arch == LLM_ARCH_T5) {
+@@ -2878,6 +2953,9 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
+     logits.size     = has_logits     ? n_vocab*n_outputs_max     : 0;
+     embd.size       = has_embd       ? n_embd_out*n_outputs_max  : 0;
+     embd_nextn.size = has_embd_nextn ? n_embd_out*n_outputs_max  : 0;
++    dflash2_selector.size = has_dflash2_sel
++        ? (size_t) (hparams.dflash_selector_top_k + hparams.dflash_selector_top_k * hparams.dflash_selector_top_k) * n_batch
++        : 0;
+ 
+     if (has_embd_nextn && !cparams.embeddings_nextn_masked) {
+         // unmasked: nextn row exists for every token in the batch, not just
+@@ -2905,8 +2983,8 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
+ 
+     const size_t prev_size = buf_output ? ggml_backend_buffer_get_size(buf_output.get()) : 0;
+     const size_t new_size  =
+-        (logits.size + embd.size + embd_nextn.size + embd_layer_inp_float_count + backend_float_count) * sizeof(float) +
+-        (                                                                         backend_token_count) * sizeof(llama_token);
++        (logits.size + embd.size + embd_nextn.size + dflash2_selector.size + embd_layer_inp_float_count + backend_float_count) * sizeof(float) +
++        (                                                                                                  backend_token_count) * sizeof(llama_token);
+ 
+     // alloc only when more than the current capacity is required
+     // TODO: also consider shrinking the buffer
+@@ -2923,6 +3001,7 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
+             logits.data = nullptr;
+             embd.data = nullptr;
+             embd_nextn.data = nullptr;
++            dflash2_selector.data = nullptr;
+             for (auto & layer_inp : embd_layer_inp) {
+                 layer_inp = {nullptr, 0};
+             }
+@@ -2957,6 +3036,9 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
+     embd_nextn = has_embd_nextn ? buffer_view<float>{(float *) (base + offset), embd_nextn.size} : buffer_view<float>{nullptr, 0};
+     offset += embd_nextn.size * sizeof(float);
+ 
++    dflash2_selector = has_dflash2_sel ? buffer_view<float>{(float *) (base + offset), dflash2_selector.size} : buffer_view<float>{nullptr, 0};
++    offset += dflash2_selector.size * sizeof(float);
++
+     for (uint32_t il = 0; il < embd_layer_inp.size(); ++il) {
+         if (cparams.embeddings_layer_inp[il] && !cparams.embeddings_layer_inp_dev) {
+             embd_layer_inp[il] = buffer_view<float>{(float *) (base + offset), (size_t) n_embd * n_batch};
+@@ -3398,6 +3480,7 @@ ggml_status llama_context::graph_compute_with_sched(
+ 
+     copy_experts.reset();
+ 
++    sched_synced = false;
+     auto status = ggml_backend_sched_graph_compute_async(s, gf);
+     if (status != GGML_STATUS_SUCCESS) {
+         LLAMA_LOG_ERROR("%s: ggml_backend_sched_graph_compute_async failed with error %d\n", __func__, status);
+@@ -4603,6 +4686,7 @@ void llama_context::opt_epoch_iter(
+             ggml_opt_prepare_alloc(opt_ctx, ctx_compute_opt, gf, res->get_inp_tokens(), res->get_logits());
+             ggml_opt_alloc(opt_ctx, train);
+ 
++            sched_synced = false;
+             res->set_inputs(&ubatch);
+             {
+                 struct ggml_tensor * labels = ggml_opt_labels(opt_ctx);
+@@ -4617,6 +4701,7 @@ void llama_context::opt_epoch_iter(
+             }
+             copy_experts.reset();
+             ggml_opt_eval(opt_ctx, result);
++            sched_synced = true;
+             if (callback) {
+                 callback(train, opt_ctx, dataset, result, idata_in_loop + (pos_ctx + pos_batch)/n_ubatch + 1, ndata_in_loop, t_loop_start);
+             }
+@@ -5080,6 +5165,16 @@ void llama_set_greedy_argmax(llama_context * ctx, bool enable) {
+     ctx->set_greedy_argmax(enable);
+ }
+ 
++void llama_set_dflash2_compact_selector(llama_context * ctx, bool value) {
++    ctx->set_dflash2_compact_selector(value);
++}
++
++const float * llama_get_dflash2_selector_ith(llama_context * ctx, int32_t i, int32_t * out_n_pred) {
++    ctx->synchronize();
++
++    return ctx->get_dflash2_selector_ith(i, out_n_pred);
++}
++
+ llama_token llama_get_greedy_argmax_ith(llama_context * ctx, int32_t i) {
+     ctx->synchronize();
+ 
+diff --git a/src/llama-context.h b/src/llama-context.h
+index e28e17b66..031692650 100644
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -125,6 +125,8 @@ struct llama_context {
+ 
+     void set_embeddings (bool value);
+     void set_embeddings_nextn(bool value, bool masked);
++    void set_dflash2_compact_selector(bool value);
++    const float * get_dflash2_selector_ith(int32_t i, int32_t * out_n_pred);
+     void set_embeddings_layer_inp(uint32_t lid, bool enable);
+     void set_embeddings_layer_inp_dev(bool value);
+ 
+@@ -370,6 +372,11 @@ private:
+     // sets llm_graph_result::t_h_nextn
+     buffer_view<float> embd_nextn = {nullptr, 0};
+ 
++    // compact DFlash2 selector output (#46)
++    buffer_view<float> dflash2_selector = {nullptr, 0};
++    std::vector<int32_t> dflash2_selector_off;
++    std::vector<int32_t> dflash2_selector_n_pred;
++
+     // host buffers for output layer input embeddings, per layer
+     // populated when cparams.output_layer_inp[il] is true
+     std::vector<buffer_view<float>> embd_layer_inp;
+@@ -423,6 +430,7 @@ private:
+     sched_params sched_params_cur;
+ 
+     bool sched_need_reserve = true;
++    bool sched_synced       = true;
+ 
+     // whether the reserve graph has a logits tensor, set in sched_reserve()
+     // true until then, because the first output_reserve() runs before any graph is reserved
+diff --git a/src/llama-cparams.h b/src/llama-cparams.h
+index d1e7e1284..9226be877 100644
+--- a/src/llama-cparams.h
++++ b/src/llama-cparams.h
+@@ -62,6 +62,7 @@ struct llama_cparams {
+     std::vector<bool> embeddings_layer_inp; // [n_layer()] extract input embeddings for layer
+     bool embeddings_layer_inp_dev; // write enabled layer inputs to a device buffer instead of host
+     bool embeddings_nextn_dev;     // write the unmasked h_nextn rows to a device buffer instead of host, see llama_set_embeddings_nextn_dev()
++    bool dflash2_compact_selector = false; // compact DFlash2 selector output (#46)
+ 
+     enum llama_context_type ctx_type;
+     enum llama_rope_scaling_type rope_scaling_type;
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index 6903464d8..f8cc9ef3c 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -1627,6 +1627,7 @@ void llm_graph_result::reset() {
+     t_embd_pooled = nullptr;
+     t_embd_span   = nullptr;
+     t_h_nextn     = nullptr;
++    t_dflash2_selector = nullptr;
+ 
+     t_layer_inp.resize(LLAMA_MAX_LAYERS + 1);
+     std::fill(t_layer_inp.begin(), t_layer_inp.end(), nullptr);
+@@ -1686,6 +1687,9 @@ void llm_graph_result::set_outputs(const llm_graph_params & params) {
+     if (t_h_nextn != nullptr) {
+         ggml_set_output(t_h_nextn);
+     }
++    if (t_dflash2_selector != nullptr) {
++        ggml_set_output(t_dflash2_selector);
++    }
+     {
+         const auto & embeddings_layer_inp = params.cparams.embeddings_layer_inp;
+         for (size_t il = 0; il < embeddings_layer_inp.size() && !params.cparams.embeddings_layer_inp_dev; ++il) {
+diff --git a/src/llama-graph.h b/src/llama-graph.h
+index 630b1180c..5ef8763eb 100644
+--- a/src/llama-graph.h
++++ b/src/llama-graph.h
+@@ -989,6 +989,7 @@ struct llm_graph_params {
+ 
+         return
+             greedy_argmax_only              == other.greedy_argmax_only              &&
++            cparams.dflash2_compact_selector == other.cparams.dflash2_compact_selector &&
+             cparams.embeddings              == other.cparams.embeddings              &&
+             cparams.embeddings_nextn        == other.cparams.embeddings_nextn        &&
+             cparams.embeddings_nextn_masked == other.cparams.embeddings_nextn_masked &&
+@@ -1066,6 +1067,9 @@ public:
+     ggml_tensor * t_embd_pooled = nullptr;
+     ggml_tensor * t_embd_span   = nullptr; // [n_embd_out or 1, n_pooled], one row per span
+     ggml_tensor * t_h_nextn     = nullptr; // [n_embd, n_outputs] hidden state before final output norm
++    ggml_tensor * t_dflash2_selector = nullptr; // [2*top_k + (block_size-2)*(top_k+top_k^2), n_blocks] compact DFlash2 lattice
++
++    ggml_tensor * get_dflash2_selector() const { return t_dflash2_selector; }
+ 
+     std::vector<ggml_tensor *> t_layer_inp;
+ 
+diff --git a/src/llama-memory-hybrid-idx.cpp b/src/llama-memory-hybrid-idx.cpp
+index 759b56307..defcd83ac 100644
+--- a/src/llama-memory-hybrid-idx.cpp
++++ b/src/llama-memory-hybrid-idx.cpp
+@@ -387,10 +387,7 @@ struct llama_memory_hybrid_idx::kpool_dev_meta {
+ 
+ // Which pools of the layout the current ubatch must re-pool, in the layout's pool order.
+ struct llama_memory_hybrid_idx_context::kpool_state {
+-    std::vector<uint32_t> is_new;
+-    std::vector<uint32_t> rep_gen; // per global cell, the generation that last marked a pool with that rep
+-    std::vector<std::pair<llama_seq_id, uint32_t>> new_pools; // O(n_new) list of (seq, pool_idx) marked in this ubatch
+-    uint32_t generation = 0;
++    std::unique_ptr<llama_memory_hybrid_idx::kpool_stamp_buf> stamps;
+ 
+     uint32_t n_pool_real = 0;
+     uint32_t n_pool_ub   = 0; // pools of the ubatch's sequences, the only ones the indexer scores
+@@ -427,6 +424,19 @@ int64_t kpool_rank(const std::vector<kpool_cell> & cells, llama_pos pos, uint64_
+ 
+ llama_memory_hybrid_idx::~llama_memory_hybrid_idx() = default;
+ 
++std::unique_ptr<llama_memory_hybrid_idx::kpool_stamp_buf> llama_memory_hybrid_idx::kpool_stamp_acquire() {
++    if (kpool_stamps) {
++        return std::move(kpool_stamps);
++    }
++    return std::make_unique<kpool_stamp_buf>();
++}
++
++void llama_memory_hybrid_idx::kpool_stamp_release(std::unique_ptr<kpool_stamp_buf> buf) {
++    if (buf && !kpool_stamps) {
++        kpool_stamps = std::move(buf);
++    }
++}
++
+ bool llama_memory_hybrid_idx::has_dev_kpool() const {
+     static const bool enabled = []() {
+         const char * s = std::getenv("GGML_RDNA3_PERSISTENT_KPOOL_META");
+@@ -690,7 +700,11 @@ llama_memory_hybrid_idx_context::llama_memory_hybrid_idx_context(
+     mem_idx_stale_batch = mem->mem_idx_stale_get();
+ }
+ 
+-llama_memory_hybrid_idx_context::~llama_memory_hybrid_idx_context() = default;
++llama_memory_hybrid_idx_context::~llama_memory_hybrid_idx_context() {
++    if (mem != nullptr && kpool_st && kpool_st->stamps) {
++        mem->kpool_stamp_release(std::move(kpool_st->stamps));
++    }
++}
+ 
+ bool llama_memory_hybrid_idx_context::next() {
+     // Clear only after a successful ubatch.
+@@ -803,16 +817,21 @@ void llama_memory_hybrid_idx_context::kpool_build_state(const llama_ubatch & uba
+     const uint32_t kv_size = idx->get_size();
+     const uint32_t kpool   = mem->get_kpool();
+ 
++    if (!st.stamps) {
++        st.stamps = mem->kpool_stamp_acquire();
++    }
++    auto & sb = *st.stamps;
++
+     st.n_pool_real = lay.n_pool_real;
+     st.n_new       = 0;
+-    st.new_pools.clear();
+-    if (++st.generation == 0) {
+-        std::fill(st.is_new.begin(),  st.is_new.end(),  0);
+-        std::fill(st.rep_gen.begin(), st.rep_gen.end(), 0);
+-        st.generation = 1;
++    sb.new_pools.clear();
++    if (++sb.generation == 0) {
++        std::fill(sb.is_new.begin(),  sb.is_new.end(),  0);
++        std::fill(sb.rep_gen.begin(), sb.rep_gen.end(), 0);
++        sb.generation = 1;
+     }
+-    st.is_new.resize(lay.n_pool_real, 0);
+-    st.rep_gen.resize((size_t) kv_size*idx->get_n_stream(), 0);
++    sb.is_new.resize(lay.n_pool_real, 0);
++    sb.rep_gen.resize((size_t) kv_size*idx->get_n_stream(), 0);
+ 
+     std::array<uint32_t, LLAMA_MAX_SEQ> pool_start;
+ 
+@@ -821,10 +840,10 @@ void llama_memory_hybrid_idx_context::kpool_build_state(const llama_ubatch & uba
+     auto mark = [&](llama_seq_id s, size_t k) {
+         const auto & sq  = lay.seqs[s];
+         const size_t rep = (size_t) sq.strm*kv_size + sq.cells[sq.pools[k] + kpool - 1].cell;
+-        if (st.rep_gen[rep] != st.generation) {
+-            st.rep_gen[rep] = st.generation;
+-            st.is_new[pool_start[s] + k] = st.generation;
+-            st.new_pools.emplace_back(s, (uint32_t) k);
++        if (sb.rep_gen[rep] != sb.generation) {
++            sb.rep_gen[rep] = sb.generation;
++            sb.is_new[pool_start[s] + k] = sb.generation;
++            sb.new_pools.emplace_back(s, (uint32_t) k);
+             ++st.n_new;
+         }
+     };
+@@ -848,7 +867,7 @@ void llama_memory_hybrid_idx_context::kpool_build_state(const llama_ubatch & uba
+             mark(s, it - sq.pools.begin());
+         }
+     }
+-    GGML_ASSERT(ip == st.is_new.size());
++    GGML_ASSERT(ip == sb.is_new.size());
+ 
+     // the indexer scores only the pools of the ubatch's sequences
+     st.n_pool_ub = 0;
+@@ -956,7 +975,7 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+     const bool by_order = mem->get_kpool_by_order();
+ 
+     GGML_ASSERT(n_pool == kpool_pad(st.n_pool_ub));
+-    GGML_ASSERT(st.is_new.size() == st.n_pool_real);
++    GGML_ASSERT(st.stamps != nullptr && st.stamps->is_new.size() == st.n_pool_real);
+     GGML_ASSERT((range_mask || pool_mask->ne[0] == (int64_t) n_pool) && pool_mask->ne[1] == (int64_t) n_tokens);
+     GGML_ASSERT(tail_idxs->ne[0] == (int64_t) kpool - 1 && tail_idxs->ne[1] == (int64_t) n_tokens);
+     GGML_ASSERT(pool_idxs->ne[0] == (int64_t) kpool && pool_idxs->ne[1] == (int64_t) n_pool);
+@@ -1006,7 +1025,7 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+             std::fill(npos, npos + 4*n_new_g, 0);
+         }
+         uint32_t i_new = 0;
+-        for (const auto & np : st.new_pools) {
++        for (const auto & np : st.stamps->new_pools) {
+             const auto & nsq = lay.seqs[np.first];
+             const uint32_t j   = nsq.pools[np.second];
+             const uint32_t rep = nsq.cells[j + kpool - 1].cell;
+@@ -1267,7 +1286,7 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+                 is_rep[gcell(sq, rep)] = 1;
+             }
+ 
+-            if (st.is_new[ip_all] == st.generation) {
++            if (st.stamps->is_new[ip_all] == st.stamps->generation) {
+                 GGML_ASSERT(i_new < n_new);
+                 for (uint32_t k = 0; k < kpool; ++k) {
+                     nidx[(size_t) i_new*kpool + k] = (int32_t) gcell(sq, sq.cells[j + k].cell);
+diff --git a/src/llama-memory-hybrid-idx.h b/src/llama-memory-hybrid-idx.h
+index ab3b4dc22..557504524 100644
+--- a/src/llama-memory-hybrid-idx.h
++++ b/src/llama-memory-hybrid-idx.h
+@@ -121,6 +121,16 @@ public:
+     void dev_kpool_invalidate_from(uint32_t pool_idx);
+     kpool_dev_meta * get_dev_kpool_meta() const { return kpool_dev.get(); }
+ 
++    // Reusable host stamp buffers for kpool_build_state (#38)
++    struct kpool_stamp_buf {
++        std::vector<uint32_t> is_new;
++        std::vector<uint32_t> rep_gen; // per global cell, the generation that last marked a pool with that rep
++        std::vector<std::pair<llama_seq_id, uint32_t>> new_pools; // O(n_new) list of (seq, pool_idx) marked in this ubatch
++        uint32_t generation = 0;
++    };
++    std::unique_ptr<kpool_stamp_buf> kpool_stamp_acquire();
++    void kpool_stamp_release(std::unique_ptr<kpool_stamp_buf> buf);
++
+ private:
+     // forget seq_id (all of it if seq_id < 0) in every cache at once, so a failed restore cannot leave the caches out of step
+     // seq_id < 0 drops the whole context, as the caches themselves do on a failed restore
+@@ -135,6 +145,7 @@ private:
+     // unique_ptr because kpool_layout is incomplete here
+     std::unique_ptr<kpool_layout> kpool_lay;
+     std::unique_ptr<kpool_dev_meta> kpool_dev;
++    std::unique_ptr<kpool_stamp_buf> kpool_stamps;
+ 
+     // seq_id < 0 stales every sequence, p0 < 0 stales the sequence from its first position
+     void mem_idx_stale_set(llama_seq_id seq_id, llama_pos p0);
+diff --git a/src/models/dflash2.cpp b/src/models/dflash2.cpp
+index 1105a85d2..8fe7da329 100644
+--- a/src/models/dflash2.cpp
++++ b/src/models/dflash2.cpp
+@@ -136,6 +136,10 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+ 
+     const int64_t tokens_per_block   = n_tokens / n_blocks;
+     const int64_t block_size         = std::min<int64_t>(tokens_per_block, hparams.dflash_block_size);
++    const bool    compact            = g.cparams.dflash2_compact_selector && !g.cparams.embeddings_nextn;
++    if (compact && block_size <= 1) {
++        return;
++    }
+     const int64_t pos_offset         = anchor_skipped ? 1 : 0;
+     const int64_t scored_per_block   = tokens_per_block - pos_offset;
+     const int64_t n_scored_tokens    = scored_per_block * n_blocks;
+@@ -194,7 +198,7 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+         ggml_tensor * gate_bcast = ggml_reshape_4d(ctx0, gate_run, rank, 1, n_pos, n_blocks);
+         ggml_tensor * cond  = ggml_mul(ctx0, predecessor, ggml_repeat(ctx0, gate_bcast, predecessor));
+         ggml_tensor * score = ggml_mul_mat(ctx0, successor, cond);
+-        if (n_pred == 1) {
++        if (n_pred == 1 && !compact) {
+             score = ggml_repeat_4d(ctx0, score, top_k, top_k, n_pos, n_blocks);
+         }
+         ggml_tensor * unary_bcast = ggml_reshape_4d(ctx0, unary_run, top_k, 1, n_pos, n_blocks);
+@@ -204,12 +208,39 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+             score = ggml_scale(ctx0, ggml_tanh(ctx0, ggml_scale(ctx0, score, 1.0f / cap)), cap);
+         }
+ 
++        if (compact) {
++            const int64_t score_w = (n_pred == 1) ? top_k : top_k * top_k;
++            return ggml_concat(ctx0,
++                    ggml_cast(ctx0, cand_run, GGML_TYPE_F32),
++                    ggml_reshape_3d(ctx0, score, score_w, n_pos, n_blocks), 0);
++        }
++
+         ggml_tensor * row = ggml_concat(ctx0,
+                 ggml_cast(ctx0, cand_run, GGML_TYPE_F32),
+                 ggml_reshape_3d(ctx0, score, top_k * top_k, n_pos, n_blocks), 0);
+         return ggml_pad(ctx0, row, n_embd - row_used, 0, 0, 0);
+     };
+ 
++    if (compact) {
++        // Ultra-compact [32 + 272*(K-1), n_blocks] layout (#46): skip anchor row and pad zeros
++        ggml_tensor * anchor_ids = ggml_cont_1d(ctx0,
++                ggml_view_2d(ctx0, tokens, 1, n_blocks, tokens_per_block * tokens->nb[0], 0), n_blocks);
++        ggml_tensor * packed = ggml_reshape_2d(ctx0, score_run(1, 1, anchor_ids), 2 * top_k, n_blocks);
++        if (block_size > 2) {
++            ggml_tensor * prev_ids = ggml_reshape_1d(ctx0,
++                    ggml_cont(ctx0, ggml_view_3d(ctx0, cand_blk, top_k, block_size - 2, n_blocks,
++                            cand_blk->nb[1], cand_blk->nb[2], (1 - pos_offset) * cand_blk->nb[1])),
++                    top_k * (block_size - 2) * n_blocks);
++            ggml_tensor * pos2 = ggml_reshape_2d(ctx0, score_run(2, block_size - 2, prev_ids),
++                    row_used * (block_size - 2), n_blocks);
++            packed = ggml_concat(ctx0, packed, pos2, 0);
++        }
++        g.cb(packed, "dflash2_lattice_compact", -1);
++        res->t_dflash2_selector = packed;
++        ggml_build_forward_expand(g.gf, packed);
++        return;
++    }
++
+     ggml_tensor * packed = ggml_fill(ctx0,
+             ggml_new_tensor_3d(ctx0, GGML_TYPE_F32, n_embd, 1, n_blocks), 0.0f);
+ 
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 9ab9b38f2..ad0ca9234 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -732,6 +732,14 @@ ggml_tensor * llama_model_qwen4exp::graph::build_norm_gated(
+     return ggml_mul(ctx0, normalized, gated);
+ }
+ 
++static bool qwen4exp_skip_qsa_score_enabled() {
++    static const bool en = []() {
++        const char * s = std::getenv("GGML_RDNA3_SKIP_QSA_SCORE");
++        return !s || s[0] != '0';
++    }();
++    return en;
++}
++
+ // QSA k-pool inputs, shared by the QSA layers: blocks of compress_ratio cells in sequence order, see llama_memory_hybrid_idx
+ class llama_model_qwen4exp::llm_graph_input_kpool : public llm_graph_input_i {
+ public:
+@@ -762,6 +770,10 @@ public:
+         // the scatter mask shape follows n_kv
+         res &= n_kv              == idx->get_n_kv();
+         res &= n_new             == mctx->get_n_kpool_new();
++        const bool want_skip = qwen4exp_skip_qsa_score_enabled() &&
++            mctx->get_n_kpool() <= top_k_budget &&
++            params.cparams.cb_eval == nullptr;
++        res &= skip_qsa_score == want_skip;
+ 
+         return res;
+     }
+@@ -781,7 +793,10 @@ public:
+     uint32_t n_new = 0; // padded to a stable bound, never below 1
+     uint32_t n_sel = 0;
+     uint32_t n_kv  = 0;
++    uint32_t top_k_budget = 0;
+     bool     is_dev_kpool = false;
++    bool     skip_qsa_score = false;
++    ggml_tensor * sel_all_pools = nullptr;
+ };
+ 
+ llama_model_qwen4exp::llm_graph_input_kpool * llama_model_qwen4exp::graph::build_inp_kpool(const llama_memory_hybrid_idx_context * mctx_hyb) {
+@@ -793,13 +808,20 @@ llama_model_qwen4exp::llm_graph_input_kpool * llama_model_qwen4exp::graph::build
+ 
+     auto inp = std::make_unique<llm_graph_input_kpool>(mctx_hyb, kpool);
+ 
++    inp->top_k_budget   = hparams.indexer_top_k / kpool;
++    inp->skip_qsa_score = qwen4exp_skip_qsa_score_enabled() &&
++        (n_pool <= inp->top_k_budget) &&
++        (cparams.cb_eval == nullptr);
++
+     inp->k_idxs     = mctx_idx->build_input_k_idxs(ctx0, ubatch);
+     const bool use_dev_kpool = (n_tokens <= 8 && ubatch.n_seqs_unq == 1 && mctx_hyb->has_dev_kpool());
+     inp->is_dev_kpool = use_dev_kpool;
+     if (use_dev_kpool) {
+         inp->pool_cells = mctx_hyb->view_dev_pool_cells(ctx0, n_pool);
+         inp->pool_idxs  = mctx_hyb->view_dev_pool_idxs(ctx0, n_pool);
+-        inp->pool_mask  = ggml_new_tensor_2d(ctx0, GGML_TYPE_I32, 2, n_tokens);
++        inp->pool_mask  = inp->skip_qsa_score
++            ? ggml_new_tensor_2d(ctx0, GGML_TYPE_F16, n_pool, n_tokens)
++            : ggml_new_tensor_2d(ctx0, GGML_TYPE_I32, 2, n_tokens);
+         inp->tail_idxs  = ggml_new_tensor_2d(ctx0, GGML_TYPE_I32, kpool - 1, n_tokens);
+         ggml_set_input(inp->pool_mask);
+         ggml_set_input(inp->tail_idxs);
+@@ -890,21 +912,32 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+     // scatter the fresh pooled keys into their rep rows, then gather all n_pool of them by cell:
+     // the older pools come from the rows earlier ubatches wrote
+     ggml_build_forward_expand(gf, kpool_cache.scatter_pooled(pooled_new, inp_kpool->new_pool_rep));
+-    ggml_tensor * pooled = kpool_cache.gather_pooled(inp_kpool->pool_cells);
+-    pooled = ggml_reshape_3d(ctx0, pooled, idx_dim, 1, n_pool);
+-    cb(pooled, "indexer_k", il);
+-
+-    ggml_tensor * q = build_lora_mm(model.layers[il].index_q_proj, cur);
+-    q = ggml_reshape_3d(ctx0, q, idx_dim, n_idx_h, n_tokens);
+-    q = build_norm(q, model.layers[il].index_q_norm, nullptr, LLM_NORM_RMS, il);
+-    q = build_rope(q, inp_pos, il);
+-    cb(q, "indexer_q", il);
+-
+-    // the reference sums the rectified head scores unweighted, scaled by 1/sqrt(head_dim),
+-    // which is the lightning indexer with every head weight set to that scale
+-    ggml_tensor * weights = ggml_fill(ctx0, ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, n_idx_h, n_tokens), 1.0f/sqrtf((float) idx_dim));
+-    ggml_tensor * score = ggml_lightning_indexer(ctx0, q, pooled, weights, inp_kpool->pool_mask); // [n_pool, n_tokens]
+-    cb(score, "indexer_score", il);
++
++    if (inp_kpool->skip_qsa_score && inp_kpool->sel_all_pools != nullptr) {
++        return inp_kpool->sel_all_pools;
++    }
++
++    ggml_tensor * score = nullptr;
++    if (inp_kpool->skip_qsa_score) {
++        // Every eligible pool fits within indexer_top_k, so selection reduces to visibility (#39).
++        score = ggml_cast(ctx0, inp_kpool->pool_mask, GGML_TYPE_F32);
++    } else {
++        ggml_tensor * pooled = kpool_cache.gather_pooled(inp_kpool->pool_cells);
++        pooled = ggml_reshape_3d(ctx0, pooled, idx_dim, 1, n_pool);
++        cb(pooled, "indexer_k", il);
++
++        ggml_tensor * q = build_lora_mm(model.layers[il].index_q_proj, cur);
++        q = ggml_reshape_3d(ctx0, q, idx_dim, n_idx_h, n_tokens);
++        q = build_norm(q, model.layers[il].index_q_norm, nullptr, LLM_NORM_RMS, il);
++        q = build_rope(q, inp_pos, il);
++        cb(q, "indexer_q", il);
++
++        // the reference sums the rectified head scores unweighted, scaled by 1/sqrt(head_dim),
++        // which is the lightning indexer with every head weight set to that scale
++        ggml_tensor * weights = ggml_fill(ctx0, ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, n_idx_h, n_tokens), 1.0f/sqrtf((float) idx_dim));
++        score = ggml_lightning_indexer(ctx0, q, pooled, weights, inp_kpool->pool_mask); // [n_pool, n_tokens]
++        cb(score, "indexer_score", il);
++    }
+ 
+     const int64_t n_top_pool = std::min<int64_t>(n_pool, hparams.indexer_top_k / kpool);
+     ggml_tensor * top_k = ggml_top_k(ctx0, score, n_top_pool); // [n_top_pool, n_tokens], unordered
+@@ -927,6 +960,9 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+         }
+         res->add_fused_node({LLM_FUSED_OP_TOP_K_MASK, sel, il});
+         cb(sel, "indexer_sel", il);
++        if (inp_kpool->skip_qsa_score) {
++            inp_kpool->sel_all_pools = sel;
++        }
+ 
+         return sel;
+     }
+@@ -980,6 +1016,9 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+     sel = ggml_view_2d(ctx0, sel, n_kv, n_tokens, sel->nb[2], 0);
+     sel = ggml_cont(ctx0, sel);
+     cb(sel, "indexer_sel", il);
++    if (inp_kpool->skip_qsa_score) {
++        inp_kpool->sel_all_pools = sel;
++    }
+ 
+     return sel;
+ }
+diff --git a/tools/server/server-common.h b/tools/server/server-common.h
+index 1725955c1..05db138b0 100644
+--- a/tools/server/server-common.h
++++ b/tools/server/server-common.h
+@@ -252,9 +252,9 @@ public:
+ 
+     llama_tokens get_text_tokens() const;
+ 
+-    // zero-copy pointer to text tokens when no media chunks are present (WS-19A)
++    // zero-copy pointer to text tokens when no media chunks are present (WS-19A, #29)
+     const llama_tokens * get_text_tokens_ptr() const {
+-        return has_mtmd ? nullptr : &tokens;
++        return map_idx_to_media.empty() ? &tokens : nullptr;
+     }
+ 
+     std::vector<char> serialize() const;
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 6ef7d48df..0b08b705f 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -4959,7 +4959,8 @@ private:
+                 slot.state = SLOT_STATE_GENERATING;
+ 
+                 if (slot.can_speculate()) {
+-                    common_speculative_begin(spec.get(), slot.id, slot.prompt.tokens.get_text_tokens());
++                    const llama_tokens * zc = slot.prompt.tokens.get_text_tokens_ptr();
++                    common_speculative_begin(spec.get(), slot.id, zc ? *zc : slot.prompt.tokens.get_text_tokens());
+                 }
+             } else if (slot.state != SLOT_STATE_GENERATING) {
+                 return;
+@@ -5070,7 +5071,14 @@ private:
+                     ggml_spec_trace_logf("SRV_VERIFY_BEG t=%lld nd=%zu\n", (long long) ggml_spec_trace_now_ns(), n_draft);
+                 }
+ #endif
+-                common_sampler_ptr smpl_save(common_sampler_clone(slot.smpl.get()));
++                // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint
++                const bool use_ckpt_tgt =
++                    ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
++                    (ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_RS && n_draft > llama_n_rs_seq(ctx_tgt));
++                common_sampler_ptr smpl_save;
++                if (use_ckpt_tgt && !slot.spec_is_replay) {
++                    smpl_save.reset(common_sampler_clone(slot.smpl.get()));
++                }
+ 
+                 GGML_ASSERT(spec_i_batch.size() == n_draft + 1);
+                 GGML_ASSERT(slot.spec_draft_q.empty() || (slot.spec_draft_q.size() == slot.spec_draft.size()));
+@@ -5097,11 +5105,6 @@ private:
+ 
+                 const uint32_t n_rollback = slot.spec_draft.size() + 1 - accepted.size();
+ 
+-                // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint
+-                const bool use_ckpt_tgt =
+-                    ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
+-                    (ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_RS && n_draft > llama_n_rs_seq(ctx_tgt));
+-
+                 // check for partial draft acceptance
+                 if (n_rollback > 0) {
+                     if (use_ckpt_tgt) {
+@@ -5126,6 +5129,7 @@ private:
+                         slot.mem.seq_rm(slot.id, ckpt.pos_max + 1, -1);
+ 
+                         slot.prompt.tokens.keep_first(ckpt.n_tokens);
++                        GGML_ASSERT(smpl_save != nullptr);
+                         common_sampler_copy(smpl_save.get(), slot.smpl.get());
+ 
+                         return;
+-- 
+2.56.1
+
