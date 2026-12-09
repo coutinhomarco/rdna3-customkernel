@@ -1,6 +1,6 @@
 # Optimization History
 
-![Complete RX 7900 XT Journey from Stock ROCm/HIP through Wave 19](full_journey_from_stock_hip.png)
+![Complete RX 7900 XT Journey from Stock ROCm/HIP through Wave 24](full_journey_from_stock_hip.png)
 
 Chronological progression across all **24 waves** on the same workstation (**AMD Radeon RX 7900 XT 20 GB**, Linux, ROCm/HIP 7.x, HIP Graphs enabled, `K=q5_0 / V=q4_0`, greedy decoding). All Qwen4 Waves 1–24 commits are consolidated in the pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt`). Pre-wave exploratory work (Vulkan baseline, HIP v1–v3.2) is archived in [EARLY_EXPERIMENTS.md](EARLY_EXPERIMENTS.md), and the granular early log is in [LEGACY_CHANGELOG.md](LEGACY_CHANGELOG.md).
 
