@@ -1,0 +1,99 @@
+{
+  "label": "parity_0k_on",
+  "ctx": 8192,
+  "depth_tokens": 0,
+  "spec_type": "draft-dflash2",
+  "prefill_tps": 0.0,
+  "prefill_telemetry": {},
+  "runs": {
+    "coding": {
+      "prompt_n": 47,
+      "cache_n": 0,
+      "prompt_tps": 590.23,
+      "pred_n": 256,
+      "pred_ms": 1187.22,
+      "pred_tps": 214.79,
+      "draft_n": 264,
+      "draft_acc": 149,
+      "steps": 107,
+      "mean_accepted": 1.3925,
+      "ms_per_step": 11.1,
+      "tok_per_j": 0.9853,
+      "telemetry": {
+        "n_samples": 7,
+        "median_sclk_mhz": 2895.0,
+        "max_sclk_mhz": 2899.0,
+        "median_mclk_mhz": 1349.0,
+        "median_fclk_mhz": 2000,
+        "mean_power_w": 218.0,
+        "max_power_w": 254.0,
+        "max_t_junc_c": 55.0,
+        "max_t_mem_c": 62.0
+      },
+      "hash": "4f6ad9ebdf386606"
+    },
+    "reasoning": {
+      "prompt_n": 48,
+      "cache_n": 0,
+      "prompt_tps": 603.17,
+      "pred_n": 256,
+      "pred_ms": 618.64,
+      "pred_tps": 412.2,
+      "draft_n": 219,
+      "draft_acc": 205,
+      "steps": 51,
+      "mean_accepted": 4.0196,
+      "ms_per_step": 12.13,
+      "tok_per_j": 1.7578,
+      "telemetry": {
+        "n_samples": 4,
+        "median_sclk_mhz": 2878.5,
+        "max_sclk_mhz": 2881.0,
+        "median_mclk_mhz": 1349.0,
+        "median_fclk_mhz": 2000.0,
+        "mean_power_w": 234.5,
+        "max_power_w": 260.0,
+        "max_t_junc_c": 57.0,
+        "max_t_mem_c": 63.0
+      },
+      "hash": "cbf7cf466f1badd7"
+    },
+    "tool_call": {
+      "prompt_n": 51,
+      "cache_n": 0,
+      "prompt_tps": 656.06,
+      "pred_n": 256,
+      "pred_ms": 883.58,
+      "pred_tps": 288.6,
+      "draft_n": 246,
+      "draft_acc": 178,
+      "steps": 78,
+      "mean_accepted": 2.2821,
+      "ms_per_step": 11.33,
+      "tok_per_j": 1.1965,
+      "telemetry": {
+        "n_samples": 5,
+        "median_sclk_mhz": 2883.0,
+        "max_sclk_mhz": 2887.0,
+        "median_mclk_mhz": 1349.0,
+        "median_fclk_mhz": 2000,
+        "mean_power_w": 241.2,
+        "max_power_w": 263.0,
+        "max_t_junc_c": 58.0,
+        "max_t_mem_c": 64.0
+      },
+      "hash": "0336671f68f037b0"
+    }
+  },
+  "vram_mib": 16459.4,
+  "gtt_mib": 413.9,
+  "core_avg_tps": 305.2,
+  "all_avg_tps": 305.2,
+  "trace": {
+    "step_med_ms": 11.088,
+    "tgt_gpu_med_ms": 9.623,
+    "dft_fwd_med_ms": 1.062,
+    "tgt_upd": 0,
+    "eager_total": 0
+  }
+}

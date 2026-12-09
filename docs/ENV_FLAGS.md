@@ -7,7 +7,7 @@ All custom kernels and runtime optimizations are flag-gated and read once at sta
 
 ---
 
-## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–19`)
+## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–24`)
 
 Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (portable) and [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](../outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64). Pre-patched source lives in [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt`).
 
@@ -58,6 +58,15 @@ Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (por
 | `GGML_RDNA3_FUSE_QSA_INDEXER_Q5_0` | `1` (`1`) | 18 (WS-18C) | Fuses `GET_ROWS(k_storage[Q5_0], pool_cells) + RESHAPE + FILL + LIGHTNING_INDEXER` with NT `Q5_0` loads (`95 VGPR`, `-154 MB/step`, `-167…-277 MiB` VRAM) | exact |
 | `GGML_RDNA3_SPARSE_TOPK_COMPACT` | `1` (`1`) | 18 (WS-18B) | Multi-WG (`G=32 × B`) atomic last-block Top-K (`29/33 VGPR`) emitting compact `kv_rows` + `kv_count` into `1.45 MiB` `rdna3_qsa_sparse_buf` (skips `960 KB/layer` dense `-INF` fill, `1,130 → 331 µs` @ 120K) | exact |
 | `GGML_RDNA3_SPARSE_FA_GQA8` | `1` (`1`) | 18 (WS-18A) | RDNA3 indirect-`kv_rows` GQA=8 `Q5_0/Q4_0` sparse Flash Attention (`84 VGPR / 0 B spill`, exact FP32 Q·K/P·V, `3,190 → 468 µs` @ 120K) | FP32 exact (`2.86e-8` vs FP64) |
+| `GGML_RDNA3_GDN_W32_FUSED` | `1` (`1`) | 20 (WS-20A) | 0-ULP NT-load `gated_delta_net_rdna3_8l_replay` + inline `decay_gates` (`-30` ops/step, `71 VGPR`) | exact |
+| `GGML_RDNA3_BF16_MMVF` | `1` (`1`) | 20 / 21 | Zero-LDS Wave32 `rdna3_mul_mat_vec_bf16_f32` (`ne01 <= 512`, `B <= 6`, QSA `indexer.{q,k}_proj`) | near-exact |
+| `GGML_RDNA3_WIDE_VERIFY_B6` | `1` (`1`) | 20 (WS-20B) | Extends `QSAROWS`, `moe_router_topk_256`, `mmq-few`, and `mmvq` wide decode to `B <= 6` (`K <= 5`) | exact |
+| `GGML_RDNA3_ADAPTIVE_K` | `1` (`1`) | 20 (WS-20C) | Confidence-gated dynamic `K ∈ {2..5}` + lazy multi-`B` decode-verify graph pool | exact |
+| `GGML_RDNA3_GPU_TOPK_READBACK` | `1` (`1`) | 20 (`fea45f0`) | Exact GPU top-K target logit readback for sampled decoding (`top-k <= 64`, 60/60 parity) | exact |
+| `GGML_RDNA3_QSA_SPLITK_WIDE` | `1` (`1`) | 20 (`fea45f0`) | Retuned QSA sparse-attention `split_k` (`MAX_SLICES=2304`) for `B=3..6` | exact |
+| `GGML_RDNA3_MMAP_EVICT_GPU` | `1` (`1`) | 20 (`c0739d8`) | Evicts GPU-uploaded mmap pages (`POSIX_FADV_DONTNEED`) & prefetches CPU PLE tables | exact |
+| `GGML_RDNA3_HC_UP_PRE_Q8_0` | `1` (`1`) | 21 (`0dd6fc8`) | `rdna3_hc_up_pre_kernel<GGML_TYPE_Q8_0>` + `4D2_hc_up_pre_q8_0` for `GSQ-RCO` `Q8_0` shared experts (`600/600`) | near-exact |
+| `GGML_RDNA3_MOE_DOWN_HW16` / `_ROWS` | `1` / `0` (`1` / `4`) | 21 (`0dd6fc8`) | Half-warp `K=512` MoE `down` kernel (`IQ3_S`/`IQ3_XXS`/`IQ2_S`) with register reuse | exact |
 
 ### DFlash2 Drafter Flags (Qwen4)
 
@@ -68,6 +77,7 @@ Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (por
 | `GGML_RDNA3_DFLASH2_SKIP_ANCHOR` | `1` (`1`) | 13 | Skips anchor-column draft LM head projection | exact |
 | `GGML_RDNA3_FUSE_DFLASH2_CONV` | `1` (`1`) | 13 | Fuses 18-node `dflash2` grouped depthwise conv (`k=2`) into 1 kernel | exact |
 | `GGML_RDNA3_FAST_TOPK` | `1` (`1`) | 15 | 2-stage single-pass block Top-K replacing 10-launch radix Top-K (`k<=32`) | exact |
+| `GGML_RDNA3_DFLASH2_VOCAB_LUT` | path | 20 (WS-20D) | Path to `vocab_remap_98304.bin` for zero-VRAM frequency-remapped `VocabTrim` (`rdna3_mmvq_q6k_vocab_lut`) | exact |
 | `GGML_RDNA3_FUSE_DRAFT_Q8` | `1` (`0`) | 16 (4A) | Elides redundant `quantize_q8_1` after `rdna3_rms_norm_mul_q8_2048_exact` on `DFT_FWD` & `DFT_KV` | exact |
 | `GGML_RDNA3_FUSE_DRAFT_TAIL` | `1` (`0`) | 16 (4A) | Fuses DFlash2 post-TopK gather/normalize/pack tail into `rdna3_dflash2_post_topk_pack_q6k` | exact |
 | `GGML_RDNA3_FUSE_DRAFT_CONV_NORM` | `1` (`1`) | 17 (WS-4d) | Fuses `dflash2` `conv_k2 + ADD(res) + RMS_NORM + MUL + Q8_1_EXACT` (`-18` ops, `-47 µs` draft fwd) | exact |
@@ -126,4 +136,7 @@ Uses the Wave 1–9 attention and runtime flags above plus CLI speculative chain
 | `SPEC_TIMING_FILE` | unset | Writes unprofiled 7-phase per-step JSON/log trace (requires `-DLLAMA_SPEC_TIMING_TRACE=ON`) |
 | `GGML_RDNA3_MAPPED_H2D` | `0` | Opt-in zero-copy `hipHostMallocMapped \| WriteCombined` H2D scatter (`-7 MiB` VRAM, but `+39 µs` med / `+553 µs` P95 unprofiled vs SDMA burst — keep `0`) |
 | `GGML_RDNA3_FUSE_MMVQ_SCALE` | `0` | Disabled on Qwen4 Wave 13+: fused MMVQ+scale increases VGPR pressure and regresses decode |
+| `GGML_RDNA3_WMMA_STRICT_ISOLATION` | `0` | Opt-in (`#86`): compile-time strict 2-pass WMMA mixed-visibility isolation (`-12..18 ms/chunk` when `0`) |
+| `GGML_RDNA3_MMQ_FEW_Q8_0` | `0` | Opt-in `Q8_0` in `mmq-few-wmma` (slower than `mul_mat_vec_q` at `B=4` in A/B test; keep `0`) |
+| `GGML_RDNA3_IQ3_LDS_LUT` | `1` | Enables L0/register-reused fast IQ3 decode dot (`rdna3_vec_dot_iq3_*_q8_1_u`) |
 | `GGML_RDNA3_PROJECTION`, `GGML_RDNA3_IQ4_PANEL`, `GGML_RDNA3_MMQ_FUSE` | `0` | Superseded / non-winning early Wave 1–6 screens |

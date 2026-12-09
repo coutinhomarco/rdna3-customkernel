@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Portable RDNA3 (gfx1100) launcher for Qwen4-35B-A3B with all Wave 12-19 optimizations enabled.
+# Portable RDNA3 (gfx1100) launcher for Qwen4-35B-A3B with all Wave 12-24 optimizations enabled.
 #
 # Usage:
-#   MODEL=/path/to/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf \
-#   DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v2.gguf \
+#   MODEL=/path/to/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf \
+#   DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v3.gguf \
 #   scripts/run-qwen4.sh [options] [-- extra llama-server args...]
 #
 # Options:
-#   --64k | --128k      Context window (default: --64k = 65536; --128k = 131072)
+#   --64k | --128k | --256k  Context window (default: --64k = 65536; --128k = 131072; --256k = 262144 for GSQ-RCO)
 #   --dflash2           Use DFlash2 drafter (default when DRAFT is set)
 #   --ngram             Chain zero-copy ngram-mod + DFlash2 (n-match=12, n-min=3, n-max=3)
 #   --mtp               Use built-in MTP drafter instead of DFlash2 (no DRAFT file needed)
@@ -25,6 +25,7 @@
 #   MODEL               Path to Qwen4-35B-A3B target GGUF (required; also accepts QWEN4_MODEL)
 #   DRAFT               Path to DFlash2 draft GGUF (optional; also accepts QWEN4_DFLASH)
 #   MMPROJ              Path to vision projector GGUF (optional; also accepts QWEN4_MMPROJ)
+#   VOCAB_LUT           Path to vocab_remap_98304.bin (optional; auto-detected next to DRAFT if present)
 #   DEVICE              ROCm device name (default: ROCm0)
 #   HOST / PORT         Bind host/port (default: 127.0.0.1 / 8080)
 #   THREADS             CPU threads -t / -tb (default: 8)
@@ -76,6 +77,7 @@ while [ $# -gt 0 ]; do
         --dry-run)         dry=1; shift ;;
         --64k|-64k)        ctx_size=65536; shift ;;
         --128k|-128k)      ctx_size=131072; shift ;;
+        --256k|-256k)      ctx_size=262144; shift ;;
         --dflash2)         spec_mode="dflash2"; shift ;;
         --ngram)           spec_mode="dflash2"; use_ngram=1; shift ;;
         --mtp)             spec_mode="mtp"; shift ;;
@@ -114,12 +116,16 @@ if [ "$spec_mode" = "dflash2" ]; then
     }
 fi
 
-# Adjust -ub to stay safely inside 20 GB VRAM (RX 7900 XT) when MTP or GPU vision is active at 128K
+# Adjust -ub to stay safely inside 20 GB VRAM (RX 7900 XT) when MTP or non-GSQ-RCO GPU vision is active at >=128K
+is_gsq_rco=0
+case "$MODEL" in
+    *GSQ-RCO*) is_gsq_rco=1 ;;
+esac
 if [ "$spec_mode" = "mtp" ]; then
     if [ "$ctx_size" -ge 131072 ] || [ "$vision_mode" = "gpu" ]; then
         ubatch_size=256
     fi
-elif [ "$ctx_size" -ge 131072 ] && [ "$vision_mode" = "gpu" ]; then
+elif [ "$is_gsq_rco" = "0" ] && [ "$ctx_size" -ge 131072 ] && [ "$vision_mode" = "gpu" ]; then
     ubatch_size=256
 fi
 
@@ -180,11 +186,20 @@ rdna3_defaults=(
     GGML_RDNA3_PERSISTENT_KPOOL_META=1
     GGML_RDNA3_SPARSE_TOPK_COMPACT=1
     GGML_RDNA3_SPARSE_FA_GQA8=1
+    # Wave 20: confidence-gated Adaptive-K (2..5)
+    GGML_RDNA3_ADAPTIVE_K=1
 )
 for kv in "${rdna3_defaults[@]}"; do
     k="${kv%%=*}"
     [ -n "${!k+x}" ] || export "$kv"
 done
+if [ -z "${GGML_RDNA3_DFLASH2_VOCAB_LUT+x}" ]; then
+    if [ -n "${VOCAB_LUT:-}" ] && [ -f "$VOCAB_LUT" ]; then
+        export GGML_RDNA3_DFLASH2_VOCAB_LUT="$VOCAB_LUT"
+    elif [ -n "$DRAFT" ] && [ -f "$(dirname "$DRAFT")/vocab_remap_98304.bin" ]; then
+        export GGML_RDNA3_DFLASH2_VOCAB_LUT="$(dirname "$DRAFT")/vocab_remap_98304.bin"
+    fi
+fi
 
 cmd=(
     "$SERVER"
@@ -213,13 +228,15 @@ else
 fi
 
 if [ "$spec_mode" = "dflash2" ]; then
+    dflash_n_max=5
+    [ "${GGML_RDNA3_ADAPTIVE_K:-1}" = "0" ] && dflash_n_max=3
     if [ "$use_ngram" = "1" ]; then
         cmd+=(
-            --spec-type ngram-mod,draft-dflash2 -md "$DRAFT" --spec-draft-n-max 3
+            --spec-type ngram-mod,draft-dflash2 -md "$DRAFT" --spec-draft-n-max "$dflash_n_max"
             --spec-ngram-mod-n-match 12 --spec-ngram-mod-n-min 3 --spec-ngram-mod-n-max 3
         )
     else
-        cmd+=(--spec-type draft-dflash2 -md "$DRAFT" --spec-draft-n-max 3)
+        cmd+=(--spec-type draft-dflash2 -md "$DRAFT" --spec-draft-n-max "$dflash_n_max")
     fi
     if [ "$probabilistic" = "1" ]; then
         cmd+=(--spec-draft-sampling probabilistic)

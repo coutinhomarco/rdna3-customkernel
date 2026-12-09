@@ -18,13 +18,15 @@ Measured on an **AMD Radeon RX 7900 XT** (20 GB GDDR6, 84 CUs / 42 WGPs, Wave32,
 | **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v3` (`K=3`) | `63.3K` (64K ctx) | `56.2 t/s` *(W6)* | **`248.0 t/s`** avg · **`249.0 t/s`** tool · `3,039 t/s` prefill | **4.41×** | `19.39 GiB` / `136 MiB` | [Wave 19](outputs/wave19-dflash2-posttraining/README.md) |
 | **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v3` (`K=3`) | `120.0K` (128K ctx) | `41.3 t/s` *(W6)* | **`234.8 t/s`** avg *(peak `242.0`)* · **`251.1 t/s`** tool (+ngram) | **5.69×** | `19.98 GiB` / `136 MiB` | [Wave 19](outputs/wave19-dflash2-posttraining/README.md) |
 | **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-Q6_K-v3` (`K=3`) | Held-out Agent (12) | `204.9 t/s` *(W18 v2)* | **`221.2 t/s`** avg (`AL 2.57 → 2.74`, `10/12` wins) | **+7.9% over W18** | `19.39 GiB` / `136 MiB` | [Wave 19](outputs/wave19-dflash2-posttraining/README.md) |
+| **Qwen4-35B-A3B** (`UD-IQ3_S`) + `DFlash2-v3/v4` (`AK 2..5`) | `0K / 63.3K / 120K` | `66.0 / 56.2 / 41.3` | **`293.4 / 279.3 / 272.3 t/s`** avg · `244.5` agent | **4.44×–6.59×** | `19.69 GiB` / `76 MiB` | [Wave 20](outputs/wave20-kernel-squeeze-adaptive-k/README.md) |
+| **Qwen4-35B-A3B** (`GSQ-RCO IQ3_S`) + `DFlash2-v3` (`AK 2..5`) | `64K / 120K / 256K+Vis` | `—` | **`263.0 / 281.4 / 283.2 t/s`** avg · `3,058` prefill | **`+10.3%` vs `UD` @ 120K** | **`17.5 GiB` / `19.5 GiB` @ 256K+Vis** | [Waves 21–24](outputs/wave21-24-gsq-rco-iq3s/README.md) |
 | **Qwen3.8-27B** (`UD-IQ4_XS`) + `DFlash2` + `ngram-mod` | `58.5K` (64K ctx) | `57.3 t/s` *(coding)* | **`119.9 t/s`** coding · `0.564 tok/J` | **2.09×** | `18.21 GiB` / `0` spill | [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) |
 | **Qwen3.8-27B** (`UD-IQ4_XS`) + `DFlash2` + `ngram-mod` | `120.9K` (128K ctx) | `33.8 t/s` *(coding)* | **`103.7 t/s`** coding · `0.480 tok/J` | **3.07×** | `19.32 GiB` / `0` spill | [Wave 10](outputs/wave10-vskip-vocabtrim/README.md) |
 | **Inkling-2-Mini** (`UD-Q3_K_XL` NVFP4 MoE) + `dspark` | `0K` (64K ctx) | `133.9 t/s` *(copy)* | **`185.4 t/s`** copy · **`186.9 t/s`** warm coding | **1.38×** | `—` | [Inkling-2-Mini](outputs/inkling2-mini/README.md) |
 
 ---
 
-## Flagship Line: Qwen4-35B-A3B + DFlash2 (`Waves 14 → 19`)
+## Flagship Line: Qwen4-35B-A3B + DFlash2 (`Waves 14 → 24`)
 
 `Qwen4-35B-A3B` is a 40-layer hybrid architecture (**30 Gated-DeltaNet + 10 QSA sparse attention**, 256-expert top-8 MoE, 4-stream Hyper-Connections, host-resident PLE) paired with a 5-layer `DFlash2` block-diffusion drafter (`K=3`, batch `B=4`).
 
@@ -36,6 +38,8 @@ Measured on an **AMD Radeon RX 7900 XT** (20 GB GDDR6, 84 CUs / 42 WGPs, Wave32,
 | **Wave 17** (`71f3b56`) | `11.87 / 15.48 / 16.73 ms` | `1,058` (`-57.0%`) | `254.5 t/s` (`203.6 / 294.9 / 264.9`) | `187.5 t/s` | `171.1 t/s` | **`0` rebuilds / `0` eager** |
 | **Wave 18** (`dc278cf`) | `11.85 / 12.26 / 12.47 ms` | `~1,048` | **`257.4 t/s` (`205.5 / 300.0 / 266.8`)** | `245.4 t/s` (`+30.9%`) | `218.1 t/s` (`+27.5%`) | **`0` rebuilds / `0` eager** |
 | **Wave 19** (`a590ec4` + `Q6_K-v3`) | **`11.90 / 12.23 / 12.26 ms`** | **`~1,048`** | `216.5` coding / `196.9` pt-br · **`221.2` agent** | **`248.0 t/s`** | **`234.8 t/s` (`+7.7%`, peak `242.0`)** | **`0` rebuilds / `0` eager** |
+| **Wave 20** (`c0739d8` + `AK 2..5 + LUT`) | `11.62 ms` *(K=3)* | `~1,020` | **`293.4 t/s`** (`v4`, `344.7` reas) | **`279.3 t/s`** (`v4`) | **`272.3 t/s`** (`v3`, `244.5` agent) | **`0` rebuilds / `0` eager** |
+| **Waves 21–24** (`0dd6fc8`, `GSQ-RCO IQ3_S`) | **`11.89 / 11.89 ms`** *(64K/120K)* | `—` | **`9.68 ms`** `tgt` (`B=4 d=0`, `-0.07 ms` vs `UD`) | **`263.0 t/s`** (`17.27 GiB`) | **`281.4 t/s`** (`283.2` @ 256K+Vis) | **`0` spill** |
 
 ### Four Pillars Behind the Speedup
 
@@ -62,6 +66,8 @@ Negative results are documented with the same rigor as wins. Full catalog in [do
 | **Short-context WMMA beats `fattn-vec` below `2048` KV** | Routing `Q->ne[1] <= 4` to `fattn-vec` at `n_kv <= 2048` saved 20 dequant launches/step but regressed **`+224 µs/step`** vs `fattn-mma-f16`. | Keep `fattn-vec` threshold at `K->ne[1] > 2048` on `gfx1100`. |
 | **`K=3` (`B=4`) is the long-context ridge point on 7900 XT** | At `63.3K`, `K=4` (`B=5`) spills out of register-resident `QSAROWS` (`NQ=1..4`) and `mmq_few`, adding **`+4.3 ms/step`** (`183.2 → 151.7 t/s`). | Use `--spec-draft-n-max 3` across 0–128K context. |
 | **80 MiB Infinity Cache captures `B=4` MoE expert reuse** | Active MoE weights (~35 MB/layer) fit in Infinity Cache; `mul_mat_vec_q_moe` sustains `590–678 GB/s` (87–99% STREAM), beating padded grouped `MMQ` by `1.86 ms/step`. | Keep `mul_mat_vec_q_moe` for decode `B <= 4`; guard any grouped MoE with compile-time `M` specialization to avoid VGPR spill. |
+| **LDS-only barriers stop L0 cache flushing on IQ LUT MMQ** | `__syncthreads()` compiles on `gfx1100` to `s_barrier; buffer_gl0_inv`, wiping the 32 KB L0 cache 4×/K-tile. Replacing with local-only fences (`ggml_cuda_mmq_syncthreads_lds`) emits `0` `buffer_gl0_inv`. | Use LDS-only fences inside `mul_mat_q` tiles so read-only IQ grids and `y` tiles remain hot in L0. |
+| **2 KB `iq3s_grid` in L0 beats LDS LUT staging** | Staging `iq3s_grid` in LDS triggers 32-way bank conflicts (`+4.6 ms/chunk` prefill, `+65 µs` decode `hw16`), whereas 2 KB `iq3s_grid` stays 100% resident in the 32 KB L0 vector cache. | Keep IQ grid tables in global/constant L0 cache and use register-only `u[0..7]` reuse (`0 B` spill). |
 
 ---
 
@@ -80,9 +86,9 @@ Every accepted patch in this repository satisfies four gates before commit:
 
 **Requirements:** AMD Radeon RX 7900 XT / XTX (`gfx1100`), Linux, **ROCm/HIP 7.x** (`/opt/rocm`), CMake, Git, `jemalloc` (recommended), and GGUF weights for your target + draft models.
 
-### Option A: Qwen4-35B-A3B + DFlash2 (Waves 11–19 — Recommended)
+### Option A: Qwen4-35B-A3B + DFlash2 (Waves 11–24 — Recommended)
 
-Builds from the pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` branch / `v19-rdna3` tag — contains all 43 verified commits from Waves 1–19; incremental patches are also archived in [wave14](outputs/wave14-v2-framework/README.md) → [wave19](outputs/wave19-dflash2-posttraining/README.md)):
+Builds from the pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` branch — contains all verified commits from Waves 1–24; incremental patches are also archived in [wave14](outputs/wave14-v2-framework/README.md) → [wave21-24](outputs/wave21-24-gsq-rco-iq3s/README.md)):
 
 ```bash
 git clone https://github.com/coutinhomarco/rdna3-customkernel.git && cd rdna3-customkernel
@@ -129,16 +135,18 @@ rdna3-customkernel/
 │   ├── full_journey_from_stock_hip.png   # Complete Stock HIP → Wave 19 benchmark overview
 │   ├── SERVING_GUIDE.md                  # Practical setup, RX 7900 XT/XTX sizing & multi-agent serving
 │   ├── ARCHITECTURE.md                   # Kernel design & HIP Graph integration
-│   ├── OPTIMIZATION_HISTORY.md           # Chronological index of Waves 0–19
+│   ├── OPTIMIZATION_HISTORY.md           # Chronological index of Waves 0–24
 │   ├── RDNA3_LESSONS.md                  # Hardware findings, compiler quirks & rejected ideas
 │   ├── ENV_FLAGS.md                      # Complete GGML_RDNA3_* environment flag reference
 │   ├── BENCHMARKING.md                   # Measurement protocol & hardware setup
 │   └── TROUBLESHOOTING.md                # Common ROCm/HIP build and runtime issues
-├── patches/                              # Qwen3.8 Waves 1–10 patch (Qwen4 Waves 1–19 live in llama.cpp-rdna3)
+├── patches/                              # Qwen3.8 Waves 1–10 patch (Qwen4 Waves 1–24 live in llama.cpp-rdna3)
 ├── scripts/                              # build-qwen4.sh · run-qwen4.sh · build.sh · run-server.sh · quick-bench.py
 ├── skills/                               # Hardware-aware local LLM GPU optimization skill framework
 └── outputs/                              # Per-wave patches, raw JSON benchmarks, traces & tools
     ├── INDEX.md                          # Full directory index of all experiments
+    ├── wave21-24-gsq-rco-iq3s/           # Waves 21–24: GSQ-RCO IQ3_S kernels, IQ1_M MMQ, LDS-only barriers (281.4/283.2 t/s @ 120K/256K+Vis)
+    ├── wave20-kernel-squeeze-adaptive-k/ # Wave 20: GDN replay, BF16 MMVF, Adaptive-K (2..5), VocabTrim LUT, Draft-OPD v4 (293.4/279.3/272.3 t/s)
     ├── wave19-dflash2-posttraining/      # Wave 19 (WS-19A–D): zero-copy ngram-mod + DFlash2-Q6_K-v3 (248.0 / 234.8 t/s, 221.2 agent)
     ├── wave18-qsa-long-context/          # Wave 18 (WS-18C/D/B+A): QSA long-context knee eliminated (257.4 / 245.4 / 218.1 t/s)
     ├── wave17-ws1-ws4-fusions/           # Wave 17 (WS-1..WS-4): 1,058 ops/cyc, 11.87 ms, 254.5 / 187.5 / 171.1 t/s
