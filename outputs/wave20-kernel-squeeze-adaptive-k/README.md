@@ -3,7 +3,7 @@
 **Hardware:** AMD Radeon RX 7900 XT (20 GiB GDDR6, 84 CUs / 42 WGPs, 80 MiB IC, Wave32, `756.9 GB/s` practical roof, ROCm/HIP 7.x)  
 **Target Model:** `Qwen4-35B-A3B-UD-IQ3_S` (30 GDN + 10 QSA MoE, `K=q5_0 / V=q4_0`)  
 **Draft Models:** `Qwen4-35B-A3B-DFlash2-Q6_K-v3` & `Qwen4-35B-A3B-DFlash2-Q6_K-v4` (`309.46 MiB`, `causal=true`, `SWA=2048`, `VocabTrim=98304`)  
-**`llama.cpp` Branch:** `rdna3-opt` (`1bbcc9b5b` WS-20A → `32b8d7a50` WS-20B → `1c3110255` WS-20C → `df38d9810` WS-20D → `c29934278` correctness fixes → `fa4889e19` P0 fixes → `b5d4266fe` P1 fixes → `99fcfbd87` P0 fixes (Batch 3) → `62bd2db97` P0 fixes (Batch 4) → `a425be1d8` Qwen4 correctness fixes (Batch 5) → `df6d3f405` P0 fixes (Batch 6) → `83cb7b886` Qwen4 bug fixes (Batch 7) → `6a80508bb` runtime speedups (Batch 8))
+**`llama.cpp` Branch:** `rdna3-opt` (`1bbcc9b5b` WS-20A → `32b8d7a50` WS-20B → `1c3110255` WS-20C → `df38d9810` WS-20D → `c29934278` correctness fixes → `fa4889e19` P0 fixes → `b5d4266fe` P1 fixes → `99fcfbd87` P0 fixes (Batch 3) → `62bd2db97` P0 fixes (Batch 4) → `a425be1d8` Qwen4 correctness fixes (Batch 5) → `df6d3f405` P0 fixes (Batch 6) → `83cb7b886` Qwen4 bug fixes (Batch 7) → `6a80508bb` runtime speedups (Batch 8) → `fea45f009` GPU top-K readback & wide QSA split_k (#26, #16) → `c0739d8f6` prefill recovery & PLE mmap eviction (#61, #86))
 
 ---
 
@@ -88,6 +88,6 @@ Patched `blk.40.*` (`486.79 MB`, `Q4_K`) in-place inside `Qwen4-35B-A3B-UD-IQ3_S
 ---
 
 ## Artifacts
-* [`patches/`](patches/) — Isolated commits `0001` (WS-20A), `0002` (WS-20B), `0003` (WS-20C), `0004` (WS-20D) on `rdna3-opt`.
+* [`patches/`](patches/) — Incremental patches `0001`–`0015` on `rdna3-opt` (including WS-20A..D `0001`–`0004`, Batch 1–8 fixes `0005`–`0013`, GPU top-K readback / wide QSA split_k `0014`, and prefill recovery / PLE mmap eviction `0015`).
 * [`data/`](data/) — All raw unprofiled JSONs (including `mtp_old_*` and `mtp_new_*`), OOV metadata (`vocab_remap_98304.json`), `v4_opd5_history.json`, `v4_opd5_wise_ft.json`, and summaries.
 * [`tools/`](tools/) — `vgpr_audit.py`, `ab_w20.py`, `run_w20b_sweep.py`, `verify_w20b_parity.py`, `sweep_w20c.py`, `run_w20c_full.py`, `ab_w20d.py`, `build_vocab_remap_lut.py`, `train_dflash2_v4.py`, `run_w20_final.py`, `ab_v4_wise.py`, `graft_mtp_stdlib.py`, `bench_mtp.py`.

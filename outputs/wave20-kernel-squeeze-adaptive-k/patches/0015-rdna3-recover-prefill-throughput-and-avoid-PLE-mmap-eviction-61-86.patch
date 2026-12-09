@@ -1,0 +1,736 @@
+From c0739d8f6fc03257661a5165ea5bc986d3e87a1b Mon Sep 17 00:00:00 2001
+From: coutinhomarco <marquinco@outlook.com>
+Date: Tue, 8 Dec 2026 18:50:02 -0300
+Subject: [PATCH] rdna3: recover prefill throughput and avoid PLE mmap
+ page-cache eviction (#61, #86)
+
+- #61: Tile N_EMBD across DIM_PASSES=2 in lightning_indexer_kernel_tile to
+  restore K_VECS_PER_BLOCK=64 in <25 KiB LDS with full FP32 key precision
+  (0 B spill, 3.18 ms vs 3.11 ms Wave 20 at 61K).
+- #86: Make RDNA3 WMMA mixed-visibility 2-pass A_pos/A_neg isolation a
+  zero-overhead compile-time opt-in via GGML_RDNA3_WMMA_STRICT_ISOLATION=1
+  while keeping #18 kv_live_mask active by default (recovers +12..18 ms/chunk
+  QSA prefill: 64K 3098.8 t/s, 120K 2916.3 t/s).
+- Evict GPU-uploaded unmapped mmap ranges from Linux page cache via
+  posix_fadvise(POSIX_FADV_DONTNEED) (GGML_RDNA3_MMAP_EVICT_GPU, default 1)
+  and prefetch retained CPU mmap ranges so 11 GiB CPU PLE stays resident
+  (120K decode 282.2 t/s, pre_g 73.2 us).
+---
+ ggml/src/ggml-cuda/fattn-mma-f16.cuh    | 176 +++++++++++++---------
+ ggml/src/ggml-cuda/lightning-indexer.cu | 186 ++++++++++++------------
+ src/llama-mmap.cpp                      |  45 +++++-
+ src/llama-mmap.h                        |   3 +-
+ src/llama-model-loader.cpp              |  15 +-
+ 5 files changed, 256 insertions(+), 169 deletions(-)
+
+diff --git a/ggml/src/ggml-cuda/fattn-mma-f16.cuh b/ggml/src/ggml-cuda/fattn-mma-f16.cuh
+index 8c647a092..fba227a9a 100644
+--- a/ggml/src/ggml-cuda/fattn-mma-f16.cuh
++++ b/ggml/src/ggml-cuda/fattn-mma-f16.cuh
+@@ -503,7 +503,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_load_mask(
+ template<int DKQ, int DV, int ncols1, int ncols2, int nwarps,
+     bool use_logit_softcap, bool V_is_K_view, bool use_sparse, bool needs_fixup, bool is_fixup, bool last_iter, bool oob_check,
+     typename T_A_KQ, typename T_B_KQ, typename T_C_KQ, typename T_A_VKQ, typename T_B_VKQ, typename T_C_VKQ,
+-    typename T_K, typename T_V>
++    typename T_K, typename T_V, bool wmma_strict = false>
+ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+         const float2 * const __restrict__ Q_f2,
+         const T_K    * const __restrict__ K_h2,
+@@ -942,7 +942,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+     // On RDNA3, v_wmma*(+0.0h, -x) shifts accumulator rounding by -1 ULP; zero masked-out V rows so stale VRAM cannot leak.
+     uint64_t kv_live_mask = ~uint64_t(0);
+ #if defined(AMD_WMMA_256B_AVAILABLE)
+-    bool any_mixed = false;
++    uint64_t kv_mixed_mask = 0;
+ #endif
+     if (mask_h != nullptr) {
+         static_assert(nbatch_fa <= 64, "kv_live_mask assumes nbatch_fa <= 64");
+@@ -957,7 +957,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+                 for (int j = 0; j < ncols1; ++j) {
+                     const bool vis_ij = (__half_as_ushort(tile_mask[j*(nbatch_fa + 8) + i]) & 0x7C00) != 0x7C00;
+                     live |= vis_ij;
+-                    if constexpr (ncols1 > 1) {
++                    if constexpr (wmma_strict && ncols1 > 1) {
+                         if (jt*ncols1 + j < int(ne01.z)) {
+                             all_vis &= vis_ij;
+                         }
+@@ -967,8 +967,9 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+             const uint32_t m32 = uint32_t(__ballot(live));
+             kv_live_mask |= uint64_t(m32) << i0;
+ #if defined(AMD_WMMA_256B_AVAILABLE)
+-            if constexpr (ncols1 > 1) {
+-                any_mixed |= (__ballot(live && !all_vis) != 0);
++            if constexpr (wmma_strict && ncols1 > 1) {
++                const uint32_t mx32 = uint32_t(__ballot(live && !all_vis));
++                kv_mixed_mask |= uint64_t(mx32) << i0;
+             }
+ #endif
+         }
+@@ -1021,45 +1022,59 @@ static __device__ __forceinline__ void flash_attn_ext_f16_iter(
+         const int tile_V_offset_i = !V_is_K_view || i0_stop > 2*nbatch_K2 ? 0 : i0_start/2;
+ 
+ #if defined(AMD_WMMA_256B_AVAILABLE)
+-        // When a tile has mixed query visibility (any_mixed), run 2 branchless passes per (i_VKQ_0, k00):
+-        // pass 0 accumulates non-negative V (A_pos, sign=0) and flips acc; pass 1 accumulates |negative V|
+-        // (A_neg, sign=0) and flips acc back. On RDNA3, (+0.0h)*(+finite) == +0.0h bit-identically,
+-        // eliminating the -1 ULP rounding leak from masked negative V rows with zero extra VGPR spills.
+-        const int n_v_passes = (ncols1 > 1 && any_mixed) ? 2 : 1;
+-        const uint32_t zero_neg = (ncols1 > 1 && any_mixed) ? 0x80008000u : 0u;
+-        const uint32_t acc_xor  = (ncols1 > 1 && any_mixed) ? (std::is_same_v<decltype(T_C_VKQ::x), half2[T_C_VKQ::ne]> ? 0x80008000u : 0x80000000u) : 0u;
++        if constexpr (!wmma_strict || ncols1 == 1) {
+ #pragma unroll
+-        for (int i_VKQ_0 = i0_start; i_VKQ_0 < i0_stop; i_VKQ_0 += T_A_VKQ::I) {
+-            static_assert((nbatch_fa/2) % (np*T_A_VKQ::J) == 0, "bad loop size");
+-            T_C_VKQ & acc = VKQ_C[i_VKQ_0/T_A_VKQ::I];
++            for (int i_VKQ_0 = i0_start; i_VKQ_0 < i0_stop; i_VKQ_0 += T_A_VKQ::I) {
++                static_assert((nbatch_fa/2) % (np*T_A_VKQ::J) == 0, "bad loop size");
++                T_C_VKQ & acc = VKQ_C[i_VKQ_0/T_A_VKQ::I];
+ #pragma unroll
+-            for (int k00 = 0; k00 < nbatch_fa/2; k00 += np*T_A_VKQ::J) {
+-                const int k0 = k00 + (threadIdx.y % np)*T_A_VKQ::J;
+-                const int v_off = tile_V_offset_i + 2*k0*stride_tile_V + (i_VKQ_0 - i0_start)/2;
+-#pragma unroll 1
+-                for (int v_pass = 0; v_pass < n_v_passes; ++v_pass) {
+-                    const uint32_t sign_xor = (ncols1 > 1 && v_pass != 0) ? 0x80008000u : 0u;
++                for (int k00 = 0; k00 < nbatch_fa/2; k00 += np*T_A_VKQ::J) {
++                    const int k0 = k00 + (threadIdx.y % np)*T_A_VKQ::J;
++                    const int v_off = tile_V_offset_i + 2*k0*stride_tile_V + (i_VKQ_0 - i0_start)/2;
+                     T_A_VKQ A; // Transposed in SRAM but not in registers, gets transposed on load.
+                     load_ldmatrix_trans_swizzled<stride_tile_V>(A, tile_V, v_off);
+-                    if constexpr (ncols1 > 1) {
+-#pragma unroll
+-                        for (int l = 0; l < T_A_VKQ::ne; ++l) {
+-                            uint32_t u;
+-                            __builtin_memcpy(&u, &A.x[l], sizeof(u));
+-                            u ^= sign_xor;
+-                            const uint32_t s = u & zero_neg;
+-                            u &= ~((s - (s >> 15)) | s);
+-                            __builtin_memcpy(&A.x[l], &u, sizeof(u));
+-                        }
+-                    }
+                     mma(acc, A, B[k00/(np*T_A_VKQ::J)]);
+-                    if constexpr (ncols1 > 1) {
+-#pragma unroll
+-                        for (int l = 0; l < T_C_VKQ::ne; ++l) {
+-                            uint32_t u;
+-                            __builtin_memcpy(&u, &acc.x[l], sizeof(u));
+-                            u ^= acc_xor;
+-                            __builtin_memcpy(&acc.x[l], &u, sizeof(u));
++                }
++            }
++        } else {
++            constexpr uint32_t acc_xor = std::is_same_v<decltype(T_C_VKQ::x), half2[T_C_VKQ::ne]> ? 0x80008000u : 0x80000000u;
++            constexpr uint64_t k_slice_mask = (uint64_t(1) << (2 * T_A_VKQ::J)) - 1;
++#pragma unroll
++            for (int i_VKQ_0 = i0_start; i_VKQ_0 < i0_stop; i_VKQ_0 += T_A_VKQ::I) {
++                static_assert((nbatch_fa/2) % (np*T_A_VKQ::J) == 0, "bad loop size");
++                T_C_VKQ & acc = VKQ_C[i_VKQ_0/T_A_VKQ::I];
++#pragma unroll
++                for (int k00 = 0; k00 < nbatch_fa/2; k00 += np*T_A_VKQ::J) {
++                    const int k0 = k00 + (threadIdx.y % np)*T_A_VKQ::J;
++                    const int v_off = tile_V_offset_i + 2*k0*stride_tile_V + (i_VKQ_0 - i0_start)/2;
++                    if (((kv_mixed_mask >> (2*k0)) & k_slice_mask) == 0) {
++                        T_A_VKQ A; // Transposed in SRAM but not in registers, gets transposed on load.
++                        load_ldmatrix_trans_swizzled<stride_tile_V>(A, tile_V, v_off);
++                        mma(acc, A, B[k00/(np*T_A_VKQ::J)]);
++                    } else {
++                        // Mixed visibility on this 16-row slice: run 2 branchless A_pos/A_neg passes (#86).
++#pragma unroll 1
++                        for (int v_pass = 0; v_pass < 2; ++v_pass) {
++                            const uint32_t sign_xor = (v_pass != 0) ? 0x80008000u : 0u;
++                            T_A_VKQ A;
++                            load_ldmatrix_trans_swizzled<stride_tile_V>(A, tile_V, v_off);
++#pragma unroll
++                            for (int l = 0; l < T_A_VKQ::ne; ++l) {
++                                uint32_t u;
++                                __builtin_memcpy(&u, &A.x[l], sizeof(u));
++                                u ^= sign_xor;
++                                const uint32_t s = u & 0x80008000u;
++                                u &= ~((s - (s >> 15)) | s);
++                                __builtin_memcpy(&A.x[l], &u, sizeof(u));
++                            }
++                            mma(acc, A, B[k00/(np*T_A_VKQ::J)]);
++#pragma unroll
++                            for (int l = 0; l < T_C_VKQ::ne; ++l) {
++                                uint32_t u;
++                                __builtin_memcpy(&u, &acc.x[l], sizeof(u));
++                                u ^= acc_xor;
++                                __builtin_memcpy(&acc.x[l], &u, sizeof(u));
++                            }
+                         }
+                     }
+                 }
+@@ -1267,7 +1282,7 @@ template<int DKQ, int ncols> struct mma_tile_sizes {
+ };
+ #endif // defined(TURING_MMA_AVAILABLE)
+ 
+-template<int DKQ, int DV, int ncols1, int ncols2, int nwarps, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, bool needs_fixup, bool is_fixup, typename T_K, typename T_V>
++template<int DKQ, int DV, int ncols1, int ncols2, int nwarps, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, bool needs_fixup, bool is_fixup, typename T_K, typename T_V, bool wmma_strict = false>
+ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+         const float2 * const __restrict__ Q_f2,
+         const T_K    * const __restrict__ K_h2,
+@@ -1485,7 +1500,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+             constexpr int  k_VKQ_sup = nbatch_fa;
+             flash_attn_ext_f16_iter
+                 <DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, last_iter, oob_check,
+-                 T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V>
++                 T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V, wmma_strict>
+                 (Q_f2, K_h2, V_h2, mask_h, indices, dstk, dstk_fixup, scale, slope, logit_softcap,
+                  ne01, ne02, stride_K, stride_V, stride_mask, tile_Q, tile_K, tile_V, tile_mask, Q_B, VKQ_C,
+                  KQ_max, KQ_rowsum, jt, kb0, kb0_next, k_VKQ_sup);
+@@ -1495,7 +1510,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+         constexpr int  k_VKQ_sup = nbatch_fa;
+         flash_attn_ext_f16_iter
+             <DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, last_iter, oob_check,
+-             T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V>
++             T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V, wmma_strict>
+             (Q_f2, K_h2, V_h2, mask_h, indices, dstk, dstk_fixup, scale, slope, logit_softcap,
+              ne01, ne02, stride_K, stride_V, stride_mask, tile_Q, tile_K, tile_V, tile_mask, Q_B, VKQ_C,
+              KQ_max, KQ_rowsum, jt, kb0, kb0, k_VKQ_sup);
+@@ -1506,7 +1521,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+             constexpr int  k_VKQ_sup = nbatch_fa;
+             flash_attn_ext_f16_iter
+                 <DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, last_iter, oob_check,
+-                 T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V>
++                 T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V, wmma_strict>
+                 (Q_f2, K_h2, V_h2, mask_h, indices, dstk, dstk_fixup, scale, slope, logit_softcap,
+                  ne01, ne02, stride_K, stride_V, stride_mask, tile_Q, tile_K, tile_V, tile_mask, Q_B, VKQ_C,
+                  KQ_max, KQ_rowsum, jt, kb0, kb0 + 1, k_VKQ_sup);
+@@ -1515,7 +1530,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+         const     int  k_VKQ_sup = ne11 - kb0*nbatch_fa;
+         flash_attn_ext_f16_iter
+             <DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, last_iter, oob_check,
+-              T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V>
++              T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V, wmma_strict>
+             (Q_f2, K_h2, V_h2, mask_h, indices, dstk, dstk_fixup, scale, slope, logit_softcap,
+              ne01, ne02, stride_K, stride_V, stride_mask, tile_Q, tile_K, tile_V, tile_mask, Q_B, VKQ_C,
+              KQ_max, KQ_rowsum, jt, kb0, kb0, k_VKQ_sup);
+@@ -1526,7 +1541,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+             constexpr int  k_VKQ_sup = nbatch_fa;
+             flash_attn_ext_f16_iter
+                 <DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, last_iter, oob_check,
+-                 T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V>
++                 T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V, wmma_strict>
+                 (Q_f2, K_h2, V_h2, mask_h, indices, dstk, dstk_fixup, scale, slope, logit_softcap,
+                  ne01, ne02, stride_K, stride_V, stride_mask, tile_Q, tile_K, tile_V, tile_mask, Q_B, VKQ_C,
+                  KQ_max, KQ_rowsum, jt, kb0, kb0 + 1, k_VKQ_sup);
+@@ -1535,7 +1550,7 @@ static __device__ __forceinline__ void flash_attn_ext_f16_process_tile(
+         constexpr int  k_VKQ_sup = nbatch_fa;
+         flash_attn_ext_f16_iter
+             <DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, last_iter, oob_check,
+-             T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V>
++             T_A_KQ, T_B_KQ, T_C_KQ, T_A_VKQ, T_B_VKQ, T_C_VKQ, T_K, T_V, wmma_strict>
+             (Q_f2, K_h2, V_h2, mask_h, indices, dstk, dstk_fixup, scale, slope, logit_softcap,
+              ne01, ne02, stride_K, stride_V, stride_mask, tile_Q, tile_K, tile_V, tile_mask, Q_B, VKQ_C,
+              KQ_max, KQ_rowsum, jt, kb0, kb0, k_VKQ_sup);
+@@ -1949,7 +1964,7 @@ static constexpr __host__ __device__ bool ggml_cuda_flash_attn_ext_mma_f16_may_u
+            (DKQ == 256 && DV == 256 && ncols1 == 8 && ncols2 == 8);
+ }
+ 
+-template<int DKQ, int DV, int ncols1, int ncols2, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, ggml_type type_K, ggml_type type_V>
++template<int DKQ, int DV, int ncols1, int ncols2, bool use_logit_softcap, bool V_is_K_view, bool use_sparse, ggml_type type_K, ggml_type type_V, bool wmma_strict = false>
+ __launch_bounds__(ggml_cuda_fattn_mma_get_nthreads(DKQ, DV, ncols1*ncols2), ggml_cuda_fattn_mma_get_occupancy(DKQ, DV, ncols1*ncols2))
+ static __global__ void flash_attn_ext_f16(
+         const float2 * Q_ptr,
+@@ -2109,12 +2124,12 @@ static __global__ void flash_attn_ext_f16(
+         constexpr bool is_fixup = false; // All but (potentially) the last iterations write their data to dst rather than the fixup buffer.
+         if (kb0_start == 0) {
+             constexpr bool needs_fixup = false; // CUDA block is working on an entire tile.
+-            flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V>
++            flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V, wmma_strict>
+                 (Q_f2, K_h2, V_h2, mask_h, indices, sinks_f, dstk, dst_meta, scale, slope, logit_softcap,
+                  ne01, ne02, gqa_ratio, ne11, s01, s02, s11, stride_V, s31, jt, zt_gqa, kb0_rot, kb0_rot + kb0_stop - kb0_start, kb0_max);
+         } else {
+             constexpr bool needs_fixup = true; // CUDA block is missing the beginning of a tile.
+-            flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V>
++            flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V, wmma_strict>
+                 (Q_f2, K_h2, V_h2, mask_h, indices, sinks_f, dstk, dst_meta, scale, slope, logit_softcap,
+                  ne01, ne02, gqa_ratio, ne11, s01, s02, s11, stride_V, s31, jt, zt_gqa, kb0_rot, kb0_rot + kb0_stop - kb0_start, kb0_max);
+         }
+@@ -2162,7 +2177,7 @@ static __global__ void flash_attn_ext_f16(
+ 
+     constexpr bool is_fixup = true; // Last index writes its data to fixup buffer to avoid data races with other blocks.
+     constexpr bool needs_fixup = false;
+-    flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V>
++    flash_attn_ext_f16_process_tile<DKQ, DV, ncols1, ncols2, nwarps, use_logit_softcap, V_is_K_view, use_sparse, needs_fixup, is_fixup, T_K, T_V, wmma_strict>
+         (Q_f2, K_h2, V_h2, mask_h, indices, sinks_f, dstk, dst_meta, scale, slope, logit_softcap,
+          ne01, ne02, gqa_ratio, ne11, s01, s02, s11, stride_V, s31, jt, zt_gqa, kb0_rot, kb0_rot + kb0_stop - kb0_start, kb0_max);
+ #else
+@@ -2231,53 +2246,82 @@ void ggml_cuda_flash_attn_ext_mma_f16_case(ggml_backend_cuda_context & ctx, ggml
+ #else
+     using fattn_kernel_ptr_t = fattn_kernel_t;
+ #endif // defined(GGML_USE_HIP)
++#if defined(GGML_USE_HIP)
++    static const bool wmma_strict_env = []() {
++        const char * s = std::getenv("GGML_RDNA3_WMMA_STRICT_ISOLATION");
++        return s != nullptr && strcmp(s, "0") != 0;
++    }();
++    const bool use_wmma_strict = wmma_strict_env && (ncols1 > 1) && (DKQ <= 256) && amd_wmma_available(cc);
++    auto select_fattn_kernel = [&](auto fn_fast, auto fn_strict) -> fattn_kernel_t {
++        if constexpr (ncols1 > 1 && DKQ <= 256) {
++            return use_wmma_strict ? fn_strict : fn_fast;
++        } else {
++            return fn_fast;
++        }
++    };
++#else
++    constexpr bool use_wmma_strict = false;
++    auto select_fattn_kernel = [&](auto fn_fast, auto /*fn_strict*/) -> fattn_kernel_t {
++        return fn_fast;
++    };
++#endif
++
+     fattn_kernel_t fattn_kernel;
+     bool use_sparse = false;
++    const int strict_idx = use_wmma_strict ? 1 : 0;
+     if (logit_softcap == 0.0f) {
+         constexpr bool use_logit_softcap = false;
+ #if !defined(GGML_USE_MUSA)
+         if constexpr (ggml_cuda_flash_attn_ext_mma_f16_may_use_sparse(DKQ, DV, ncols1, ncols2)) {
+             if (ggml_cuda_flash_attn_ext_mma_f16_shall_use_sparse(cc, dst, ncols1, ncols2)) {
+                 constexpr bool use_sparse_kernel = true;
+-                fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V>;
++                fattn_kernel = select_fattn_kernel(
++                    flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, false>,
++                    flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, true>);
+                 use_sparse = true;
+ 
+-                static bool shared_memory_limit_raised[GGML_CUDA_MAX_DEVICES] = {false};
+-                if (!shared_memory_limit_raised[id]) {
++                static bool shared_memory_limit_raised[2][GGML_CUDA_MAX_DEVICES] = {{false}};
++                if (!shared_memory_limit_raised[strict_idx][id]) {
+                     CUDA_CHECK(cudaFuncSetAttribute(reinterpret_cast<fattn_kernel_ptr_t>(fattn_kernel), cudaFuncAttributeMaxDynamicSharedMemorySize, nbytes_shared_total));
+-                    shared_memory_limit_raised[id] = true;
++                    shared_memory_limit_raised[strict_idx][id] = true;
+                 }
+             } else {
+                 constexpr bool use_sparse_kernel = false;
+-                fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V>;
++                fattn_kernel = select_fattn_kernel(
++                    flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, false>,
++                    flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, true>);
+ 
+-                static bool shared_memory_limit_raised[GGML_CUDA_MAX_DEVICES] = {false};
+-                if (!shared_memory_limit_raised[id]) {
++                static bool shared_memory_limit_raised[2][GGML_CUDA_MAX_DEVICES] = {{false}};
++                if (!shared_memory_limit_raised[strict_idx][id]) {
+                     CUDA_CHECK(cudaFuncSetAttribute(reinterpret_cast<fattn_kernel_ptr_t>(fattn_kernel), cudaFuncAttributeMaxDynamicSharedMemorySize, nbytes_shared_total));
+-                    shared_memory_limit_raised[id] = true;
++                    shared_memory_limit_raised[strict_idx][id] = true;
+                 }
+             }
+         } else
+ #endif // !defined(GGML_USE_MUSA)
+         {
+             constexpr bool use_sparse_kernel = false;
+-            fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V>;
++            fattn_kernel = select_fattn_kernel(
++                flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, false>,
++                flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, true>);
+ 
+-            static bool shared_memory_limit_raised[GGML_CUDA_MAX_DEVICES] = {false};
+-            if (!shared_memory_limit_raised[id]) {
++            static bool shared_memory_limit_raised[2][GGML_CUDA_MAX_DEVICES] = {{false}};
++            if (!shared_memory_limit_raised[strict_idx][id]) {
+                 CUDA_CHECK(cudaFuncSetAttribute(reinterpret_cast<fattn_kernel_ptr_t>(fattn_kernel), cudaFuncAttributeMaxDynamicSharedMemorySize, nbytes_shared_total));
+-                shared_memory_limit_raised[id] = true;
++                shared_memory_limit_raised[strict_idx][id] = true;
+             }
+         }
+     } else {
+         constexpr bool use_logit_softcap = true;
+         constexpr bool use_sparse_kernel = false;
+-        fattn_kernel = flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V>;
++        fattn_kernel = select_fattn_kernel(
++            flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, false>,
++            flash_attn_ext_f16<DKQ, DV, ncols1, ncols2, use_logit_softcap, V_is_K_view, use_sparse_kernel, type_K, type_V, true>);
+ 
+-        static bool shared_memory_limit_raised[GGML_CUDA_MAX_DEVICES] = {false};
+-        if (!shared_memory_limit_raised[id]) {
++        static bool shared_memory_limit_raised[2][GGML_CUDA_MAX_DEVICES] = {{false}};
++        if (!shared_memory_limit_raised[strict_idx][id]) {
+             CUDA_CHECK(cudaFuncSetAttribute(reinterpret_cast<fattn_kernel_ptr_t>(fattn_kernel), cudaFuncAttributeMaxDynamicSharedMemorySize, nbytes_shared_total));
+-            shared_memory_limit_raised[id] = true;
++            shared_memory_limit_raised[strict_idx][id] = true;
+         }
+     }
+ 
+diff --git a/ggml/src/ggml-cuda/lightning-indexer.cu b/ggml/src/ggml-cuda/lightning-indexer.cu
+index 481628d70..45d5d1a44 100644
+--- a/ggml/src/ggml-cuda/lightning-indexer.cu
++++ b/ggml/src/ggml-cuda/lightning-indexer.cu
+@@ -592,7 +592,10 @@ static __global__ void lightning_indexer_kernel_tile(
+     constexpr int TOKENS_PER_BLOCK  = LIGHTNING_INDEXER_TILE_TOKENS;
+     constexpr int KEY_LANES         = THREADS_PER_BLOCK / TOKENS_PER_BLOCK;
+     constexpr int KEYS_PER_THREAD   = K_VECS_PER_BLOCK / KEY_LANES;
+-    constexpr int N_EMBD_H2         = N_EMBD / 2;
++    constexpr int DIM_PASSES        = (N_EMBD >= 128 && N_EMBD % 64 == 0) ? 2 : 1;
++    constexpr int N_EMBD_PASS       = N_EMBD / DIM_PASSES;
++    constexpr int N_EMBD_PASS_H2    = N_EMBD_PASS / 2;
++    constexpr int N_EMBD_PASS_V4    = N_EMBD_PASS / 4;
+     constexpr int HEADS_PER_PASS    = N_HEAD < LIGHTNING_INDEXER_TILE_HEADS_PER_PASS ? N_HEAD : LIGHTNING_INDEXER_TILE_HEADS_PER_PASS;
+ 
+     static_assert(THREADS_PER_BLOCK % TOKENS_PER_BLOCK == 0, "threads must cover the token tile");
+@@ -604,45 +607,13 @@ static __global__ void lightning_indexer_kernel_tile(
+     const int start_batch = blockIdx.y * TOKENS_PER_BLOCK;
+     const int i_stream    = blockIdx.z;
+ 
+-    // the row padding keeps the keys of consecutive threads in distinct banks
++    // Tile N_EMBD across DIM_PASSES so K_VECS_PER_BLOCK=64 fits in <25 KiB LDS with FP32 keys (#61)
+     using k_shared_t = std::conditional_t<TYPE_K == GGML_TYPE_F16, half2, float2>;
+-    __shared__ k_shared_t k_shared[K_VECS_PER_BLOCK][N_EMBD_H2 + 1];
+-    __shared__ float2 q_shared[HEADS_PER_PASS][TOKENS_PER_BLOCK][N_EMBD_H2];
++    __shared__ k_shared_t k_shared[K_VECS_PER_BLOCK][N_EMBD_PASS_H2 + 1];
++    __shared__ float2 q_shared[HEADS_PER_PASS][TOKENS_PER_BLOCK][N_EMBD_PASS_H2];
+     __shared__ float w_shared[N_HEAD][TOKENS_PER_BLOCK];
+ 
+-    // phase 1 - stage the key tile four elements at a time, rows past n_kv are zero
+-
+-#pragma unroll
+-    for (int i = tid; i < K_VECS_PER_BLOCK * (N_EMBD / 4); i += THREADS_PER_BLOCK) {
+-        const int r  = i / (N_EMBD / 4);
+-        const int c4 = i % (N_EMBD / 4);
+-
+-        k_shared_t lo{};
+-        k_shared_t hi{};
+-        if (start_kv + r < n_kv) {
+-            const char * k_row = K + (start_kv + r)*nbk2 + i_stream*nbk3;
+-            if constexpr (TYPE_K == GGML_TYPE_F16) {
+-                lo = ((const half2 *) k_row)[2*c4 + 0];
+-                hi = ((const half2 *) k_row)[2*c4 + 1];
+-            } else {
+-                float4 v;
+-                if constexpr (TYPE_K == GGML_TYPE_F32) {
+-                    v = ((const float4 *) k_row)[c4];
+-                } else {
+-                    constexpr dequantize_V_t dequantize_k = get_dequantize_V<TYPE_K, float, 4>();
+-                    dequantize_k(k_row, &v, c4 * 4);
+-                }
+-                lo = make_float2(v.x, v.y);
+-                hi = make_float2(v.z, v.w);
+-            }
+-        }
+-
+-        k_shared[r][2*c4 + 0] = lo;
+-        k_shared[r][2*c4 + 1] = hi;
+-    }
+-
+-    // phase 2 - stage the weights of every head, tokens past n_batch are zero
+-
++    // stage the weights of every head once, tokens past n_batch are zero
+     if (tid < N_HEAD * TOKENS_PER_BLOCK) {
+         const int h = tid / TOKENS_PER_BLOCK;
+         const int r = tid % TOKENS_PER_BLOCK;
+@@ -656,51 +627,88 @@ static __global__ void lightning_indexer_kernel_tile(
+     float qk[N_HEAD][KEYS_PER_THREAD] = { { 0.0f } };
+ 
+ #pragma unroll
+-    for (int h0 = 0; h0 < N_HEAD; h0 += HEADS_PER_PASS) {
+-        // the previous pass is fully consumed before its queries are replaced
+-        if (h0 > 0) {
++    for (int d_pass = 0; d_pass < DIM_PASSES; ++d_pass) {
++        if (d_pass > 0) {
+             __syncthreads();
+         }
+ 
+-        // phase 3 - stage the queries of the heads of this pass, tokens past n_batch are zero
+-
++        // stage the key sub-tile four elements at a time, rows past n_kv are zero
+ #pragma unroll
+-        for (int i = tid; i < HEADS_PER_PASS * TOKENS_PER_BLOCK * (N_EMBD / 4); i += THREADS_PER_BLOCK) {
+-            const int h  = i / (TOKENS_PER_BLOCK * (N_EMBD / 4));
+-            const int r  = i / (N_EMBD / 4) % TOKENS_PER_BLOCK;
+-            const int c4 = i % (N_EMBD / 4);
+-
+-            float4 v = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+-            if (start_batch + r < n_batch) {
+-                v = *(const float4 *) ((const char *) Q + (h0 + h)*nbq1 + (start_batch + r)*nbq2 + i_stream*nbq3 + c4*sizeof(float4));
++        for (int i = tid; i < K_VECS_PER_BLOCK * N_EMBD_PASS_V4; i += THREADS_PER_BLOCK) {
++            const int r    = i / N_EMBD_PASS_V4;
++            const int c4   = i % N_EMBD_PASS_V4;
++            const int c4_g = d_pass * N_EMBD_PASS_V4 + c4;
++
++            k_shared_t lo{};
++            k_shared_t hi{};
++            if (start_kv + r < n_kv) {
++                const char * k_row = K + (start_kv + r)*nbk2 + i_stream*nbk3;
++                if constexpr (TYPE_K == GGML_TYPE_F16) {
++                    lo = ((const half2 *) k_row)[2*c4_g + 0];
++                    hi = ((const half2 *) k_row)[2*c4_g + 1];
++                } else {
++                    float4 v;
++                    if constexpr (TYPE_K == GGML_TYPE_F32) {
++                        v = ((const float4 *) k_row)[c4_g];
++                    } else {
++                        constexpr dequantize_V_t dequantize_k = get_dequantize_V<TYPE_K, float, 4>();
++                        dequantize_k(k_row, &v, c4_g * 4);
++                    }
++                    lo = make_float2(v.x, v.y);
++                    hi = make_float2(v.z, v.w);
++                }
+             }
+ 
+-            q_shared[h][r][2*c4 + 0] = make_float2(v.x, v.y);
+-            q_shared[h][r][2*c4 + 1] = make_float2(v.z, v.w);
++            k_shared[r][2*c4 + 0] = lo;
++            k_shared[r][2*c4 + 1] = hi;
+         }
+ 
+-        __syncthreads();
++#pragma unroll
++        for (int h0 = 0; h0 < N_HEAD; h0 += HEADS_PER_PASS) {
++            // the previous pass is fully consumed before its queries are replaced
++            if (h0 > 0) {
++                __syncthreads();
++            }
+ 
+-        // phase 4 - float products of the widened keys for the heads of this pass
++            // stage the queries of the heads of this pass, tokens past n_batch are zero
++#pragma unroll
++            for (int i = tid; i < HEADS_PER_PASS * TOKENS_PER_BLOCK * N_EMBD_PASS_V4; i += THREADS_PER_BLOCK) {
++                const int h    = i / (TOKENS_PER_BLOCK * N_EMBD_PASS_V4);
++                const int r    = i / N_EMBD_PASS_V4 % TOKENS_PER_BLOCK;
++                const int c4   = i % N_EMBD_PASS_V4;
++                const int c4_g = d_pass * N_EMBD_PASS_V4 + c4;
++
++                float4 v = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
++                if (start_batch + r < n_batch) {
++                    v = *(const float4 *) ((const char *) Q + (h0 + h)*nbq1 + (start_batch + r)*nbq2 + i_stream*nbq3 + c4_g*sizeof(float4));
++                }
++
++                q_shared[h][r][2*c4 + 0] = make_float2(v.x, v.y);
++                q_shared[h][r][2*c4 + 1] = make_float2(v.z, v.w);
++            }
++
++            __syncthreads();
+ 
++            // float products of the widened keys for the heads of this pass
+ #pragma unroll 8
+-        for (int c = 0; c < N_EMBD_H2; ++c) {
+-            float2 k_val[KEYS_PER_THREAD];
++            for (int c = 0; c < N_EMBD_PASS_H2; ++c) {
++                float2 k_val[KEYS_PER_THREAD];
+ #pragma unroll
+-            for (int j = 0; j < KEYS_PER_THREAD; ++j) {
+-                if constexpr (TYPE_K == GGML_TYPE_F16) {
+-                    k_val[j] = __half22float2(k_shared[kl + j*KEY_LANES][c]);
+-                } else {
+-                    k_val[j] = k_shared[kl + j*KEY_LANES][c];
++                for (int j = 0; j < KEYS_PER_THREAD; ++j) {
++                    if constexpr (TYPE_K == GGML_TYPE_F16) {
++                        k_val[j] = __half22float2(k_shared[kl + j*KEY_LANES][c]);
++                    } else {
++                        k_val[j] = k_shared[kl + j*KEY_LANES][c];
++                    }
+                 }
+-            }
+ #pragma unroll
+-            for (int h = 0; h < HEADS_PER_PASS; ++h) {
+-                const float2 q_val = q_shared[h][tl][c];
++                for (int h = 0; h < HEADS_PER_PASS; ++h) {
++                    const float2 q_val = q_shared[h][tl][c];
+ #pragma unroll
+-                for (int j = 0; j < KEYS_PER_THREAD; ++j) {
+-                    qk[h0 + h][j] = fmaf(k_val[j].x, q_val.x, qk[h0 + h][j]);
+-                    qk[h0 + h][j] = fmaf(k_val[j].y, q_val.y, qk[h0 + h][j]);
++                    for (int j = 0; j < KEYS_PER_THREAD; ++j) {
++                        qk[h0 + h][j] = fmaf(k_val[j].x, q_val.x, qk[h0 + h][j]);
++                        qk[h0 + h][j] = fmaf(k_val[j].y, q_val.y, qk[h0 + h][j]);
++                    }
+                 }
+             }
+         }
+@@ -915,35 +923,23 @@ void ggml_cuda_lightning_indexer(ggml_backend_cuda_context & ctx, ggml_tensor *
+                !(m->type == GGML_TYPE_I32 && m->ne[0] == 2)) {
+         GGML_ASSERT(m->type == GGML_TYPE_F16);
+         // too few heads for a wmma tile, the tile kernel shares the keys across the tokens
+-        if (k->type == GGML_TYPE_F16) {
+-            constexpr int WARPS_PER_BLOCK = 8;
+-            constexpr int K_VECS_PER_BLOCK = 64;
+-
+-            dim3 block(32, WARPS_PER_BLOCK);
+-            int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);
+-            int num_batch_blocks = (n_batch + LIGHTNING_INDEXER_TILE_TOKENS - 1) / LIGHTNING_INDEXER_TILE_TOKENS;
+-            dim3 grid(num_kv_blocks, num_batch_blocks, n_stream);
+-
+-            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F16)
+-            GGML_ABORT("fatal error");
+-        } else {
+-            constexpr int WARPS_PER_BLOCK = 8;
+-            constexpr int K_VECS_PER_BLOCK = 32;
++        constexpr int WARPS_PER_BLOCK = 8;
++        constexpr int K_VECS_PER_BLOCK = 64;
+ 
+-            dim3 block(32, WARPS_PER_BLOCK);
+-            int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);
+-            int num_batch_blocks = (n_batch + LIGHTNING_INDEXER_TILE_TOKENS - 1) / LIGHTNING_INDEXER_TILE_TOKENS;
+-            dim3 grid(num_kv_blocks, num_batch_blocks, n_stream);
+-
+-            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q4_0)
+-            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q4_1)
+-            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q5_0)
+-            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q5_1)
+-            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q8_0)
+-            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_BF16)
+-            LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F32)
+-            GGML_ABORT("fatal error");
+-        }
++        dim3 block(32, WARPS_PER_BLOCK);
++        int num_kv_blocks = (n_kv + (K_VECS_PER_BLOCK) - 1) / (K_VECS_PER_BLOCK);
++        int num_batch_blocks = (n_batch + LIGHTNING_INDEXER_TILE_TOKENS - 1) / LIGHTNING_INDEXER_TILE_TOKENS;
++        dim3 grid(num_kv_blocks, num_batch_blocks, n_stream);
++
++        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F16)
++        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q4_0)
++        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q4_1)
++        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q5_0)
++        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q5_1)
++        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_Q8_0)
++        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_BF16)
++        LIGHTNING_INDEXER_CASE(lightning_indexer_kernel_tile, 128, 4, k, GGML_TYPE_F32)
++        GGML_ABORT("fatal error");
+     } else if (n_embd == 128 && n_head == 4) {
+ #ifdef GGML_USE_HIP
+         static const bool use_qsa_rows = []() {
+diff --git a/src/llama-mmap.cpp b/src/llama-mmap.cpp
+index 02e4ede7c..dab497a41 100644
+--- a/src/llama-mmap.cpp
++++ b/src/llama-mmap.cpp
+@@ -766,7 +766,7 @@ struct llama_mmap::impl {
+         }
+     }
+ 
+-    void unmap_fragment(size_t first, size_t last) {
++    void unmap_fragment(size_t first, size_t last, struct llama_file * file) {
+         int page_size = sysconf(_SC_PAGESIZE);
+         align_range(&first, &last, page_size);
+         size_t len = last - first;
+@@ -784,6 +784,17 @@ struct llama_mmap::impl {
+         if (munmap(next_page_start, len)) {
+             LLAMA_LOG_WARN("warning: munmap failed: %s\n", strerror(errno));
+         }
++#ifdef __linux__
++        static const bool evict_unmapped = []() {
++            const char * s = std::getenv("GGML_RDNA3_MMAP_EVICT_GPU");
++            return !s || std::strcmp(s, "0") != 0;
++        }();
++        if (evict_unmapped && file != nullptr) {
++            (void) posix_fadvise(file->file_id(), (off_t) first, (off_t) len, POSIX_FADV_DONTNEED);
++        }
++#else
++        GGML_UNUSED(file);
++#endif
+ 
+         std::vector<std::pair<size_t, size_t>> new_mapped_fragments;
+         for (const auto & frag : mapped_fragments) {
+@@ -802,6 +813,17 @@ struct llama_mmap::impl {
+         mapped_fragments = std::move(new_mapped_fragments);
+     }
+ 
++    void prefetch_fragment(size_t first, size_t last) {
++        const size_t page_size = (size_t) sysconf(_SC_PAGESIZE);
++        const size_t beg = first & ~(page_size - 1);
++        const size_t end = std::min((last + page_size - 1) & ~(page_size - 1), size);
++        if (beg < end) {
++            if (posix_madvise((char *) addr + beg, end - beg, POSIX_MADV_WILLNEED)) {
++                LLAMA_LOG_WARN("warning: posix_madvise(.., POSIX_MADV_WILLNEED) failed: %s\n", strerror(errno));
++            }
++        }
++    }
++
+     ~impl() {
+         for (const auto & frag : mapped_fragments) {
+             if (munmap((char *) addr + frag.first, frag.second - frag.first)) {
+@@ -861,7 +883,13 @@ struct llama_mmap::impl {
+         }
+     }
+ 
+-    void unmap_fragment(size_t first, size_t last) {
++    void unmap_fragment(size_t first, size_t last, struct llama_file * file) {
++        GGML_UNUSED(first);
++        GGML_UNUSED(last);
++        GGML_UNUSED(file);
++    }
++
++    void prefetch_fragment(size_t first, size_t last) {
+         GGML_UNUSED(first);
+         GGML_UNUSED(last);
+     }
+@@ -890,7 +918,15 @@ struct llama_mmap::impl {
+         throw std::runtime_error("mmap not supported");
+     }
+ 
+-    void unmap_fragment(size_t first, size_t last) {
++    void unmap_fragment(size_t first, size_t last, struct llama_file * file) {
++        GGML_UNUSED(first);
++        GGML_UNUSED(last);
++        GGML_UNUSED(file);
++
++        throw std::runtime_error("mmap not supported");
++    }
++
++    void prefetch_fragment(size_t first, size_t last) {
+         GGML_UNUSED(first);
+         GGML_UNUSED(last);
+ 
+@@ -909,7 +945,8 @@ llama_mmap::~llama_mmap() = default;
+ size_t llama_mmap::size() const { return pimpl->size; }
+ void * llama_mmap::addr() const { return pimpl->addr; }
+ 
+-void llama_mmap::unmap_fragment(size_t first, size_t last) { pimpl->unmap_fragment(first, last); }
++void llama_mmap::unmap_fragment(size_t first, size_t last, struct llama_file * file) { pimpl->unmap_fragment(first, last, file); }
++void llama_mmap::prefetch_fragment(size_t first, size_t last) { pimpl->prefetch_fragment(first, last); }
+ 
+ #if defined(_POSIX_MEMLOCK_RANGE) || defined(_WIN32)
+ const bool llama_mmap::SUPPORTED  = true;
+diff --git a/src/llama-mmap.h b/src/llama-mmap.h
+index 39715bfc3..2a8a7afe4 100644
+--- a/src/llama-mmap.h
++++ b/src/llama-mmap.h
+@@ -56,7 +56,8 @@ struct llama_mmap {
+     size_t size() const;
+     void * addr() const;
+ 
+-    void unmap_fragment(size_t first, size_t last);
++    void unmap_fragment(size_t first, size_t last, struct llama_file * file = nullptr);
++    void prefetch_fragment(size_t first, size_t last);
+ 
+     static const bool SUPPORTED;
+ 
+diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
+index ca75d5830..21b537d50 100644
+--- a/src/llama-model-loader.cpp
++++ b/src/llama-model-loader.cpp
+@@ -1705,7 +1705,7 @@ std::vector<llama_model_loader::mapping_range> llama_model_loader::get_mapping_r
+ 
+ void llama_model_loader::unmap_weight(const llama_tensor_weight & w) const {
+     if (!use_mmap) { return; }
+-    mappings.at(w.idx)->unmap_fragment(w.offs, w.offs + ggml_nbytes(w.tensor));
++    mappings.at(w.idx)->unmap_fragment(w.offs, w.offs + ggml_nbytes(w.tensor), files.at(w.idx).get());
+ }
+ 
+ const void * llama_model_loader::load_data_range(const llama_tensor_weight & w, size_t offs, size_t size, void * buf) const {
+@@ -2046,9 +2046,18 @@ bool llama_model_loader::load_all_data(
+             for (uint32_t idx = 0; idx < mappings.size(); idx++) {
+                 const auto & mmap_used = mmaps_used.at(idx);
+                 auto & mapping = mappings.at(idx);
+-                mapping->unmap_fragment(0, mmap_used.first);
++                auto * file = files.at(idx).get();
++                mapping->unmap_fragment(0, mmap_used.first, file);
+                 if (mmap_used.second != 0) {
+-                    mapping->unmap_fragment(mmap_used.second, mapping->size());
++                    mapping->unmap_fragment(mmap_used.second, mapping->size(), file);
++                }
++            }
++            if (!lazy.any()) {
++                for (uint32_t idx = 0; idx < mappings.size(); idx++) {
++                    const auto & mmap_used = mmaps_used.at(idx);
++                    if (mmap_used.first < mmap_used.second) {
++                        mappings.at(idx)->prefetch_fragment(mmap_used.first, mmap_used.second);
++                    }
+                 }
+             }
+         }
+-- 
+2.56.1
+
