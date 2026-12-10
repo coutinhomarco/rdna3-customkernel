@@ -1,0 +1,193 @@
+{
+  "label": "v4_real12_ak15_lut4",
+  "suite": "B2_REAL12",
+  "draft": "/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q6_K-v4.gguf",
+  "n_max": 5,
+  "extra_env": {
+    "GGML_RDNA3_ADAPTIVE_K": "1",
+    "GGML_RDNA3_ADAPTIVE_K_TEMP": "1.5",
+    "GGML_RDNA3_DFLASH2_VOCAB_LUT": "/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/vocab_remap_98304.bin"
+  },
+  "avg_tps": 212.38,
+  "avg_al": 2.4979,
+  "avg_d": 2.605,
+  "avg_step_ms": 11.67,
+  "vram_mib": 17605.7,
+  "gtt_mib": 84.1,
+  "by_group": {
+    "coding_long": {
+      "n": 2,
+      "avg_tps": 222.35,
+      "avg_al": 2.674,
+      "avg_d": 2.828,
+      "avg_step_ms": 11.97
+    },
+    "omp": {
+      "n": 4,
+      "avg_tps": 201.5,
+      "avg_al": 2.3581,
+      "avg_d": 2.441,
+      "avg_step_ms": 11.64
+    },
+    "pt_br": {
+      "n": 4,
+      "avg_tps": 205.26,
+      "avg_al": 2.368,
+      "avg_d": 2.553,
+      "avg_step_ms": 11.39
+    },
+    "reasoning_long": {
+      "n": 2,
+      "avg_tps": 238.44,
+      "avg_al": 2.8612,
+      "avg_d": 2.816,
+      "avg_step_ms": 11.95
+    }
+  },
+  "rows": [
+    {
+      "idx": 0,
+      "id": "omp_native_0",
+      "group": "omp",
+      "prompt_n": 3052,
+      "pred_n": 249,
+      "pred_tps": 208.22,
+      "al": 2.5408,
+      "mean_d": 2.602,
+      "ms_per_step": 12.15,
+      "hash": "85f1b409793470ff"
+    },
+    {
+      "idx": 1,
+      "id": 19,
+      "group": "omp",
+      "prompt_n": 4317,
+      "pred_n": 256,
+      "pred_tps": 209.67,
+      "al": 2.4151,
+      "mean_d": 2.491,
+      "ms_per_step": 11.47,
+      "hash": "b841f1bf7823a1cb"
+    },
+    {
+      "idx": 2,
+      "id": 940,
+      "group": "omp",
+      "prompt_n": 29867,
+      "pred_n": 221,
+      "pred_tps": 174.98,
+      "al": 1.991,
+      "mean_d": 2.243,
+      "ms_per_step": 11.33,
+      "hash": "e044cc25377b6402"
+    },
+    {
+      "idx": 3,
+      "id": 1826,
+      "group": "omp",
+      "prompt_n": 20841,
+      "pred_n": 256,
+      "pred_tps": 213.11,
+      "al": 2.4854,
+      "mean_d": 2.427,
+      "ms_per_step": 11.62,
+      "hash": "de83cffc25088adc"
+    },
+    {
+      "idx": 4,
+      "id": 110,
+      "group": "pt_br",
+      "prompt_n": 31,
+      "pred_n": 256,
+      "pred_tps": 183.46,
+      "al": 1.9845,
+      "mean_d": 2.318,
+      "ms_per_step": 10.77,
+      "hash": "c80cacb4e3bf885e"
+    },
+    {
+      "idx": 5,
+      "id": 226,
+      "group": "pt_br",
+      "prompt_n": 37,
+      "pred_n": 256,
+      "pred_tps": 174.91,
+      "al": 1.8551,
+      "mean_d": 2.333,
+      "ms_per_step": 10.56,
+      "hash": "401a6ec8cc974633"
+    },
+    {
+      "idx": 6,
+      "id": 1011,
+      "group": "pt_br",
+      "prompt_n": 33182,
+      "pred_n": 256,
+      "pred_tps": 225.49,
+      "al": 2.7234,
+      "mean_d": 2.585,
+      "ms_per_step": 12.03,
+      "hash": "f406f37416715567"
+    },
+    {
+      "idx": 7,
+      "id": 1131,
+      "group": "pt_br",
+      "prompt_n": 31509,
+      "pred_n": 256,
+      "pred_tps": 237.19,
+      "al": 2.9091,
+      "mean_d": 2.977,
+      "ms_per_step": 12.22,
+      "hash": "e64894f5c411ae73"
+    },
+    {
+      "idx": 8,
+      "id": 352,
+      "group": "coding_long",
+      "prompt_n": 24528,
+      "pred_n": 256,
+      "pred_tps": 213.89,
+      "al": 2.5347,
+      "mean_d": 2.644,
+      "ms_per_step": 11.8,
+      "hash": "46c75795e4fa342f"
+    },
+    {
+      "idx": 9,
+      "id": 404,
+      "group": "coding_long",
+      "prompt_n": 21016,
+      "pred_n": 256,
+      "pred_tps": 230.82,
+      "al": 2.8132,
+      "mean_d": 3.011,
+      "ms_per_step": 12.14,
+      "hash": "cdf1217cd410f465"
+    },
+    {
+      "idx": 10,
+      "id": 4116,
+      "group": "reasoning_long",
+      "prompt_n": 25494,
+      "pred_n": 256,
+      "pred_tps": 239.43,
+      "al": 2.9091,
+      "mean_d": 2.83,
+      "ms_per_step": 12.1,
+      "hash": "ace44e593f325018"
+    },
+    {
+      "idx": 11,
+      "id": 4984,
+      "group": "reasoning_long",
+      "prompt_n": 24785,
+      "pred_n": 256,
+      "pred_tps": 237.45,
+      "al": 2.8132,
+      "mean_d": 2.802,
+      "ms_per_step": 11.8,
+      "hash": "44944205379f2504"
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 #
 # Usage:
 #   MODEL=/path/to/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf \
-#   DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v3.gguf \
+#   DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v5-gsq.gguf \
 #   scripts/run-qwen4.sh [options] [-- extra llama-server args...]
 #
 # Options:
@@ -25,7 +25,7 @@
 #   MODEL               Path to Qwen4-35B-A3B target GGUF (required; also accepts QWEN4_MODEL)
 #   DRAFT               Path to DFlash2 draft GGUF (optional; also accepts QWEN4_DFLASH)
 #   MMPROJ              Path to vision projector GGUF (optional; also accepts QWEN4_MMPROJ)
-#   VOCAB_LUT           Path to vocab_remap_98304.bin (optional; auto-detected next to DRAFT if present)
+#   VOCAB_LUT           Path to vocab_remap_98304_v5.bin / vocab_remap_98304.bin (optional; auto-detected next to DRAFT if present)
 #   DEVICE              ROCm device name (default: ROCm0)
 #   HOST / PORT         Bind host/port (default: 127.0.0.1 / 8080)
 #   THREADS             CPU threads -t / -tb (default: 8)
@@ -111,7 +111,7 @@ fi
 
 if [ "$spec_mode" = "dflash2" ]; then
     [ -n "$DRAFT" ] && [ -f "$DRAFT" ] || {
-        echo "Error: --dflash2/--ngram requires DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v2.gguf (or pass --mtp)" >&2
+        echo "Error: --dflash2/--ngram requires DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v5-gsq.gguf (or pass --mtp)" >&2
         exit 1
     }
 fi
@@ -188,6 +188,7 @@ rdna3_defaults=(
     GGML_RDNA3_SPARSE_FA_GQA8=1
     # Wave 20: confidence-gated Adaptive-K (2..5)
     GGML_RDNA3_ADAPTIVE_K=1
+    GGML_RDNA3_ADAPTIVE_K_TEMP=1.2
 )
 for kv in "${rdna3_defaults[@]}"; do
     k="${kv%%=*}"
@@ -196,6 +197,8 @@ done
 if [ -z "${GGML_RDNA3_DFLASH2_VOCAB_LUT+x}" ]; then
     if [ -n "${VOCAB_LUT:-}" ] && [ -f "$VOCAB_LUT" ]; then
         export GGML_RDNA3_DFLASH2_VOCAB_LUT="$VOCAB_LUT"
+    elif [ -n "$DRAFT" ] && [ -f "$(dirname "$DRAFT")/vocab_remap_98304_v5.bin" ]; then
+        export GGML_RDNA3_DFLASH2_VOCAB_LUT="$(dirname "$DRAFT")/vocab_remap_98304_v5.bin"
     elif [ -n "$DRAFT" ] && [ -f "$(dirname "$DRAFT")/vocab_remap_98304.bin" ]; then
         export GGML_RDNA3_DFLASH2_VOCAB_LUT="$(dirname "$DRAFT")/vocab_remap_98304.bin"
     fi

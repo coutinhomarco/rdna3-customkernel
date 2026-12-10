@@ -1,0 +1,408 @@
+{
+  "M2_gdn_pro": {
+    "63k": {
+      "label": "M2_gdn_pro_63k",
+      "ctx": 65536,
+      "depth_tokens": 58000,
+      "spec_type": "draft-dflash2",
+      "prefill_tps": 3049.19,
+      "prefill_telemetry": {
+        "n_samples": 105,
+        "median_sclk_mhz": 2678.0,
+        "max_sclk_mhz": 2705.0,
+        "median_mclk_mhz": 1349.0,
+        "median_fclk_mhz": 2000,
+        "mean_power_w": 243.18,
+        "max_power_w": 261.0,
+        "max_t_junc_c": 68.0,
+        "max_t_mem_c": 68.0
+      },
+      "runs": {
+        "coding": {
+          "prompt_n": 4,
+          "cache_n": 63313,
+          "prompt_tps": 76.01,
+          "pred_n": 256,
+          "pred_ms": 1009.06,
+          "pred_tps": 252.71,
+          "draft_n": 256,
+          "draft_acc": 178,
+          "steps": 78,
+          "mean_accepted": 2.2821,
+          "ms_per_step": 12.94,
+          "tok_per_j": 1.1655,
+          "telemetry": {
+            "n_samples": 6,
+            "median_sclk_mhz": 2784.5,
+            "max_sclk_mhz": 2882.0,
+            "median_mclk_mhz": 1349.0,
+            "median_fclk_mhz": 2000.0,
+            "mean_power_w": 216.83,
+            "max_power_w": 246.0,
+            "max_t_junc_c": 66.0,
+            "max_t_mem_c": 70.0
+          },
+          "hash": "9c1b7f681bbc1e30"
+        },
+        "reasoning": {
+          "prompt_n": 513,
+          "cache_n": 62805,
+          "prompt_tps": 1835.6,
+          "pred_n": 256,
+          "pred_ms": 865.98,
+          "pred_tps": 294.47,
+          "draft_n": 235,
+          "draft_acc": 189,
+          "steps": 67,
+          "mean_accepted": 2.8209,
+          "ms_per_step": 12.93,
+          "tok_per_j": 1.3126,
+          "telemetry": {
+            "n_samples": 6,
+            "median_sclk_mhz": 2745.5,
+            "max_sclk_mhz": 2880.0,
+            "median_mclk_mhz": 1349.0,
+            "median_fclk_mhz": 2000.0,
+            "mean_power_w": 224.33,
+            "max_power_w": 254.0,
+            "max_t_junc_c": 67.0,
+            "max_t_mem_c": 70.0
+          },
+          "hash": "88794d6ed66f6835"
+        },
+        "tool_call": {
+          "prompt_n": 515,
+          "cache_n": 62806,
+          "prompt_tps": 1837.38,
+          "pred_n": 256,
+          "pred_ms": 1080.67,
+          "pred_tps": 235.97,
+          "draft_n": 267,
+          "draft_acc": 170,
+          "steps": 86,
+          "mean_accepted": 1.9767,
+          "ms_per_step": 12.57,
+          "tok_per_j": 1.0285,
+          "telemetry": {
+            "n_samples": 7,
+            "median_sclk_mhz": 2840.0,
+            "max_sclk_mhz": 2889.0,
+            "median_mclk_mhz": 1349.0,
+            "median_fclk_mhz": 2000,
+            "mean_power_w": 229.43,
+            "max_power_w": 250.0,
+            "max_t_junc_c": 67.0,
+            "max_t_mem_c": 70.0
+          },
+          "hash": "6fb59e12a06c0b27"
+        }
+      },
+      "vram_mib": 17217.4,
+      "gtt_mib": 70.1,
+      "core_avg_tps": 261.05,
+      "all_avg_tps": 261.05
+    },
+    "120k": {
+      "label": "M2_gdn_pro_120k",
+      "ctx": 131072,
+      "depth_tokens": 110000,
+      "spec_type": "draft-dflash2",
+      "prefill_tps": 2865.77,
+      "prefill_telemetry": {
+        "n_samples": 210,
+        "median_sclk_mhz": 2653.0,
+        "max_sclk_mhz": 2689.0,
+        "median_mclk_mhz": 1349.0,
+        "median_fclk_mhz": 2000.0,
+        "mean_power_w": 246.61,
+        "max_power_w": 264.0,
+        "max_t_junc_c": 73.0,
+        "max_t_mem_c": 74.0
+      },
+      "runs": {
+        "coding": {
+          "prompt_n": 4,
+          "cache_n": 120049,
+          "prompt_tps": 68.05,
+          "pred_n": 256,
+          "pred_ms": 1020.32,
+          "pred_tps": 249.92,
+          "draft_n": 269,
+          "draft_acc": 176,
+          "steps": 80,
+          "mean_accepted": 2.2,
+          "ms_per_step": 12.75,
+          "tok_per_j": 1.1615,
+          "telemetry": {
+            "n_samples": 6,
+            "median_sclk_mhz": 2813.5,
+            "max_sclk_mhz": 2890.0,
+            "median_mclk_mhz": 1349.0,
+            "median_fclk_mhz": 2000.0,
+            "mean_power_w": 215.17,
+            "max_power_w": 257.0,
+            "max_t_junc_c": 71.0,
+            "max_t_mem_c": 74.0
+          },
+          "hash": "0b19488f2c7224d9"
+        },
+        "reasoning": {
+          "prompt_n": 513,
+          "cache_n": 119541,
+          "prompt_tps": 1654.36,
+          "pred_n": 256,
+          "pred_ms": 978.27,
+          "pred_tps": 260.66,
+          "draft_n": 260,
+          "draft_acc": 178,
+          "steps": 78,
+          "mean_accepted": 2.2821,
+          "ms_per_step": 12.54,
+          "tok_per_j": 1.1181,
+          "telemetry": {
+            "n_samples": 7,
+            "median_sclk_mhz": 2863.0,
+            "max_sclk_mhz": 2879.0,
+            "median_mclk_mhz": 1349.0,
+            "median_fclk_mhz": 2000,
+            "mean_power_w": 233.14,
+            "max_power_w": 252.0,
+            "max_t_junc_c": 71.0,
+            "max_t_mem_c": 74.0
+          },
+          "hash": "dfa373237898ab23"
+        },
+        "tool_call": {
+          "prompt_n": 515,
+          "cache_n": 119542,
+          "prompt_tps": 1656.37,
+          "pred_n": 256,
+          "pred_ms": 928.18,
+          "pred_tps": 274.73,
+          "draft_n": 242,
+          "draft_acc": 182,
+          "steps": 74,
+          "mean_accepted": 2.4595,
+          "ms_per_step": 12.54,
+          "tok_per_j": 1.1769,
+          "telemetry": {
+            "n_samples": 7,
+            "median_sclk_mhz": 2858.0,
+            "max_sclk_mhz": 2887.0,
+            "median_mclk_mhz": 1349.0,
+            "median_fclk_mhz": 2000,
+            "mean_power_w": 233.43,
+            "max_power_w": 255.0,
+            "max_t_junc_c": 71.0,
+            "max_t_mem_c": 74.0
+          },
+          "hash": "9c6f5f58ddae948e"
+        }
+      },
+      "vram_mib": 17821.7,
+      "gtt_mib": 70.1,
+      "core_avg_tps": 261.77,
+      "all_avg_tps": 261.77
+    },
+    "real12": {
+      "label": "M2_gdn_pro_real12",
+      "suite": "REAL12",
+      "draft": "/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q6_K-v5-gsq.gguf",
+      "n_max": 5,
+      "extra_env": {
+        "GGML_RDNA3_ADAPTIVE_K": "1",
+        "GGML_RDNA3_ADAPTIVE_K_TEMP": "1.2",
+        "GGML_RDNA3_DFLASH2_VOCAB_LUT": "/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/vocab_remap_98304_v5.bin",
+        "GGML_RDNA3_QSA_UPSTREAM_ROWS": "0",
+        "GGML_RDNA3_UPSTREAM_GDN_FUSE": "1"
+      },
+      "avg_tps": 233.36,
+      "avg_al": 2.8873,
+      "avg_d": 2.978,
+      "avg_step_ms": 12.24,
+      "vram_mib": 17094.4,
+      "gtt_mib": 90.1,
+      "by_group": {
+        "coding_long": {
+          "n": 2,
+          "avg_tps": 237.64,
+          "avg_al": 2.9744,
+          "avg_d": 3.083,
+          "avg_step_ms": 12.45
+        },
+        "omp": {
+          "n": 4,
+          "avg_tps": 236.44,
+          "avg_al": 2.9461,
+          "avg_d": 3.008,
+          "avg_step_ms": 12.38
+        },
+        "pt_br": {
+          "n": 4,
+          "avg_tps": 216.32,
+          "avg_al": 2.6072,
+          "avg_d": 2.778,
+          "avg_step_ms": 11.85
+        },
+        "reasoning_long": {
+          "n": 2,
+          "avg_tps": 257.01,
+          "avg_al": 3.2426,
+          "avg_d": 3.212,
+          "avg_step_ms": 12.56
+        }
+      },
+      "rows": [
+        {
+          "idx": 0,
+          "id": "omp_native_0",
+          "group": "omp",
+          "prompt_n": 3052,
+          "pred_n": 256,
+          "pred_tps": 236.5,
+          "al": 3.0476,
+          "mean_d": 3.238,
+          "ms_per_step": 12.84,
+          "hash": "361ad4865fa65446"
+        },
+        {
+          "idx": 1,
+          "id": 19,
+          "group": "omp",
+          "prompt_n": 4317,
+          "pred_n": 256,
+          "pred_tps": 202.56,
+          "al": 2.4151,
+          "mean_d": 2.66,
+          "ms_per_step": 11.88,
+          "hash": "3166d8860c1aee98"
+        },
+        {
+          "idx": 2,
+          "id": 940,
+          "group": "omp",
+          "prompt_n": 29867,
+          "pred_n": 228,
+          "pred_tps": 232.01,
+          "al": 2.8148,
+          "mean_d": 2.79,
+          "ms_per_step": 12.08,
+          "hash": "4588dea80770ef80"
+        },
+        {
+          "idx": 3,
+          "id": 1826,
+          "group": "omp",
+          "prompt_n": 20841,
+          "pred_n": 256,
+          "pred_tps": 274.67,
+          "al": 3.5068,
+          "mean_d": 3.342,
+          "ms_per_step": 12.72,
+          "hash": "61ae5cbed9cd5551"
+        },
+        {
+          "idx": 4,
+          "id": 110,
+          "group": "pt_br",
+          "prompt_n": 31,
+          "pred_n": 256,
+          "pred_tps": 164.02,
+          "al": 1.8156,
+          "mean_d": 2.255,
+          "ms_per_step": 11.03,
+          "hash": "07e12e367c02580a"
+        },
+        {
+          "idx": 5,
+          "id": 226,
+          "group": "pt_br",
+          "prompt_n": 37,
+          "pred_n": 256,
+          "pred_tps": 186.83,
+          "al": 2.048,
+          "mean_d": 2.416,
+          "ms_per_step": 10.92,
+          "hash": "fd050eddf85c7e80"
+        },
+        {
+          "idx": 6,
+          "id": 1011,
+          "group": "pt_br",
+          "prompt_n": 33182,
+          "pred_n": 256,
+          "pred_tps": 253.81,
+          "al": 3.2405,
+          "mean_d": 3.0,
+          "ms_per_step": 12.72,
+          "hash": "e33adb46b8baf76c"
+        },
+        {
+          "idx": 7,
+          "id": 1131,
+          "group": "pt_br",
+          "prompt_n": 31509,
+          "pred_n": 256,
+          "pred_tps": 260.63,
+          "al": 3.3247,
+          "mean_d": 3.442,
+          "ms_per_step": 12.71,
+          "hash": "4e6defdbed30945a"
+        },
+        {
+          "idx": 8,
+          "id": 352,
+          "group": "coding_long",
+          "prompt_n": 24528,
+          "pred_n": 256,
+          "pred_tps": 217.71,
+          "al": 2.6667,
+          "mean_d": 2.729,
+          "ms_per_step": 12.2,
+          "hash": "1ab6d2ee0b48601c"
+        },
+        {
+          "idx": 9,
+          "id": 404,
+          "group": "coding_long",
+          "prompt_n": 21016,
+          "pred_n": 256,
+          "pred_tps": 257.57,
+          "al": 3.2821,
+          "mean_d": 3.436,
+          "ms_per_step": 12.69,
+          "hash": "7d430ee8974ef666"
+        },
+        {
+          "idx": 10,
+          "id": 4116,
+          "group": "reasoning_long",
+          "prompt_n": 25494,
+          "pred_n": 256,
+          "pred_tps": 259.56,
+          "al": 3.3247,
+          "mean_d": 3.338,
+          "ms_per_step": 12.76,
+          "hash": "7df69a97df19913b"
+        },
+        {
+          "idx": 11,
+          "id": 4984,
+          "group": "reasoning_long",
+          "prompt_n": 24785,
+          "pred_n": 256,
+          "pred_tps": 254.46,
+          "al": 3.1605,
+          "mean_d": 3.086,
+          "ms_per_step": 12.37,
+          "hash": "86cd6937ac557225"
+        }
+      ]
+    },
+    "sanity_snippets": {
+      "coding": "SPSC (Single-Producer, Single-Consumer) lock-free ring buffer.\nC++20.\nPower-of-two capacity (allows ",
+      "reasoning": "We need to prove that for any prime p > 3, 24 | p\u00b2 \u2212 1, and compute the sum of the first 10 such val",
+      "pt_br": "# Infer\u00eancia de LLMs em RDNA3: Limita\u00e7\u00f5es de Batch=1 e Solu\u00e7\u00f5es\n\n## 1. Por que batch=1 \u00e9 limitado po"
+    }
+  }
+}

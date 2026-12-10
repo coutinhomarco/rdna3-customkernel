@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Clone (or update) the pre-patched RDNA3 fork (coutinhomarco/llama.cpp-rdna3, Waves 1-19)
+# Clone (or update) the pre-patched RDNA3 fork (coutinhomarco/llama.cpp-rdna3, Waves 1-25)
 # and build llama-server for AMD RDNA3 (gfx1100: RX 7900 XT / XTX / GRE / W7900 / W7800).
 #
 # Usage:
@@ -64,6 +64,6 @@ cmake --build build --target llama-server -j "$(nproc)"
 echo ""
 echo "Built successfully: $WORK/build/bin/llama-server"
 echo "Run with:"
-echo "  MODEL=/path/to/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf \\"
-echo "  DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v2.gguf \\"
-echo "  scripts/run-qwen4.sh --64k"
+echo "  MODEL=/path/to/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf \\"
+echo "  DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v5-gsq.gguf \\"
+echo "  scripts/run-qwen4.sh --128k"

@@ -1,0 +1,30 @@
+{
+  "trim_n": 98304,
+  "n_vocab": 248320,
+  "pt_promoted": 0,
+  "ids_below_98304": 90006,
+  "ids_promoted_ge_98304": 8298,
+  "val_oov": {
+    "coding": {
+      "val_tokens": 138745,
+      "raw_oov_pct": 0.1052,
+      "lut_oov_pct": 0.0281
+    },
+    "tool_call": {
+      "val_tokens": 50665,
+      "raw_oov_pct": 0.0987,
+      "lut_oov_pct": 0.0158
+    },
+    "reasoning": {
+      "val_tokens": 113417,
+      "raw_oov_pct": 0.5378,
+      "lut_oov_pct": 0.1957
+    },
+    "pt_br": {
+      "val_tokens": 69726,
+      "raw_oov_pct": 6.9271,
+      "lut_oov_pct": 0.2194
+    }
+  },
+  "out_bin": "/content/work/vocab_remap_98304_v5.bin"
+}

@@ -27,30 +27,30 @@ cd rdna3-customkernel
 scripts/build-qwen4.sh
 ```
 
-This clones [`coutinhomarco/llama.cpp-rdna3`](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` branch, Waves 1–24) and compiles `./llama.cpp-rdna3/build/bin/llama-server` with `-DGGML_HIP=ON -DGGML_HIP_GRAPHS=ON -DGPU_TARGETS=gfx1100` and the exact Flash Attention quant matrix.
+This clones [`coutinhomarco/llama.cpp-rdna3`](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` branch, Waves 1–25, commit `1c6df2aff`) and compiles `./llama.cpp-rdna3/build/bin/llama-server` with `-DGGML_HIP=ON -DGGML_HIP_GRAPHS=ON -DGPU_TARGETS=gfx1100` and the exact Flash Attention quant matrix.
 
 ---
 
 ## 3. Preparing Model & Draft Weights (Qwen4-35B-A3B)
 
 1. **Target model (pick one):**
-   - **`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` (`IQ3_S`, recommended on 20 GB RX 7900 XT):** ~2.19 GiB smaller GPU footprint than `UD-IQ3_S`, unlocking **`128K -np 2 + GPU Vision`** (`18.72 GiB` VRAM) and **`256K + GPU Vision`** (`19.99 GiB` VRAM) at `-ub 512`, with `+10.3%` higher decode throughput at `120K` (`281.4 t/s`).
+   - **`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` (`IQ3_S`, recommended on 20 GB RX 7900 XT):** ~2.19 GiB smaller GPU footprint than `UD-IQ3_S` (plus `-530 MiB` extra VRAM headroom from the Wave 25 upstream `ggml-alloc` merge), unlocking **`128K -np 2 + GPU Vision`** (`18.72 GiB` VRAM) and **`256K + GPU Vision`** (`19.99 GiB` VRAM) at `-ub 512`, with `289.6 t/s` decode at `120K` using `DFlash2-Q6_K-v5-gsq`.
    - **`Qwen4-35B-A3B-UD-IQ3_S`:** 2-shard GGUF (`~17.5 GiB` GPU weights + `11.3 GiB` CPU PLE table; pass the `00001-of-00002.gguf` shard to `MODEL=`).
 2. **Speculative drafter (pick one):**
-   - **Option 1 — `DFlash2-Q6_K-v2` (recommended out-of-the-box):** Convert `RadixArk/Qwen4-35B-A3B-Dflash2` using [`outputs/wave16-kernel-fusion-dispatch-reduction/tools/reconvert_dflash2.py`](../outputs/wave16-kernel-fusion-dispatch-reduction/tools/reconvert_dflash2.py) so `dflash.attention.causal = true` and `dflash.target_layers = [20,24,28,32,36]`, then quantize to `Q6_K` (`320 MiB`). Gives `257 t/s` (`0K`), `245 t/s` (`63K`), `218 t/s` (`120K`).
-   - **Option 2 — `DFlash2-Q6_K-v3` (highest coding/long-context speed):** On-policy post-trained on your own `UD-IQ3_S` target using the Wave 19 pipeline in [`outputs/wave19-dflash2-posttraining/`](../outputs/wave19-dflash2-posttraining/README.md). Pushes `120K` to `234.8 t/s` (peak `242.0`) and held-out agent replay to `221.2 t/s`.
-   - **Option 3 — Built-in MTP (`--mtp`, zero extra download):** Uses the target's built-in MTP head (`n_max=2`). Slower than `DFlash2` (`~118 t/s` vs `~248 t/s`), but requires no separate `DRAFT` file.
+   - **Option 1 — `DFlash2-Q6_K-v5-gsq` + `vocab_remap_98304_v5.bin` (recommended for `GSQ-RCO`):** On-policy post-trained for `GSQ-RCO-IQ3_S` (`Adaptive-K T=1.2`, `31.6×` lower PT-BR OOV; [`outputs/wave25-dflash2-v5-upstream-merge/`](../outputs/wave25-dflash2-v5-upstream-merge/README.md)). Hits `275.8 t/s` (`63.3K`), `289.6 t/s` (`120K`), `268.0 t/s` (`Agent-12`), and `243.8 t/s` (`REAL-12`).
+   - **Option 2 — `DFlash2-Q6_K-v2` (out-of-the-box baseline):** Convert `RadixArk/Qwen4-35B-A3B-Dflash2` using [`outputs/wave16-kernel-fusion-dispatch-reduction/tools/reconvert_dflash2.py`](../outputs/wave16-kernel-fusion-dispatch-reduction/tools/reconvert_dflash2.py) so `dflash.attention.causal = true` and `dflash.target_layers = [20,24,28,32,36]`, then quantize to `Q6_K` (`320 MiB`).
+   - **Option 3 — Built-in MTP (`--mtp`, zero extra download):** Uses the target's built-in MTP head (`n_max=2`). Slower than `DFlash2` (`~118 t/s` vs `~275+ t/s`), but requires no separate `DRAFT` file.
 
 ---
 
 ## 4. Recommended Serving Profiles
 
-All profiles export the full Wave 12–19 `GGML_RDNA3_*` flag set via [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh).
+All profiles export the full Wave 12–25 `GGML_RDNA3_*` flag set (`v5-gsq` + `LUT v5` + `AK T=1.2`) via [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh).
 
 ### A. Daily Interactive Coding (64K, fastest single-agent)
 ```bash
-MODEL=/path/to/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf \
-DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v2.gguf \
+MODEL=/path/to/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf \
+DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v5-gsq.gguf \
 scripts/run-qwen4.sh --64k --ngram --probabilistic
 ```
 - Uses the Qwen4 precise-coding sampling preset (`temp=0.6`, `top_p=0.95`, `top_k=20`, `min_p=0`, `reasoning_effort=low`).
@@ -59,14 +59,14 @@ scripts/run-qwen4.sh --64k --ngram --probabilistic
 
 ### B. Full 128K / 256K Context Coding (with GPU Vision on `GSQ-RCO IQ3_S`)
 ```bash
-# 128K context (UD-IQ3_S or GSQ-RCO IQ3_S):
-MODEL=/path/to/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf \
-DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v3.gguf \
+# 128K context (GSQ-RCO IQ3_S or UD-IQ3_S):
+MODEL=/path/to/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf \
+DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v5-gsq.gguf \
 scripts/run-qwen4.sh --128k --ngram --probabilistic
 
 # 256K context + GPU Vision on 20 GB RX 7900 XT (GSQ-RCO IQ3_S, 19.99 GiB VRAM, -ub 512):
 MODEL=/path/to/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf \
-DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v3.gguf \
+DRAFT=/path/to/Qwen4-35B-A3B-DFlash2-Q6_K-v5-gsq.gguf \
 MMPROJ=/path/to/mmproj-Q8_0.gguf \
 scripts/run-qwen4.sh --256k --vision-gpu --ngram --probabilistic
 ```

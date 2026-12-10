@@ -7,7 +7,7 @@ All custom kernels and runtime optimizations are flag-gated and read once at sta
 
 ---
 
-## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–24`)
+## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–25`)
 
 Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (portable) and [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](../outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64). Pre-patched source lives in [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt`).
 
@@ -62,6 +62,7 @@ Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (por
 | `GGML_RDNA3_BF16_MMVF` | `1` (`1`) | 20 / 21 | Zero-LDS Wave32 `rdna3_mul_mat_vec_bf16_f32` (`ne01 <= 512`, `B <= 6`, QSA `indexer.{q,k}_proj`) | near-exact |
 | `GGML_RDNA3_WIDE_VERIFY_B6` | `1` (`1`) | 20 (WS-20B) | Extends `QSAROWS`, `moe_router_topk_256`, `mmq-few`, and `mmvq` wide decode to `B <= 6` (`K <= 5`) | exact |
 | `GGML_RDNA3_ADAPTIVE_K` | `1` (`1`) | 20 (WS-20C) | Confidence-gated dynamic `K ∈ {2..5}` + lazy multi-`B` decode-verify graph pool | exact |
+| `GGML_RDNA3_ADAPTIVE_K_TEMP` | `1.2` (`1.5`) | 25 | Softmax temperature calibrating Adaptive-K entropy thresholds (`1.2` optimal for `DFlash2 v5`) | exact |
 | `GGML_RDNA3_GPU_TOPK_READBACK` | `1` (`1`) | 20 (`fea45f0`) | Exact GPU top-K target logit readback for sampled decoding (`top-k <= 64`, 60/60 parity) | exact |
 | `GGML_RDNA3_QSA_SPLITK_WIDE` | `1` (`1`) | 20 (`fea45f0`) | Retuned QSA sparse-attention `split_k` (`MAX_SLICES=2304`) for `B=3..6` | exact |
 | `GGML_RDNA3_MMAP_EVICT_GPU` | `1` (`1`) | 20 (`c0739d8`) | Evicts GPU-uploaded mmap pages (`POSIX_FADV_DONTNEED`) & prefetches CPU PLE tables | exact |
@@ -77,7 +78,7 @@ Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (por
 | `GGML_RDNA3_DFLASH2_SKIP_ANCHOR` | `1` (`1`) | 13 | Skips anchor-column draft LM head projection | exact |
 | `GGML_RDNA3_FUSE_DFLASH2_CONV` | `1` (`1`) | 13 | Fuses 18-node `dflash2` grouped depthwise conv (`k=2`) into 1 kernel | exact |
 | `GGML_RDNA3_FAST_TOPK` | `1` (`1`) | 15 | 2-stage single-pass block Top-K replacing 10-launch radix Top-K (`k<=32`) | exact |
-| `GGML_RDNA3_DFLASH2_VOCAB_LUT` | path | 20 (WS-20D) | Path to `vocab_remap_98304.bin` for zero-VRAM frequency-remapped `VocabTrim` (`rdna3_mmvq_q6k_vocab_lut`) | exact |
+| `GGML_RDNA3_DFLASH2_VOCAB_LUT` | path | 20 / 25 | Path to `vocab_remap_98304_v5.bin` (or `vocab_remap_98304.bin`) for zero-VRAM frequency-remapped `VocabTrim` (`rdna3_mmvq_q6k_vocab_lut`) | exact |
 | `GGML_RDNA3_FUSE_DRAFT_Q8` | `1` (`0`) | 16 (4A) | Elides redundant `quantize_q8_1` after `rdna3_rms_norm_mul_q8_2048_exact` on `DFT_FWD` & `DFT_KV` | exact |
 | `GGML_RDNA3_FUSE_DRAFT_TAIL` | `1` (`0`) | 16 (4A) | Fuses DFlash2 post-TopK gather/normalize/pack tail into `rdna3_dflash2_post_topk_pack_q6k` | exact |
 | `GGML_RDNA3_FUSE_DRAFT_CONV_NORM` | `1` (`1`) | 17 (WS-4d) | Fuses `dflash2` `conv_k2 + ADD(res) + RMS_NORM + MUL + Q8_1_EXACT` (`-18` ops, `-47 µs` draft fwd) | exact |
@@ -139,4 +140,6 @@ Uses the Wave 1–9 attention and runtime flags above plus CLI speculative chain
 | `GGML_RDNA3_WMMA_STRICT_ISOLATION` | `0` | Opt-in (`#86`): compile-time strict 2-pass WMMA mixed-visibility isolation (`-12..18 ms/chunk` when `0`) |
 | `GGML_RDNA3_MMQ_FEW_Q8_0` | `0` | Opt-in `Q8_0` in `mmq-few-wmma` (slower than `mul_mat_vec_q` at `B=4` in A/B test; keep `0`) |
 | `GGML_RDNA3_IQ3_LDS_LUT` | `1` | Enables L0/register-reused fast IQ3 decode dot (`rdna3_vec_dot_iq3_*_q8_1_u`) |
+| `GGML_RDNA3_UPSTREAM_GDN_FUSE` | `0` | Opt-in Wave 25 upstream GDN prologue fusion (`slower on gfx1100`: `12.24` vs `11.94–12.03 ms/step`; keep `0` for Wave 20A NT-load GDN) |
+| `GGML_RDNA3_QSA_UPSTREAM_ROWS` | `0` | Opt-in Wave 25 upstream QSA `top_k_rows` (`fattn.cu:775` restricts `kv_rows` to NVIDIA Turing+; keep `0` for Wave 18 GQA=8) |
 | `GGML_RDNA3_PROJECTION`, `GGML_RDNA3_IQ4_PANEL`, `GGML_RDNA3_MMQ_FUSE` | `0` | Superseded / non-winning early Wave 1–6 screens |
