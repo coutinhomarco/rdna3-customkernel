@@ -1,12 +1,13 @@
 # Custom RDNA3 (`gfx1100`) Kernels & Speculative Serving for `llama.cpp`
 
-**Up to 4.45×–7.01× decode speedup and 3.90× prefill speedup on a single AMD Radeon RX 7900 XT (20 GB GDDR6, Linux ROCm/HIP 7.x)** via custom RDNA3 HIP/WMMA kernels, end-to-end operator fusion, quantized KV-cache/K-Pool engineering, on-policy `DFlash2 v5` / `MTP` speculative decoding, `GSQ-RCO IQ3_S` `256K` + Vision support, and a merged `upstream/master` (`758aae5ae` → `1c6df2aff`) runtime.
+**Up to 4.45×–7.01× decode speedup and 3.90× prefill speedup on a single AMD Radeon RX 7900 XT (20 GB GDDR6, Linux ROCm/HIP 7.x)** via custom RDNA3 HIP/WMMA kernels, end-to-end operator fusion, direct HSA AQL `OwnDispatch`, quantized KV-cache/K-Pool engineering, on-policy `DFlash2 v5` / `MTP` speculative decoding, `GSQ-RCO IQ3_S` `256K` + Vision support, and a merged `upstream/master` (`758aae5ae` → `3878a89d5`) runtime.
 
 ![Complete RX 7900 XT Journey from Stock ROCm/HIP through Wave 25](docs/full_journey_from_stock_hip.png)
 
-> **What's New in Wave 25 (`1c6df2aff`):**
-> - **On-Policy `DFlash2 v5` for `GSQ-RCO IQ3_S` (`Q6_K-v5-gsq` + `LUT v5` + `AK T=1.2`):** `18/18` consecutive validation bests (`+16.59%` tool-call, `+13.41%` long-context, `+7.07%` PT-BR acceptance; `31.6×` PT-BR OOV drop via `vocab_remap_98304_v5.bin`), reaching **`289.55 t/s`** (`120K`, **`7.01×`** vs W6), **`275.81 t/s`** (`63.3K`), **`267.96 t/s`** (`Agent-12`), and **`243.79 t/s`** (`REAL-12`, **`+17.4%`** vs Base v2).
-> - **Upstream `llama.cpp` Merge (`59b716523..758aae5ae`, 196 commits):** Integrated `ggml-alloc` view reuse (**`-524 to -535 MiB` VRAM**, **`70.1 MiB` GTT**, `0` spill), **`+2.5%–3.0%` prefill** (`3,045 t/s` @ 63K, `2,876 t/s` @ 120K), Jinja media bitmask ordering, Anthropic prompt caching, and HIP DPP improvements while keeping our faster Wave 20A NT-load GDN kernel active by default.
+> **What's New in Wave 26 (`3878a89d5`, [#94](https://github.com/coutinhomarco/rdna3-customkernel/issues/94) + [#95](https://github.com/coutinhomarco/rdna3-customkernel/issues/95)):**
+> - **Direct HSA AQL `OwnDispatch` + `GGML_RDNA3_KACQ()` (`#95`, `3878a89d5`):** Replays captured kernel-only HIP graph chunks directly on the stream's HSA queue, replacing CP packet acquires with in-kernel `GGML_RDNA3_KACQ()` (`3.57%` keeps acquire at `63K` across `257` chunks, `0-ULP` bit-exact `sha256` parity at `8K` & `63K`), cutting `REAL-12` step latency to **`11.76 ms/step` (`238.68 t/s`, `pt_br` `11.40 ms`)** and `120K` to **`279.08 t/s` (`12.13 ms/step`)** with `0` GTT spill (`86.1–94.1 MiB`).
+> - **RDNA3 Prefill WMMA Stack (`#94`, `7bba9fc0d`):** Added `BT=64` chunked BF16 WMMA GDN (`GGML_RDNA3_GDN_CHUNKED_BF16=1`), dense-only `MMB` (`Q4_K`/`Q5_K`/`IQ4_XS` enabled; `Q8_0`/`Q6_K`/`BF16W` `0` since `rocBLAS` wins on `gfx1100`), and FA anti-spill `q_lds` (`3,093–3,120 t/s` @ 63K, `2,935–2,940 t/s` @ 120K).
+> - **Wave 25 Foundation (`1c6df2aff`):** On-policy `DFlash2 v5` + `LUT v5` + `AK T=1.2` + 196-commit `upstream/master` merge (`-530 MiB` VRAM).
 
 ---
 
@@ -14,6 +15,8 @@
 
 | Model & Stack | Workload / Context | Stock / Baseline | Wave 20–25 Optimized | Speedup / Delta | VRAM / GTT |
 |---|---|---:|---:|---:|---|
+| **`Qwen4-35B-A3B-GSQ-RCO`** + `v5-gsq` (`Wave 26`) | `63.3K` / `120K` (`W26_item1_2`) | `56.2` / `41.3 t/s` *(W6)* | **`273.6` / `279.1 t/s`** (`3,093` / `2,939 pp`) | `12.93` / **`12.13 ms/step`** | `17,444`–`18,046 MiB` / `86.1 MiB` |
+| **`Qwen4-35B-A3B-GSQ-RCO`** + `v5-gsq` (`Wave 26`) | `REAL-12` Held-Out (`W26_item1_2`) | `207.73 t/s` *(Base v2)* | **`238.68 t/s`** (**`11.76 ms/step`**, `AL 2.83`) | **`-0.30 ms/step`** vs off | `17,344 MiB` / `94.1 MiB` |
 | **`Qwen4-35B-A3B-GSQ-RCO`** + `v5-gsq` (`Wave 25`) | `120K` Core Avg (`ctx=128K`) | `41.29 t/s` *(Wave 6)* | **`289.55 t/s`** (`2,866–2,876 pp`) | **`7.01×`** (`+12.5%` vs Base v2) | **`17,828.8 MiB`** / `70.1 MiB` |
 | **`Qwen4-35B-A3B-GSQ-RCO`** + `v5-gsq` (`Wave 25`) | `63.3K` Core Avg (`ctx=64K`) | `56.22 t/s` *(Wave 6)* | **`275.81 t/s`** (`3,033–3,045 pp`) | **`4.91×`** (`+7.8%` vs Base v2) | **`17,212.0 MiB`** / `70.1 MiB` |
 | **`Qwen4-35B-A3B-GSQ-RCO`** + `v5-gsq` (`Wave 25`) | `Agent-12` Replay (`12` sessions) | `237.46 t/s` *(Base v2)* | **`267.96 t/s`** (`AL 3.247`) | **`+12.8%`** (`+30.8%` vs W18) | `17,396.2 MiB` / `0` spill |
@@ -24,11 +27,11 @@
 | **`Qwen4-35B-A3B-UD-IQ3_S`** + `v4` (`Wave 20`) | `63.3K` Core / Prefill (`ctx=64K`) | `56.22` / `799.45` *(W6)* | **`279.34`** / **`3,120.42 pp`** | **`4.97×`** / **`3.90×`** | `19,448–19,700 MiB` / `0` spill |
 | **`Inkling-2-Mini` (`Qwen3.8-27B`)** + TAP v2 | Coding / Tool / Reason | `137.48 t/s` *(W15)* | **`196.58` / `223.42` / `242.06 t/s`** | **`+43.0%`–`+76.1%`** (`255.5` K4) | `0` GTT spill |
 
-> **Full progression:** See [docs/OPTIMIZATION_HISTORY.md](docs/OPTIMIZATION_HISTORY.md) and [outputs/INDEX.md](outputs/INDEX.md) for Waves 1–25 (`Patches 0001–0015`, Wave 24 `0001`, and Wave 25 `1c6df2aff`).
+> **Full progression:** See [docs/OPTIMIZATION_HISTORY.md](docs/OPTIMIZATION_HISTORY.md) and [outputs/INDEX.md](outputs/INDEX.md) for Waves 1–26 (`Patches 0001–0015`, Wave 24 `0001`, Wave 25 `1c6df2aff`, and Wave 26 `3878a89d5`).
 
 ---
 
-## Flagship Progression (`Waves 1 → 25`)
+## Flagship Progression (`Waves 1 → 26`)
 
 1. **Waves 1–13 (Foundations & HIP Kernels):** Eliminated GTT spill (`20 GB` VRAM cap), quantized Qwen4 KV cache (`K=q5_0 / V=q4_0`), enabled `MMQ + WMMA`, custom RDNA3 `MMVQ` / `Q8_1` / `FlashAttn` / `GDN` / `QSA` kernels, taking `0K` decode from `65.97 t/s` → `188.6 t/s`.
 2. **Waves 14–17 (Operator Fusion & K-Pool):** Fused `RMSNorm + Q8_1`, `SwiGLU + Q8_1`, `shared_expert + residual`, `Conv1D + SiLU + Q8_1`, and added `QSA` `K`-Pool / `MMVQ` `B=4` wide kernels (`0K`: `239.0 t/s`; `27B` `TAP v2`: `196.6–255.5 t/s`).
@@ -36,6 +39,7 @@
 4. **Wave 20 (Kernel Squeeze & Adaptive-K):** Squeezed per-step latency to `11.617 ms/step` (`293.39 t/s` `0K` core avg, `344.70 t/s` reasoning, `279.34 t/s` `63.3K`, `272.33 t/s` `120K`, `244.53 t/s` agent replay) with `Adaptive-K ∈ {2..5}` and `VocabTrim=98304` LUT.
 5. **Waves 21–24 (`GSQ-RCO IQ3_S` + `256K` + Vision + Custom `IQ1_M`/`IQ2_S`/`IQ2_XS`/`IQ3_S` Kernels):** Added custom RDNA3 dequant/MMVQ kernels (`0` `buffer_gl0_inv`, `0B` register spill), fixed `4D2` `hc_up_pre_q8_0` fusion (`600/600`), and unlocked **`283.17 t/s` at `256K + Vision` in `19,987.4 MiB` VRAM**.
 6. **Wave 25 (`DFlash2 v5` On-Policy + Upstream Merge `1c6df2aff`):** Trained `DFlash2 v5` (`Q6_K-v5-gsq`) + `vocab_remap_98304_v5.bin` (`31.6×` lower PT-BR OOV) for `GSQ-RCO IQ3_S` and merged `196` `upstream/master` commits (`-530 MiB` VRAM, `+2.5–3.0%` prefill, **`289.55 t/s` @ 120K**, **`243.79 t/s` @ REAL-12**). See [outputs/wave25-dflash2-v5-upstream-merge/README.md](outputs/wave25-dflash2-v5-upstream-merge/README.md).
+7. **Wave 26 (`#94` Prefill WMMA Stack + `#95` Direct HSA AQL `OwnDispatch`, `3878a89d5`):** Added `BT=64` chunked BF16 WMMA GDN, dense `MMB` (`Q4_K`/`Q5_K`/`IQ4_XS` only; `rocBLAS` kept on `Q8_0`/`Q6_K`/`BF16`), FA anti-spill `q_lds`, and direct HSA AQL `OwnDispatch` + `GGML_RDNA3_KACQ()` (`3.57%` keeps acquire at `63K`, `0-ULP` parity at `8K`/`63K`, **`11.76 ms/step` / `238.68 t/s`** `REAL-12`, **`279.08 t/s`** `120K`). See [outputs/wave26-prefill-wmma-own-dispatch/README.md](outputs/wave26-prefill-wmma-own-dispatch/README.md).
 
 ---
 
@@ -69,7 +73,7 @@ Full serving flags, environment variables, and model recipes are documented in [
 ### Option A: `Qwen4-35B-A3B` (`GSQ-RCO IQ3_S` + `DFlash2 v5` + Vision)
 
 ```bash
-# 1. Build pre-integrated fork (coutinhomarco/llama.cpp-rdna3, rdna3-opt @ 1c6df2aff)
+# 1. Build pre-integrated fork (coutinhomarco/llama.cpp-rdna3, rdna3-opt @ 3878a89d5)
 git clone https://github.com/coutinhomarco/rdna3-customkernel.git
 cd rdna3-customkernel
 scripts/build-qwen4.sh
@@ -86,7 +90,7 @@ scripts/run-qwen4.sh --128k --ngram --probabilistic
 ./scripts/run-server.sh
 ```
 
-> **Fork & Patch Series:** Use [`coutinhomarco/llama.cpp-rdna3`](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` @ `1c6df2aff`) directly, or inspect the historical `patches/` series and per-wave directories in [outputs/INDEX.md](outputs/INDEX.md).
+> **Fork & Patch Series:** Use [`coutinhomarco/llama.cpp-rdna3`](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` @ `3878a89d5`) directly, or inspect the historical `patches/` series and per-wave directories in [outputs/INDEX.md](outputs/INDEX.md).
 
 ---
 
@@ -113,7 +117,8 @@ Every wave in this repository follows strict verification gates:
 | [scripts/run-qwen4.sh](scripts/run-qwen4.sh) | Production launcher for `Qwen4-35B-A3B` (`v5-gsq` + `LUT v5` + `AK T=1.2`) |
 | [scripts/run-server.sh](scripts/run-server.sh) | Server launcher (`Qwen3.8-27B` / `Inkling-2-Mini` & general models) |
 | [outputs/INDEX.md](outputs/INDEX.md) | Master index of all wave reports, raw JSONs, and tools |
-| [outputs/wave25-dflash2-v5-upstream-merge/README.md](outputs/wave25-dflash2-v5-upstream-merge/README.md) | **Wave 25 report (`DFlash2 v5` on-policy + upstream `758aae5ae` merge)** |
+| [outputs/wave26-prefill-wmma-own-dispatch/README.md](outputs/wave26-prefill-wmma-own-dispatch/README.md) | **Wave 26 report (`#94` Prefill WMMA Stack + `#95` Direct HSA AQL `OwnDispatch`)** |
+| [outputs/wave25-dflash2-v5-upstream-merge/README.md](outputs/wave25-dflash2-v5-upstream-merge/README.md) | Wave 25 report (`DFlash2 v5` on-policy + upstream `758aae5ae` merge) |
 | [outputs/wave21-24-gsq-rco-iq3s/README.md](outputs/wave21-24-gsq-rco-iq3s/README.md) | Waves 21–24 report (`GSQ-RCO IQ3_S`, custom IQ kernels, `256K + Vision`) |
 
 ---

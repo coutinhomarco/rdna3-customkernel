@@ -2,7 +2,7 @@
 
 ![Complete RX 7900 XT Journey from Stock ROCm/HIP through Wave 25](full_journey_from_stock_hip.png)
 
-Chronological progression across all **25 waves** on the same workstation (**AMD Radeon RX 7900 XT 20 GB**, Linux, ROCm/HIP 7.x, HIP Graphs enabled, `K=q5_0 / V=q4_0`, greedy decoding). All Qwen4 Waves 1–25 commits are consolidated in the pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` @ `1c6df2aff`). Pre-wave exploratory work (Vulkan baseline, HIP v1–v3.2) is archived in [EARLY_EXPERIMENTS.md](EARLY_EXPERIMENTS.md), and the granular early log is in [LEGACY_CHANGELOG.md](LEGACY_CHANGELOG.md).
+Chronological progression across all **26 waves** on the same workstation (**AMD Radeon RX 7900 XT 20 GB**, Linux, ROCm/HIP 7.x, HIP Graphs enabled, `K=q5_0 / V=q4_0`, greedy decoding). All Qwen4 Waves 1–26 commits are consolidated in the pre-patched fork [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt` @ `3878a89d5`). Pre-wave exploratory work (Vulkan baseline, HIP v1–v3.2) is archived in [EARLY_EXPERIMENTS.md](EARLY_EXPERIMENTS.md), and the granular early log is in [LEGACY_CHANGELOG.md](LEGACY_CHANGELOG.md).
 
 ---
 
@@ -23,6 +23,7 @@ Chronological progression across all **25 waves** on the same workstation (**AMD
 | **Wave 20** (`c0739d8` + `AK 2..5` + `LUT` + `v4`) | **`293.4 t/s`** (`244.5` agent) | **`344.7 t/s`** | **`279.3 t/s`** (`v4`) | **`272.3 t/s`** (`v3`) | `11.62 ms` *(K=3)* | `~1,020` |
 | **Waves 21–24** (`0dd6fc8`, `GSQ-RCO IQ3_S`) | `9.68 ms` `tgt` (`B=4 d=0`) | `—` | `263.0 t/s` (`17.27 GiB`) | **`281.4 t/s`** (`283.2` @ 256K+Vis) | `11.89 / 11.89 ms` *(64K/120K)* | `0` spill |
 | **Wave 25** (`1c6df2aff`, `v5-gsq` + `upstream 758aae5ae`) | `291.5 / 305.4 t/s` | `411.6 t/s` | **`275.8 t/s`** (`17.21 GiB`) | **`289.6 t/s`** (`7.01×`, `17.83 GiB`) | `11.94–12.03 ms` *(REAL-12: `243.8`)* | **`70.1 MiB` GTT** (`-530 MiB` VRAM) |
+| **Wave 26** (`3878a89d5`, `#94` WMMA + `#95` `OwnDispatch`) | `—` | `—` | `273.6 t/s` (`3,093 pp`) | `279.1 t/s` (`2,939 pp`) | **`11.76 ms`** *(REAL-12: `238.7`)* | **`3.57%` acq**, `86.1 MiB` GTT (`0-ULP`) |
 
 ### Qwen3.8-27B (`UD-IQ4_XS` + DFlash2-Q4_K_M, `n_max=4`)
 
@@ -45,7 +46,7 @@ Chronological progression across all **25 waves** on the same workstation (**AMD
 
 ---
 
-## 2. Complete Wave Log (Phase 0 – Wave 25)
+## 2. Complete Wave Log (Phase 0 – Wave 26)
 
 | Wave | Model Line | Theme | Highlights | Write-up |
 |---|---|---|---|---|
@@ -67,6 +68,7 @@ Chronological progression across all **25 waves** on the same workstation (**AMD
 | **20** | Qwen4-35B-A3B | GDN/MMVF squeeze, `AK ∈ {2..5}`, `VocabTrim` LUT & `v4` | 0-ULP NT-load GDN replay scan (`-222 µs`), `BF16` `MMVF`, `B <= 6` wide verify, confidence-gated `Adaptive-K ∈ {2..5}` + lazy multi-`B` pool, frequency-remapped `VocabTrim=98304` LUT, `Draft-OPD` v4, GPU top-K readback (`#26`), prefill recovery + PLE `posix_fadvise` (`#61`/`#86`). **`293.4 / 279.3 / 272.3 t/s` (`0K / 63.3K / 120K`), `244.5 t/s` agent** | [wave20-kernel-squeeze-adaptive-k](../outputs/wave20-kernel-squeeze-adaptive-k/README.md) |
 | **21–24** | Qwen4-35B-A3B (`GSQ-RCO`) | `GSQ-RCO IQ3_S` kernels, `IQ1_M` MMQ & LDS-only barriers | `Q8_0` HC up-pre (`600/600`), `K=512` MoE `down` `hw16`, `BF16` zero-LDS MMVF, `IQ1_M` fused MMQ + `IQ2_{S,XS,XXS}` `FUSE_MMQ_GLU`, `unpack_ksigns_u8`/`ggml_hip_iq_negate4_nibble`, `mmq_syncthreads_lds` (`0` `buffer_gl0_inv`), paired `k01 += 8` `ds_load_b64` (`107–128 VGPR`, `0 B` spill). **`263.0 / 281.4 t/s` (`64K / 120K`), `283.2 t/s` (`256K + GPU Vision` in `19.99 GiB`)** | [wave21-24-gsq-rco-iq3s](../outputs/wave21-24-gsq-rco-iq3s/README.md) |
 | **25** | Qwen4-35B-A3B (`GSQ-RCO`) | `DFlash2 v5` on-policy + upstream `758aae5ae` merge | On-policy `DFlash2-Q6_K-v5-gsq` (`18/18` best, `+16.6%` tool_call / `+13.4%` long_ctx / `+7.1%` PT-BR) + `LUT v5` (`31.6×` PT-BR OOV drop) + `AK T=1.2`; merged `196` `upstream/master` commits (`1c6df2aff`) saving `524–535 MiB` VRAM (`70.1 MiB` GTT) & `+2.5–3.0%` prefill while preserving Wave 20A NT-load GDN. **`289.6 t/s` (`120K`, `7.01×`), `275.8 t/s` (`63.3K`), `268.0 t/s` (`Agent-12`), `243.8 t/s` (`REAL-12`)** | [wave25-dflash2-v5-upstream-merge](../outputs/wave25-dflash2-v5-upstream-merge/README.md) |
+| **26** | Qwen4-35B-A3B (`GSQ-RCO`) | `#94` Prefill WMMA + `#95` Direct HSA AQL `OwnDispatch` | `BT=64` chunked BF16 WMMA GDN, dense `MMB` (`Q4_K`/`Q5_K`/`IQ4_XS` only), FA anti-spill `q_lds`; direct HSA AQL `OwnDispatch` + `GGML_RDNA3_KACQ()` (`3.57%` keeps acquire @ 63K, `0-ULP` parity @ `8K`/`63K`, COv4 Tensile `kernarg` & SDMA/event fence fixes). **`238.7 t/s` (`11.76 ms/step` `REAL-12`), `279.1 t/s` (`120K`), `3,093–3,120 pp` (`63K`), `86.1–94.1 MiB` GTT** | [wave26-prefill-wmma-own-dispatch](../outputs/wave26-prefill-wmma-own-dispatch/README.md) |
 
 ---
 

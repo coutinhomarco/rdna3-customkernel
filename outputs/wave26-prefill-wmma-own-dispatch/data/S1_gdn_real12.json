@@ -1,0 +1,196 @@
+{
+  "label": "S1_gdn_real12",
+  "suite": "REAL12",
+  "draft": "/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/Qwen4-35B-A3B-DFlash2-Q6_K-v5-gsq.gguf",
+  "n_max": 5,
+  "extra_env": {
+    "GGML_RDNA3_ADAPTIVE_K": "1",
+    "GGML_RDNA3_ADAPTIVE_K_TEMP": "1.2",
+    "GGML_RDNA3_DFLASH2_VOCAB_LUT": "/home/marco/llama-benchmarks/models/Qwen4-35B-A3B-DFlash2/vocab_remap_98304_v5.bin",
+    "GGML_RDNA3_OWN_DISPATCH": "0",
+    "GGML_RDNA3_GDN_CHUNKED_BF16": "1",
+    "GGML_RDNA3_MMB": "0"
+  },
+  "avg_tps": 240.19,
+  "avg_al": 2.9122,
+  "avg_d": 3.02,
+  "avg_step_ms": 12.01,
+  "vram_mib": 17279.0,
+  "gtt_mib": 96.1,
+  "by_group": {
+    "coding_long": {
+      "n": 2,
+      "avg_tps": 247.9,
+      "avg_al": 3.0322,
+      "avg_d": 3.165,
+      "avg_step_ms": 12.19
+    },
+    "omp": {
+      "n": 4,
+      "avg_tps": 239.26,
+      "avg_al": 2.9116,
+      "avg_d": 2.994,
+      "avg_step_ms": 12.1
+    },
+    "pt_br": {
+      "n": 4,
+      "avg_tps": 230.17,
+      "avg_al": 2.7377,
+      "avg_d": 2.884,
+      "avg_step_ms": 11.69
+    },
+    "reasoning_long": {
+      "n": 2,
+      "avg_tps": 254.39,
+      "avg_al": 3.1421,
+      "avg_d": 3.199,
+      "avg_step_ms": 12.3
+    }
+  },
+  "rows": [
+    {
+      "idx": 0,
+      "id": "omp_native_0",
+      "group": "omp",
+      "prompt_n": 3052,
+      "pred_n": 256,
+      "pred_tps": 238.6,
+      "al": 3.0118,
+      "mean_d": 3.224,
+      "ms_per_step": 12.57,
+      "hash": "4f5249be3237e530"
+    },
+    {
+      "idx": 1,
+      "id": 19,
+      "group": "omp",
+      "prompt_n": 4317,
+      "pred_n": 256,
+      "pred_tps": 219.29,
+      "al": 2.56,
+      "mean_d": 2.65,
+      "ms_per_step": 11.63,
+      "hash": "da7dd45e6fd8e026"
+    },
+    {
+      "idx": 2,
+      "id": 940,
+      "group": "omp",
+      "prompt_n": 29867,
+      "pred_n": 209,
+      "pred_tps": 231.99,
+      "al": 2.75,
+      "mean_d": 2.829,
+      "ms_per_step": 11.8,
+      "hash": "88b46dae853c5b67"
+    },
+    {
+      "idx": 3,
+      "id": 1826,
+      "group": "omp",
+      "prompt_n": 20841,
+      "pred_n": 256,
+      "pred_tps": 267.18,
+      "al": 3.3247,
+      "mean_d": 3.273,
+      "ms_per_step": 12.39,
+      "hash": "808f2a333f61208b"
+    },
+    {
+      "idx": 4,
+      "id": 110,
+      "group": "pt_br",
+      "prompt_n": 31,
+      "pred_n": 256,
+      "pred_tps": 190.51,
+      "al": 2.0813,
+      "mean_d": 2.415,
+      "ms_per_step": 10.88,
+      "hash": "72415d155907d8f8"
+    },
+    {
+      "idx": 5,
+      "id": 226,
+      "group": "pt_br",
+      "prompt_n": 37,
+      "pred_n": 256,
+      "pred_tps": 190.33,
+      "al": 2.0317,
+      "mean_d": 2.429,
+      "ms_per_step": 10.63,
+      "hash": "7c3dc0026d7308b4"
+    },
+    {
+      "idx": 6,
+      "id": 1011,
+      "group": "pt_br",
+      "prompt_n": 33182,
+      "pred_n": 256,
+      "pred_tps": 259.06,
+      "al": 3.2821,
+      "mean_d": 3.192,
+      "ms_per_step": 12.62,
+      "hash": "477ff7bc8d10111b"
+    },
+    {
+      "idx": 7,
+      "id": 1131,
+      "group": "pt_br",
+      "prompt_n": 31509,
+      "pred_n": 256,
+      "pred_tps": 280.78,
+      "al": 3.5556,
+      "mean_d": 3.5,
+      "ms_per_step": 12.61,
+      "hash": "4944f7d19dab80f9"
+    },
+    {
+      "idx": 8,
+      "id": 352,
+      "group": "coding_long",
+      "prompt_n": 24528,
+      "pred_n": 256,
+      "pred_tps": 238.49,
+      "al": 2.9425,
+      "mean_d": 3.184,
+      "ms_per_step": 12.29,
+      "hash": "4fb30e248e836970"
+    },
+    {
+      "idx": 9,
+      "id": 404,
+      "group": "coding_long",
+      "prompt_n": 21016,
+      "pred_n": 256,
+      "pred_tps": 257.3,
+      "al": 3.122,
+      "mean_d": 3.146,
+      "ms_per_step": 12.09,
+      "hash": "0f1ba531293b3552"
+    },
+    {
+      "idx": 10,
+      "id": 4116,
+      "group": "reasoning_long",
+      "prompt_n": 25494,
+      "pred_n": 256,
+      "pred_tps": 254.03,
+      "al": 3.2,
+      "mean_d": 3.35,
+      "ms_per_step": 12.55,
+      "hash": "639b24f2d041be9d"
+    },
+    {
+      "idx": 11,
+      "id": 4984,
+      "group": "reasoning_long",
+      "prompt_n": 24785,
+      "pred_n": 256,
+      "pred_tps": 254.75,
+      "al": 3.0843,
+      "mean_d": 3.048,
+      "ms_per_step": 12.06,
+      "hash": "c21f0d0e547d2e4f"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ All custom kernels and runtime optimizations are flag-gated and read once at sta
 
 ---
 
-## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–25`)
+## 1. Qwen4-35B-A3B + DFlash2 (`Waves 11–26`)
 
 Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (portable) and [`outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64`](../outputs/wave12-qwen4-ple-fusions/llm-hip-qwen4-64). Pre-patched source lives in [**`coutinhomarco/llama.cpp-rdna3`**](https://github.com/coutinhomarco/llama.cpp-rdna3) (`rdna3-opt`).
 
@@ -23,6 +23,9 @@ Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (por
 | `GGML_RDNA3_BATCH_COPY` | `1` (`1`) | 17 (WS-1) | Zero-VRAM `16 MiB` chunked `hipHostMallocMapped` `ggml_cuda_batch_copy_kernel` for HIP context checkpoints (`322 → 0` sync D2H, `-122 ms` req1) | exact |
 | `GGML_RDNA3_PERSISTENT_KPOOL_META` | `1` (`1`) | 18 (WS-18D) | Persistent device-resident `dev_pool_cells`/`dev_pool_idxs` (`0.64 MiB`) with async delta sync, `32 B` analytic `I32 [2,B]` causal `pool_mask`, O(need) `fast_pad`, skip draft prompt copy (`t_target_inp` `265 → 10 µs` O(1)). **Requires `GGML_RDNA3_FUSE_INDEXER_TOPK=1`** when enabled. | exact |
 | `LLAMA_SHARE_DRAFT_SCRATCH` | `1` (`1`) | 11 | Ref-counted shared compute `vbuffer` between target & drafter (`-174…-463 MiB` VRAM) | exact |
+| `GGML_RDNA3_OWN_DISPATCH` | `1` (`1`) | 26 (#95) | Replays captured kernel-only HIP graph chunks directly onto the stream's HSA AQL queue with `HSA_FENCE_SCOPE_NONE` + in-kernel `GGML_RDNA3_KACQ()` (`3.57%` keeps acquire @ 63K) | exact |
+| `GGML_RDNA3_OWN_DISPATCH_LOG` | `0` (`0`) | 26 (#95) | Logs captured exec chunks and kernels keeping packet acquire to `stderr` | exact |
+| `GGML_RDNA3_OWN_DISPATCH_NO_DROP_ACQ` | `0` (`0`) | 26 (#95) | Diagnostic flag: keeps packet acquire on OwnDispatch packets without injecting `KACQ` magic | exact |
 
 ### GDN, MoE, Hyper-Connections & QSA Kernels
 
@@ -68,6 +71,9 @@ Exported automatically by [`scripts/run-qwen4.sh`](../scripts/run-qwen4.sh) (por
 | `GGML_RDNA3_MMAP_EVICT_GPU` | `1` (`1`) | 20 (`c0739d8`) | Evicts GPU-uploaded mmap pages (`POSIX_FADV_DONTNEED`) & prefetches CPU PLE tables | exact |
 | `GGML_RDNA3_HC_UP_PRE_Q8_0` | `1` (`1`) | 21 (`0dd6fc8`) | `rdna3_hc_up_pre_kernel<GGML_TYPE_Q8_0>` + `4D2_hc_up_pre_q8_0` for `GSQ-RCO` `Q8_0` shared experts (`600/600`) | near-exact |
 | `GGML_RDNA3_MOE_DOWN_HW16` / `_ROWS` | `1` / `0` (`1` / `4`) | 21 (`0dd6fc8`) | Half-warp `K=512` MoE `down` kernel (`IQ3_S`/`IQ3_XXS`/`IQ2_S`) with register reuse | exact |
+| `GGML_RDNA3_GDN_CHUNKED_BF16` | `1` (`1`) | 26 (#94) | `BT=64` chunked BF16 WMMA GDN prefill kernel (`n_tokens >= 64`, `K=1`, `S_v=128`) on `RDNA3_0` | near-exact |
+| `GGML_RDNA3_MMB` / `_MIN_T` | `1` / `512` | 26 (#94) | Dense-only WMMA `mmb_dense_kernel` + bounded-LRU BF16 activation cache for prefill (`ne11 >= 512`) | near-exact |
+| `GGML_RDNA3_MMB_Q8_0` / `_Q6_K` / `_BF16W` | `0` (`0`) | 26 (#94) | Opt-in overrides to enable `MMB` on `Q8_0`/`Q6_K`/`BF16` (disabled by default: `rocBLAS` wins on `gfx1100`) | near-exact |
 
 ### DFlash2 Drafter Flags (Qwen4)
 

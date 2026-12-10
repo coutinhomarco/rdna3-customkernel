@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Portable RDNA3 (gfx1100) launcher for Qwen4-35B-A3B with all Wave 12-24 optimizations enabled.
+# Portable RDNA3 (gfx1100) launcher for Qwen4-35B-A3B with all Wave 12-26 optimizations enabled.
 #
 # Usage:
 #   MODEL=/path/to/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf \
@@ -189,6 +189,10 @@ rdna3_defaults=(
     # Wave 20: confidence-gated Adaptive-K (2..5)
     GGML_RDNA3_ADAPTIVE_K=1
     GGML_RDNA3_ADAPTIVE_K_TEMP=1.2
+    # Wave 26: Prefill WMMA (#94) + Direct HSA AQL OwnDispatch (#95)
+    GGML_RDNA3_GDN_CHUNKED_BF16=1
+    GGML_RDNA3_MMB=1
+    GGML_RDNA3_OWN_DISPATCH=1
 )
 for kv in "${rdna3_defaults[@]}"; do
     k="${kv%%=*}"

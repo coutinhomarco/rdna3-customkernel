@@ -159,3 +159,11 @@ There is no room for `f16` KV at 128K. Each extra draft token costs one extra GD
 - **2 KB `iq3s_grid` in 32 KB L0 beats LDS LUT staging:** Preloading `iq3s_grid` / `iq3xxs_grid` into LDS caused 32-way LDS bank conflicts on random table gathers (`+4.6 ms/chunk` prefill, `+65 µs` decode `hw16`). Keeping tables in L0 with register-only `u[0..7]` reuse avoids bank conflicts at `0 B` spill.
 - **Paired `k01 += 8` + `#pragma unroll 1` breaks the `vec_dot_q8_0_16` VGPR cliff:** Full 8-iteration unrolling in `ggml_cuda_mmq_vec_dot_q8_0_16_q8_1_mma` (`IQ1_M`, `IQ2_XS`, `IQ2_S`) pushed `J=16` to `239–248 VGPR` and `101` `ds_load`s. Pairing `k01 += 8` with `float2` `ds_load_b64`, factored `dB`, and `#pragma unroll 1` cut `J=16` VGPRs to **`107–128`** at `0 B` spill.
 - **Avoid `threads_per_row = 16` + `occupancy = 4` on IQ3 MMQ:** Doubling tile-load row threads and forcing `occupancy=4` at `J=16` caused control-flow/load inflation (`+32 ms/chunk` on `GSQ`, `+14 ms/chunk` on `UD`) and `J=32` scratch spilling (`84–152 B`). Keep `threads_per_row = 8` and `occupancy = 2`.
+
+---
+
+## 8. Wave 26 (`#94` Prefill WMMA & `#95` Direct HSA AQL `OwnDispatch`)
+
+- **`rocBLAS` beats `MMB` on `Q8_0`/`Q6_K`/`BF16`, while `MMB` beats `MMQ` on `Q4_K`/`Q5_K`/`IQ4_XS` (`gfx1100`):** Enabling `MMB` across all dense types regressed `63K` prefill (`3,107 -> 2,981 t/s`), whereas restricting `MMB` to `Q4_K`/`Q5_K`/`IQ4_XS` (keeping `GGML_RDNA3_MMB_{Q8_0,Q6_K,BF16W}=0`) jumped `63K` prefill to **`3,119.90 t/s`**.
+- **COv4 Tensile `kd + 8 == 0` requires loader symbol `kernarg` sizing:** `rocBLAS` Tensile assembly kernels (`Cijk_*`) are Code Object v4 where `kernel_descriptor_t + 8` is `0` while `.kernarg_segment_size` is `128` bytes. `OwnDispatch` must query `HSA_EXECUTABLE_SYMBOL_INFO_KERNEL_KERNARG_SEGMENT_SIZE` via `hsa_ven_amd_loader` (`std::max(kd_ka, sym_ka)`), apply `KACQ` magic only to COv5 HIP kernels (`kd_ka >= 256 + 8 && ka == kd_ka`), and flush pending SDMA/cross-stream dependencies (`mark_stream_dirty()` + 1×1 fence kernel) before direct AQL submission.
+- **Keep `GGML_CUDA_GRAPH_CHUNK_SIZE=512` under `OwnDispatch`:** Even with direct AQL replay, `CHUNK_SIZE=512` (`11.76 ms/step`, `238.68 t/s` `REAL-12`; `279.08 t/s` `120K`) outperforms `CHUNK_SIZE=0` (`12.70 ms/step`, `225.17 t/s` `REAL-12`).
